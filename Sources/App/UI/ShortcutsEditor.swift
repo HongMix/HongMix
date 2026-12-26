@@ -6,6 +6,7 @@ struct ShortcutsEditor: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var manager = ShortcutManager.shared
     @ViewState private var recordingID: UUID? = nil
+    @AppStorage(WindowKeys.toolKeysFirstKey) private var toolKeysFirst = WindowKeys.toolKeysFirstDefault
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -18,6 +19,7 @@ struct ShortcutsEditor: View {
                         .frame(maxWidth: .infinity, minHeight: 80)
                 }
                 ForEach($manager.items) { $sc in
+                  VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Button(recordingID == sc.id ? L("키를 누르세요…") : sc.label) { record(sc.id) }
                             .frame(width: 130)
@@ -52,8 +54,13 @@ struct ShortcutsEditor: View {
                         }
                         .buttonStyle(.borderless)
                     }
+                    sharedKeyNote(sc)
+                  }
                 }
             }
+            Toggle(L("앞에 있는 도구 창의 키가 먼저"), isOn: $toolKeysFirst)
+                .toggleStyle(.checkbox)
+                .help(L("켜면 Replay · PTZ · Camera Control · Teleprompter · Audio Player · Virtual PTZ 창이 앞에 있을 때 그 창이 쓰는 키는 창이 받고, 같은 키의 단축키는 작동하지 않습니다. 끄면 단축키가 먼저입니다."))
             HStack {
                 Button(L("단축키 추가")) {
                     let sc = UserShortcut(key: "", function: "Cut")
@@ -66,6 +73,27 @@ struct ShortcutsEditor: View {
         }
         .padding(.horizontal, 20).padding(.vertical, 14)
         .onDisappear { manager.capture = nil }
+    }
+
+    /// Orange note under a shortcut whose key a tool window uses itself: which of the two gets it there.
+    @ViewBuilder private func sharedKeyNote(_ sc: UserShortcut) -> some View {
+        let windows = WindowKeys.shared(sc.key, command: sc.command, shift: sc.shift, option: sc.option, control: sc.control,
+                                       deskFKeys: ShortcutManager.titleDeskFKeys)
+        let windowWins = windows.filter { WindowKeys.windowFirst(sc.key, window: $0, first: toolKeysFirst) }
+        let shortcutWins = windows.filter { !windowWins.contains($0) }
+        if !windowWins.isEmpty { note(Lf("%@ 창에서는 창의 키가 먼저라 이 단축키가 작동하지 않습니다.", names(windowWins))) }
+        if !shortcutWins.isEmpty { note(Lf("%@ 창의 같은 키를 이 단축키가 가립니다.", names(shortcutWins))) }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func names(_ windows: [String]) -> String {
+        let n = ["videocue": "Video Cue", "multilayouts": "MultiLayouts", "replay": "Replay", "ptz": "PTZ",
+                 "ccu": "Camera Control", "prompter": "Teleprompter",
+                 "audioplayer": "Audio Player", "virtualptz": "Virtual PTZ", "titledesk": L("H 타이틀 데스크")]
+        return windows.compactMap { n[$0] }.joined(separator: ", ")
     }
 
     private func functionChoices(_ current: String) -> [String] {

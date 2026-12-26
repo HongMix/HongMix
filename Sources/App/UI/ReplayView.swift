@@ -101,8 +101,8 @@ struct ReplayView: View {
     private var cameraKeys: some View {
         ZStack {
             ForEach(0..<ReplaySettings.maxCameras, id: \.self) { k in
-                Button("") { if !ReplayTyping.takes("\(k + 1)") { replay.setCamera(k) } }
-                    .keyboardShortcut(KeyEquivalent(Character("\(k + 1)")), modifiers: [])
+                Button("") { if !TypingKeys.toField(), replay.canShow(k) { replay.setCamera(k) } }
+                    .toolShortcut(KeyEquivalent(Character("\(k + 1)")))
             }
         }
         .opacity(0).frame(width: 0, height: 0)
@@ -119,7 +119,11 @@ struct ReplayView: View {
             .fixedSize()
             Divider().frame(height: 34)
             Button {
-                if replay.recording { message = replay.clickStopRecording() } else { engine.clickStartReplay(at: .replay) { message = $0 } }
+                let press: () -> Void = { if replay.recording { message = replay.clickStopRecording() } else { engine.clickStartReplay(at: .replay) { message = $0 } } }
+                // ⇧⌘R asks as the other recording keys do; not when the button's own question comes anyway (a Delay on air)
+                let key = NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.contains(.command) } ?? false
+                let asksItself = replay.recording && (0..<2).contains { replay.isDelay($0) && replay.delayOnAir($0) }
+                if key && !asksItself { AirKeyConfirm.run("ReplayStartStopRecording", [:], engine, go: press) } else { press() }
             } label: {
                 HStack(spacing: 6) {
                     Circle().fill(replay.recording ? Color.red : Color(white: 0.5)).frame(width: 10, height: 10)
@@ -366,7 +370,7 @@ struct ReplayView: View {
     }
 
     private var transport: some View {
-        ReplayLive { live in self.transportBody(live.channels) }
+        ReplayLive { live in self.transportBody(live.channels).disabled(replay.transportOff).opacity(replay.transportOff ? 0.4 : 1) }
     }
 
     private var liveKey: some View {
@@ -381,13 +385,13 @@ struct ReplayView: View {
     private func transportBody(_ channels: [ReplayChannelUI]) -> some View {
         HStack(spacing: 6) {
             tbtn("backward.end.fill", L("5초 뒤로")) { replay.jump(seconds: -5) }
-            tbtn("backward.frame.fill", L("1프레임 뒤로")) { if !ReplayTyping.moves(#selector(NSResponder.moveLeft(_:))) { replay.jump(frames: -1) } }
-                .keyboardShortcut(.leftArrow, modifiers: [])
+            tbtn("backward.frame.fill", L("1프레임 뒤로")) { if !TypingKeys.toField() { replay.jump(frames: -1) } }
+                .toolShortcut(.leftArrow)
             let playing = replay.selected.contains { channels[$0].playing }
-            tbtn(playing ? "pause.fill" : "play.fill", L("재생 / 일시정지 (Space)"), wide: true) { if !ReplayTyping.takes(" ") { replay.playPause() } }
-                .keyboardShortcut(.space, modifiers: [])
-            tbtn("forward.frame.fill", L("1프레임 앞으로")) { if !ReplayTyping.moves(#selector(NSResponder.moveRight(_:))) { replay.jump(frames: 1) } }
-                .keyboardShortcut(.rightArrow, modifiers: [])
+            tbtn(playing ? "pause.fill" : "play.fill", L("재생 / 일시정지 (Space)"), wide: true) { if !TypingKeys.toField() { replay.playPause() } }
+                .toolShortcut(.space)
+            tbtn("forward.frame.fill", L("1프레임 앞으로")) { if !TypingKeys.toField() { replay.jump(frames: 1) } }
+                .toolShortcut(.rightArrow)
             tbtn("forward.end.fill", L("5초 앞으로")) { replay.jump(seconds: 5) }
             Divider().frame(height: 24)
             let cur = channels[replay.selected.min() ?? 0]
@@ -424,10 +428,10 @@ struct ReplayView: View {
 
     private var marks: some View {
         HStack(spacing: 8) {
-            mbtn(replay.pendingIn != nil ? "IN UPDATE" : "SET IN", Theme.preview) { if !ReplayTyping.takes("i") { replay.markIn() } }
-                .keyboardShortcut("i", modifiers: [])
-            mbtn("SET OUT / SAVE CLIP", Theme.preview) { if !ReplayTyping.takes("o") { replay.markOut() } }
-                .keyboardShortcut("o", modifiers: [])
+            mbtn(replay.pendingIn != nil ? "IN UPDATE" : "SET IN", Theme.preview) { if !TypingKeys.toField() { replay.markIn() } }
+                .toolShortcut("i")
+            mbtn("SET OUT / SAVE CLIP", Theme.preview) { if !TypingKeys.toField() { replay.markOut() } }
+                .toolShortcut("o")
             VStack(alignment: .leading, spacing: 1) {
                 if let i = replay.pendingIn {
                     (Text("IN  \(replay.timecode(i)) · ") + Text(replay.recordedClockTimecode(i)).foregroundColor(ReplayColors.clock))
@@ -669,8 +673,19 @@ struct ReplaySettingsSheet: View {
                         Text(String(format: "%.1fs", replay.settings.preRoll)).monospacedDigit()
                     }
                 }
+                Section(L("딜레이")) {
+                    Toggle(L("라이브 소리 섞임 막기 (Program에 딜레이가 나갈 때)"),
+                           isOn: Binding(get: { engine.delayOnMixes }, set: { engine.delayOnMixes = $0 }))
+                    Text(L("Program에 30분 전 딜레이 화면이 나가는데 Master에 켜 둔 마이크가 지금 소리로 섞여 나가는 실수를 막습니다. 켜면 딜레이가 보이는 동안 Master 대신 딜레이의 소리만 나갑니다. Master로 하는 라이브 해설과 음악도 나가지 않습니다. 라이브 소리를 버스로 나눠 Master에서 빼 두었거나, 출력에서 딜레이 채널을 직접 골랐다면 필요 없습니다. ME 2와 Preview를 Master 소리로 내보내는 출력도 같습니다. 기본은 꺼짐입니다."))
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Toggle(L("딜레이 출력의 소리가 믹서의 음소거·페이더를 따르기"),
+                           isOn: Binding(get: { UserDefaults.standard.bool(forKey: SwitcherEngine.delayFollowsStripKey) },
+                                         set: { UserDefaults.standard.set($0, forKey: SwitcherEngine.delayFollowsStripKey); replay.objectWillChange.send() }))
+                    Text(L("딜레이 입력을 직접 고른 출력에 적용됩니다. 끄면(기본) 믹서에서 리플레이 채널을 음소거해도 그 출력의 소리는 그대로 나갑니다."))
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Section {
-                    Button(L("녹화된 영상과 이벤트 모두 삭제"), role: .destructive) { clearNote = replay.clickClearAll() }
+                    Button(L("녹화된 영상과 이벤트 모두 삭제"), role: .destructive) { clearNote = replay.askClearAll() }
                     if let clearNote { Text(clearNote).font(.caption).foregroundColor(.orange) }
                     Text(L("영상은 프레임마다 독립 압축(인트라)으로 저장되어 슬로모션·역재생·프레임 이동이 정확합니다."))
                         .font(.caption).foregroundColor(.secondary)
@@ -777,20 +792,3 @@ struct ReplayDeckRow: Layout {
     }
 }
 
-/// 3.0.2: this window's plain keys (1–4, Space, ←/→, I, O) while a field has the cursor (delay time, a clip's name) belong to the field:
-/// typing "30" must not switch the camera of a delayed picture.
-@MainActor enum ReplayTyping {
-    private static var field: NSTextView? {
-        guard NSApp.currentEvent?.type == .keyDown,
-              let f = NSApp.keyWindow?.firstResponder as? NSTextView, f.isEditable else { return nil }
-        return f
-    }
-    static func takes(_ key: String) -> Bool {
-        guard let f = field else { return false }
-        f.insertText(key, replacementRange: f.selectedRange()); return true
-    }
-    static func moves(_ how: Selector) -> Bool {
-        guard let f = field else { return false }
-        f.doCommand(by: how); return true
-    }
-}

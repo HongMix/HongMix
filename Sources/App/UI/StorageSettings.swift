@@ -140,8 +140,10 @@ struct StorageSettings: View {
 
     private func open(_ path: String) {
         guard !path.isEmpty else { return }
-        try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            DispatchQueue.main.async { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+        }
     }
 }
 

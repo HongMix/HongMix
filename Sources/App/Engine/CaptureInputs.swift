@@ -243,7 +243,7 @@ final class ScreenCaptureInput: InputSource {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self else { return }
                 self.retryScheduled = false
-                if self.active && self.queue.sync(execute: { self.stream == nil }) { self.begin() }
+                if self.active && self.queue.sync(execute: { self.stream == nil }) { self.begin(retry: true) }
             }
         }
     }
@@ -253,7 +253,7 @@ final class ScreenCaptureInput: InputSource {
         begin()
     }
 
-    private func begin() {
+    private func begin(retry: Bool = false) {
         guard queue.sync(execute: { stream == nil }) else { return }
         // Check silently first: every ScreenCaptureKit call without permission makes macOS show
         // its "would like to record" alert again. Retries only poll this (no alert).
@@ -267,7 +267,7 @@ final class ScreenCaptureInput: InputSource {
         let wantWindow = config.screenWindowID
         let fps = max(1, min(60, config.captureFPS))
         let cursor = config.showCursor
-        postStatus(Int32(MC_STATE_CONNECTING), L("화면 캡처 준비 중"))
+        if !retry { postStatus(Int32(MC_STATE_CONNECTING), L("화면 캡처 준비 중")) }     // a retry keeps the reason on the input
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { [weak self] content, error in
             guard let self = self else { return }
             guard let content = content else {
@@ -311,6 +311,7 @@ final class ScreenCaptureInput: InputSource {
                 label = Lf("디스플레이 %@×%@", "\(d.width)", "\(d.height)")
             } else {
                 self.postStatus(Int32(MC_STATE_ERROR), L("캡처할 화면/창을 찾을 수 없음"))
+                self.scheduleRetry()        // no display now (asleep, unplugged): one may come back
                 return
             }
             // keep within 4K to bound GPU/memory cost
@@ -495,20 +496,32 @@ final class ScreenCaptureInput: InputSource {
 
 // MARK: - Web browser input (WKWebView rendered off-screen)
 
+/// When a WebKit page that could not be loaded is tried again.
+enum PageRetry {
+    /// 2, 4, 8, 16, then every 30 s.
+    static func delay(fails: Int) -> Double { min(30, Double(2 << min(max(0, fails), 4))) }
+    /// Not a failure: the page went somewhere else meanwhile (-999), or WebKit handed the address to a download or a player (102, 204).
+    static func isFailure(_ e: NSError) -> Bool {
+        !(e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) && !(e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204))
+    }
+}
+
 private final class BrowserNavDelegate: NSObject, WKNavigationDelegate {
     weak var owner: BrowserInput?
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        owner?.postStatus(Int32(MC_STATE_RUNNING), webView.url?.absoluteString ?? "")
+        owner?.pageLoaded(webView)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        owner?.postStatus(Int32(MC_STATE_ERROR), Lf("로드 실패: %@", "\(error.localizedDescription)"))
+        owner?.pageFailed(webView, error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        owner?.postStatus(Int32(MC_STATE_ERROR), Lf("로드 실패: %@", "\(error.localizedDescription)"))
+        owner?.pageFailed(webView, error)
     }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { owner?.pageCrashed(webView) }
 }
 
 /// Page audio → mixer. The injected script reroutes every <video>/<audio> element through Web Audio
@@ -926,6 +939,65 @@ final class BrowserInput: InputSource {
         startOnMain()
     }
 
+    // WebKit: a page that could not be loaded, or whose process died (Chromium: Client in mc_web.mm). Main thread.
+    private var failedURL: URL?                  // the error stays on the input until a load succeeds
+    private var loadFails = 0
+    private var retryLoad: DispatchWorkItem?
+    private var pageCrashes: [CFTimeInterval] = []
+
+    fileprivate func pageLoaded(_ web: WKWebView) {
+        guard web === webView else { return }
+        endRetry()
+        postStatus(Int32(MC_STATE_RUNNING), web.url?.absoluteString ?? "")
+    }
+
+    fileprivate func pageFailed(_ web: WKWebView, _ error: Error) {
+        guard web === webView, PageRetry.isFailure(error as NSError) else { return }
+        let url = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? URL(string: config.browserURL)
+        failedURL = url
+        postStatus(Int32(MC_STATE_ERROR), Lf("로드 실패: %@", "\(error.localizedDescription)"))
+        retryLoad?.cancel()
+        let again = DispatchWorkItem { [weak self] in
+            guard let self, let url, let web = self.webView else { return }
+            self.load(url, in: web)
+        }
+        retryLoad = again
+        DispatchQueue.main.asyncAfter(deadline: .now() + PageRetry.delay(fails: loadFails), execute: again)
+        loadFails += 1
+    }
+
+    fileprivate func pageCrashed(_ web: WKWebView) {
+        guard web === webView else { return }
+        let now = CACurrentMediaTime()
+        pageCrashes = pageCrashes.filter { now - $0 <= 60 } + [now]
+        let n = pageCrashes.count
+        guard n <= 3 else {
+            postStatus(Int32(MC_STATE_ERROR), L("웹 페이지가 1분에 3번 넘게 멈춰 다시 불러오기를 멈췄습니다 — 입력을 다시 시작하세요"))
+            return
+        }
+        postStatus(Int32(MC_STATE_ERROR), Lf("웹 페이지 프로세스가 멈춰 다시 불러옵니다 (%@/3)", "\(n)"))
+        retryLoad?.cancel()
+        let again = DispatchWorkItem { [weak self] in
+            guard let self, let web = self.webView else { return }
+            if web.url != nil { web.reload() } else if let u = self.failedURL ?? URL(string: self.config.browserURL) { self.load(u, in: web) }
+        }
+        retryLoad = again
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(1 << (n - 1)), execute: again)
+    }
+
+    private func endRetry() {
+        retryLoad?.cancel(); retryLoad = nil
+        failedURL = nil; loadFails = 0
+    }
+
+    private func load(_ url: URL, in web: WKWebView) {
+        if url.isFileURL {
+            web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            web.load(URLRequest(url: url))
+        }
+    }
+
     private func startOnMain() {
         guard webView == nil, engine == nil else { return }
         video.followsProgramRate = true
@@ -990,7 +1062,7 @@ final class BrowserInput: InputSource {
     private func startSnapshotFallback() {
         guard timer == nil else { return }
         captureMode = "snapshot"
-        postStatus(Int32(MC_STATE_RUNNING), L("⚠︎ 화면 기록 권한이 없어 느린 방식으로 표시 중 — 시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음에서 HongMix 허용"))
+        if failedURL == nil { postStatus(Int32(MC_STATE_RUNNING), L("⚠︎ 화면 기록 권한이 없어 느린 방식으로 표시 중 — 시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음에서 HongMix 허용")) }
         let fps = Double(max(1, min(30, config.captureFPS)))
         timer = Timer.scheduledTimer(withTimeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.capture() }
     }
@@ -1052,11 +1124,8 @@ final class BrowserInput: InputSource {
                 return
             }
             guard let url = URL(string: s), let web = self.webView else { return }
-            if url.isFileURL {
-                web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-            } else {
-                web.load(URLRequest(url: url))
-            }
+            self.endRetry()
+            self.load(url, in: web)
             self.config.browserURL = s
             self.postStatus(Int32(MC_STATE_CONNECTING), Lf("불러오는 중: %@", "\(s)"))
         }
@@ -1180,9 +1249,17 @@ final class BrowserInput: InputSource {
         if canGoForward != forward { canGoForward = forward }
     }
 
-    func reload() { DispatchQueue.main.async { if let e = self.engine { mc_web_reload(e) } else { self.webView?.reload() } } }
-    func goBack() { DispatchQueue.main.async { if let e = self.engine { mc_web_back(e) } else { _ = self.webView?.goBack() } } }
-    func goForward() { DispatchQueue.main.async { if let e = self.engine { mc_web_forward(e) } else { _ = self.webView?.goForward() } } }
+    func reload() {
+        DispatchQueue.main.async {
+            if let e = self.engine { mc_web_reload(e); return }
+            guard let web = self.webView else { return }
+            let failed = self.failedURL
+            self.endRetry()
+            if let failed { self.load(failed, in: web) } else { web.reload() }
+        }
+    }
+    func goBack() { DispatchQueue.main.async { if let e = self.engine { mc_web_back(e) } else { self.endRetry(); _ = self.webView?.goBack() } } }
+    func goForward() { DispatchQueue.main.async { if let e = self.engine { mc_web_forward(e) } else { self.endRetry(); _ = self.webView?.goForward() } } }
 
     private func capture() {
         guard !busy, let web = webView, let pool = pool else { return }
@@ -1235,6 +1312,8 @@ final class BrowserInput: InputSource {
                 self.engine = nil
             }
             self.noEngine = false
+            self.endRetry()
+            self.pageCrashes = []
             self.enginePaints = 0
             self.timer?.invalidate()
             self.timer = nil
@@ -1288,6 +1367,7 @@ final class AudioDeviceInput: InputSource {
     private let watch = CaptureDeviceWatch()
     private var active = false
     private var reopenPending = false                  // queue
+    private var openedAt: CFTimeInterval = 0, quickErrors = 0      // queue
     private var deviceLabel = ""
     /// The AudioDeviceHub subscription while running through it (other channels than 1/2). A fresh ID per
     /// subscribe, not the input's: editing an input (other channels, a new name …) makes a new source with the
@@ -1317,9 +1397,9 @@ final class AudioDeviceInput: InputSource {
         active = true
         deviceLabel = name
         watch.start(ids: { [weak self] in
-            guard let self = self, !self.config.audioDeviceID.isEmpty else { return [] }
-            return [self.config.audioDeviceID]
-        }, onChange: { [weak self] in self?.reopen(after: 0.5) })
+            guard let self = self else { return [] }
+            return [self.config.audioDeviceID.isEmpty ? self.watch.openedDefault : self.config.audioDeviceID].filter { !$0.isEmpty }
+        }, anyOf: config.audioDeviceID.isEmpty && config.audioChannels == nil ? .audio : nil, onChange: { [weak self] _, _ in self?.reopen(after: 0.5) })
         AVCaptureDevice.requestAccess(for: .audio) { granted in
             guard granted else {
                 self.postStatus(Int32(MC_STATE_ERROR), L("마이크 권한이 거부됨 (시스템 설정 → 개인정보 보호)"))
@@ -1356,7 +1436,7 @@ final class AudioDeviceInput: InputSource {
         s.beginConfiguration()
         // A chosen interface that isn't connected must not fall back to the built-in mic.
         let dev = config.audioDeviceID.isEmpty
-            ? AVCaptureDevice.default(for: .audio)
+            ? watch.defaultDevice(.audio, CameraInput.audioDevices())
             : CameraInput.audioDevices().first(where: { $0.uniqueID == config.audioDeviceID })
         guard let d = dev else {
             s.commitConfiguration()
@@ -1383,12 +1463,20 @@ final class AudioDeviceInput: InputSource {
         out.setSampleBufferDelegate(delegate, queue: queue)
         if s.canAddOutput(out) { s.addOutput(out) }
         s.commitConfiguration()
+        // before startRunning: an error of the start is reported while it runs (handled on this queue, so after this function)
+        watch.watch(session: s) { [weak self, weak s] error in
+            self?.queue.async {
+                guard let self, let s, self.active, self.session === s else { return }
+                AppLog.warn("Input \(self.deviceLabel): macOS reports an audio device error \((error as NSError?)?.code ?? 0)")
+                self.postStatus(Int32(MC_STATE_ERROR), L("오디오 장치 오류 — 다시 여는 중"))
+                // an error right after the start, again and again: more slowly each time
+                self.quickErrors = CACurrentMediaTime() - self.openedAt < 10 ? self.quickErrors + 1 : 0
+                self.reopen(after: self.quickErrors == 0 ? 1 : min(30, 3 * Double(self.quickErrors)))
+            }
+        }
+        openedAt = CACurrentMediaTime()
         s.startRunning()
         session = s
-        watch.watch(session: s) { [weak self] in
-            self?.postStatus(Int32(MC_STATE_ERROR), L("오디오 장치 오류 — 다시 여는 중"))
-            self?.reopen(after: 1)
-        }
         postStatus(Int32(MC_STATE_RUNNING), d.localizedName)
     }
 

@@ -356,9 +356,22 @@ public:
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading, bool canGoBack, bool canGoForward) override {
         if (!cb_.on_status || closed_) return;
         sendHistory(canGoBack, canGoForward);
+        if (failed_) return;         // Chromium's own error page "loads" too: the reason stays until a load succeeds
+        if (!isLoading) fails_ = 0;
         std::string url = browser->GetMainFrame()->GetURL().ToString();
         cb_.on_status(cb_.user, isLoading ? 0 : 1, url.c_str());
     }
+    /// A page has arrived (never called for one that could not be loaded).
+    void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) override {
+        if (!frame->IsMain() || !failed_ || closed_) return;
+        std::string url = frame->GetURL().ToString();
+        if (url.rfind("chrome-error:", 0) == 0) return;
+        failed_ = false;
+        retry_ = 0;
+        if (cb_.on_status) cb_.on_status(cb_.user, 0, url.c_str());
+    }
+    /// The operator navigates or reloads: no retry of the old address any more.
+    void forgetFailure() { failed_ = false; fails_ = 0; retry_ = 0; }
     void OnTitleChange(CefRefPtr<CefBrowser>, const CefString &title) override {
         if (cb_.on_status && !closed_) cb_.on_status(cb_.user, 3, title.ToString().c_str());
     }
@@ -367,6 +380,19 @@ public:
         if (!frame->IsMain() || code == ERR_ABORTED || !cb_.on_status || closed_) return;
         std::string m = "로드 실패: " + text.ToString() + " (" + url.ToString() + ")";
         cb_.on_status(cb_.user, 2, m.c_str());
+        // Tried again after 2, 4, 8, 16, then every 30 s (the network or the server may not be up yet). The block does not hold
+        // the client: a closed one is not in g_clients any more, and `retry_` tells an old block from the newest (main thread).
+        failed_ = true;
+        int wait = fails_ < 4 ? 2 << fails_ : 30;
+        fails_++;
+        static int64_t serial = 0;
+        int64_t mine = retry_ = ++serial;
+        Client *me = this;
+        std::string again = url.ToString();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)wait * (int64_t)NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (!g_clients.count(me) || me->retry_ != mine || me->closed_ || me->browser_ == nullptr) return;
+            me->browser_->GetMainFrame()->LoadURL(again);
+        });
     }
 
     // ---- 2.9.2: the page's renderer process died (out of memory, crash, killed) — the input would otherwise
@@ -411,6 +437,9 @@ private:
     int rate_ = 48000;
     std::atomic<bool> closed_{false};   // read on the audio thread
     std::deque<double> crashes_;        // renderer crash times (main thread)
+    bool failed_ = false;               // the last load failed (main thread, like the two below)
+    int fails_ = 0;                     // ... so many times in a row
+    int64_t retry_ = 0;                 // the retry that waits, 0 = none
     IMPLEMENT_REFCOUNTING(Client);
 };
 
@@ -631,12 +660,13 @@ void mc_web_close(mc_web *w) {
 void mc_web_navigate(mc_web *w, const char *url) {
     if (!w || !url) return;
     if (g_remote) { mcr_simple(w, MCW_NAVIGATE, nullptr, 0, url); return; }
+    w->client->forgetFailure();
     if (w->client->browser()) w->client->browser()->GetMainFrame()->LoadURL(url);
     else w->client->setPendingURL(url);
 }
-void mc_web_reload(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_RELOAD, nullptr, 0, nullptr); return; } if (w && w->client->browser()) w->client->browser()->Reload(); }
-void mc_web_back(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_BACK, nullptr, 0, nullptr); return; } if (w && w->client->browser()) w->client->browser()->GoBack(); }
-void mc_web_forward(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_FORWARD, nullptr, 0, nullptr); return; } if (w && w->client->browser()) w->client->browser()->GoForward(); }
+void mc_web_reload(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_RELOAD, nullptr, 0, nullptr); return; } if (w && w->client->browser()) { w->client->forgetFailure(); w->client->browser()->Reload(); } }
+void mc_web_back(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_BACK, nullptr, 0, nullptr); return; } if (w && w->client->browser()) { w->client->forgetFailure(); w->client->browser()->GoBack(); } }
+void mc_web_forward(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_FORWARD, nullptr, 0, nullptr); return; } if (w && w->client->browser()) { w->client->forgetFailure(); w->client->browser()->GoForward(); } }
 void mc_web_set_fps(mc_web *w, int fps) {
     if (g_remote) { int32_t a[1] = {fps}; mcr_simple(w, MCW_SET_FPS, a, 1, nullptr); return; }
     auto h = host(w);

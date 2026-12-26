@@ -228,6 +228,7 @@ final class DemoSession {
         var empty = ProjectFile(formatID: e.format.id, interlaced: e.scanInterlaced ? true : nil, inputs: [], outputs: [],
                                 programIndex: nil, previewIndex: nil, transitions: nil, masterVolume: 1)
         empty.multiCorder = e.multiCorderSettings       // as they are
+        empty.busSettings = [BusSettings](repeating: BusSettings(), count: AudioMixer.busCount)
         e.load(project: empty)
         active = scene
         UserDefaults.standard.set(scene.rawValue, forKey: Self.sceneKey)

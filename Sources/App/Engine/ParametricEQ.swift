@@ -323,6 +323,15 @@ final class ParametricEQProcessor {
         order.deallocate()
     }
 
+    /// Settings and filter memory of another processor (InputDSPState fades between two). No allocation.
+    func copyState(from o: ParametricEQProcessor) {
+        left.update(from: o.left, count: ParametricEQ.slotCount)
+        right.update(from: o.right, count: ParametricEQ.slotCount)
+        order.update(from: o.order, count: ParametricEQ.slotCount)
+        count = o.count
+        cached = o.cached
+    }
+
     /// Filters that run now (for tests / diagnostics).
     var activeSlots: Int { count }
 

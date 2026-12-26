@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 
-/// Draws a Clock input's picture (ClockInput.swift). AppKit + CoreGraphics only, so tests/clock can render it.
+/// Draws a Clock input's picture (ClockInput.swift). AppKit, CoreGraphics and TitleInk only, so tests/clock can render it.
 enum ClockPainter {
     /// Draws one frame: background, the studio ring (if chosen), the time and the date.
     static func paint(_ ctx: CGContext, _ s: ClockSettings, _ r: ClockReading, w W: CGFloat, h H: CGFloat) {
@@ -9,7 +9,7 @@ enum ClockPainter {
         ctx.clear(full)
         if s.background != "transparent" {
             ctx.setFillColor(color(s.background, fallback: .black).cgColor)
-            ctx.fill(full)
+            TitleInk.paint { ctx.fill(full) }
         }
         let ink = color(s.color, fallback: NSColor(red: 1, green: 0.16, blue: 0.12, alpha: 1))
         let gs = NSGraphicsContext(cgContext: ctx, flipped: false)
@@ -30,7 +30,7 @@ enum ClockPainter {
                 let p = CGPoint(x: c.x + cos(a) * rRing, y: c.y + sin(a) * rRing)
                 let lit = i <= r.ringSecond
                 ctx.setFillColor((lit ? ink : ink.withAlphaComponent(0.28)).cgColor)
-                ctx.fillEllipse(in: CGRect(x: p.x - dot / 2, y: p.y - dot / 2, width: dot, height: dot))
+                TitleInk.paint { ctx.fillEllipse(in: CGRect(x: p.x - dot / 2, y: p.y - dot / 2, width: dot, height: dot)) }
             }
             // a mark at 0, 5, 10 … seconds, inside the ring
             let mark = color(s.markColor, fallback: NSColor(red: 0.36, green: 0.82, blue: 0.18, alpha: 1))
@@ -38,7 +38,7 @@ enum ClockPainter {
                 let a = CGFloat.pi / 2 - CGFloat(i) * 2 * .pi / 12
                 let p = CGPoint(x: c.x + cos(a) * rMarks, y: c.y + sin(a) * rMarks)
                 ctx.setFillColor(mark.cgColor)
-                ctx.fillEllipse(in: CGRect(x: p.x - dot / 2, y: p.y - dot / 2, width: dot, height: dot))
+                TitleInk.paint { ctx.fillEllipse(in: CGRect(x: p.x - dot / 2, y: p.y - dot / 2, width: dot, height: dot)) }
             }
             textBox = CGRect(x: c.x - rMarks * 0.88, y: 0, width: rMarks * 1.76, height: H)
         }
@@ -73,7 +73,7 @@ enum ClockPainter {
             let dAttrs: [NSAttributedString.Key: Any] = [.font: font(datePt), .foregroundColor: ink.withAlphaComponent(0.85)]
             let ds = (date as NSString).size(withAttributes: dAttrs)
             y -= gap + dateH
-            (date as NSString).draw(at: CGPoint(x: W / 2 - ds.width / 2, y: y), withAttributes: dAttrs)
+            TitleInk.paint { (date as NSString).draw(at: CGPoint(x: W / 2 - ds.width / 2, y: y), withAttributes: dAttrs) }
         }
     }
 
@@ -101,7 +101,7 @@ enum ClockPainter {
 
     static func draw(_ text: String, at p: CGPoint, pt: CGFloat, led: Bool, font: (CGFloat) -> NSFont, ink: NSColor, in ctx: CGContext) {
         guard led else {
-            (text as NSString).draw(at: p, withAttributes: [.font: font(pt), .foregroundColor: ink])
+            TitleInk.paint { (text as NSString).draw(at: p, withAttributes: [.font: font(pt), .foregroundColor: ink]) }
             return
         }
         var x = p.x
@@ -113,7 +113,7 @@ enum ClockPainter {
             } else {
                 let f = font(pt * 0.8)
                 let str = String(ch) as NSString
-                str.draw(at: CGPoint(x: x, y: p.y), withAttributes: [.font: f, .foregroundColor: ink])
+                TitleInk.paint { str.draw(at: CGPoint(x: x, y: p.y), withAttributes: [.font: f, .foregroundColor: ink]) }
                 x += str.size(withAttributes: [.font: f]).width
             }
         }
@@ -133,21 +133,21 @@ enum ClockPainter {
             ctx.move(to: CGPoint(x: x0, y: yc)); ctx.addLine(to: CGPoint(x: x0 + t / 2, y: yc + t / 2))
             ctx.addLine(to: CGPoint(x: x1 - t / 2, y: yc + t / 2)); ctx.addLine(to: CGPoint(x: x1, y: yc))
             ctx.addLine(to: CGPoint(x: x1 - t / 2, y: yc - t / 2)); ctx.addLine(to: CGPoint(x: x0 + t / 2, y: yc - t / 2))
-            ctx.closePath(); ctx.fillPath()
+            ctx.closePath(); TitleInk.paint { ctx.fillPath() }
         }
         func vseg(_ xc: CGFloat, _ y0: CGFloat, _ y1: CGFloat) {
             ctx.move(to: CGPoint(x: xc, y: y0)); ctx.addLine(to: CGPoint(x: xc + t / 2, y: y0 + t / 2))
             ctx.addLine(to: CGPoint(x: xc + t / 2, y: y1 - t / 2)); ctx.addLine(to: CGPoint(x: xc, y: y1))
             ctx.addLine(to: CGPoint(x: xc - t / 2, y: y1 - t / 2)); ctx.addLine(to: CGPoint(x: xc - t / 2, y: y0 + t / 2))
-            ctx.closePath(); ctx.fillPath()
+            ctx.closePath(); TitleInk.paint { ctx.fillPath() }
         }
         switch ch {
         case ":":
             let d = t
-            ctx.fill(CGRect(x: r.midX - d / 2, y: r.minY + r.height * 0.28 - d / 2, width: d, height: d))
-            ctx.fill(CGRect(x: r.midX - d / 2, y: r.minY + r.height * 0.68 - d / 2, width: d, height: d))
+            TitleInk.paint { ctx.fill(CGRect(x: r.midX - d / 2, y: r.minY + r.height * 0.28 - d / 2, width: d, height: d)) }
+            TitleInk.paint { ctx.fill(CGRect(x: r.midX - d / 2, y: r.minY + r.height * 0.68 - d / 2, width: d, height: d)) }
         case ".":
-            ctx.fill(CGRect(x: r.midX - t / 2, y: r.minY, width: t, height: t))
+            TitleInk.paint { ctx.fill(CGRect(x: r.midX - t / 2, y: r.minY, width: t, height: t)) }
         case "+":
             hseg(left + g, right - g, mid)
             vseg(r.midX, mid - (right - left) / 2 + g, mid + (right - left) / 2 - g)

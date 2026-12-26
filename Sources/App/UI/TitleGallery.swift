@@ -41,7 +41,7 @@ struct TitleGallery: View {
                         ForEach(library.templates, id: \.name) { doc in
                             tile(doc, title: "★ " + doc.name)
                                 .contextMenu {
-                                    Button(L("삭제"), role: .destructive) { library.delete(doc.name) }
+                                    Button(L("휴지통으로 옮기기"), role: .destructive) { library.delete(doc.name) }
                                     Button(L("Finder에서 보기")) { NSWorkspace.shared.open(TitleLibrary.folder) }
                                 }
                         }

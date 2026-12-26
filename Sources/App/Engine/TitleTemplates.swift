@@ -3,6 +3,8 @@ import Foundation
 /// How a title enters and leaves (TitleBeginAnimation / overlay in-out / going live).
 enum TitleAnimation: String, Codable, CaseIterable, Identifiable {
     case fade, slideLeft, slideUp, wipe, pop
+    case wipeFromRight, wipeFromBottom, wipeFromTop      // `wipe` itself starts at the left edge
+    case slideRight, slideDown                         // `slideLeft` comes from the left, `slideUp` from below
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -11,6 +13,11 @@ enum TitleAnimation: String, Codable, CaseIterable, Identifiable {
         case .slideUp: return L("아래에서 올라오기")
         case .wipe: return L("와이프 (왼→오 드러내기)")
         case .pop: return L("팝 (확대)")
+        case .wipeFromRight: return L("와이프 (오→왼 드러내기)")
+        case .wipeFromBottom: return L("와이프 (아래→위 드러내기)")
+        case .wipeFromTop: return L("와이프 (위→아래 드러내기)")
+        case .slideRight: return L("오른쪽에서 슬라이드")
+        case .slideDown: return L("위에서 내려오기")
         }
     }
 }
@@ -366,8 +373,12 @@ struct TitleDocument: Codable, Equatable {
     /// Countdown starts by itself when the title goes to Output or an overlay (restarts if it had finished)
     var autoStartCountdown = true
     var tickerSpeed: Double = 0.12          // fraction of frame width per second
+    /// A new ticker text replaces the running one at once (the line jumps); off: it joins behind it.
+    var tickerAtOnce = false
     var animateSeconds: Double = 0.4
     var inOutEffect: TitleAnimation = .fade
+    /// The title plays its own Out when its overlay goes out. New titles: on; titles of projects before it: off (no key).
+    var outWithOverlay = true
     var name: String = ""                   // user template name ("" = built-in)
 
     init(template: TitleTemplate) {
@@ -388,9 +399,30 @@ struct TitleDocument: Codable, Equatable {
         countdownSeconds = c.value(.countdownSeconds, d.countdownSeconds)
         autoStartCountdown = c.value(.autoStartCountdown, d.autoStartCountdown)
         tickerSpeed = c.value(.tickerSpeed, d.tickerSpeed)
+        tickerAtOnce = c.value(.tickerAtOnce, false)
         animateSeconds = c.value(.animateSeconds, d.animateSeconds)
         inOutEffect = c.value(.inOutEffect, TitleAnimation.fade)
+        outWithOverlay = c.value(.outWithOverlay, false)
         name = c.value(.name, "")
+    }
+
+    /// ⌘Z in the editor: this step, with what data / the API / the Title Desk wrote since into `ids` kept from `now`.
+    func keepingLive(_ ids: Set<String>, from now: TitleDocument) -> TitleDocument {
+        guard !ids.isEmpty else { return self }
+        var d = self
+        for i in d.fields.indices where ids.contains(d.fields[i].id) {
+            guard let n = now.fields.first(where: { $0.id == d.fields[i].id }) else { continue }
+            d.fields[i].text = n.text; d.fields[i].imagePath = n.imagePath
+            d.fields[i].color = n.color; d.fields[i].visible = n.visible
+        }
+        return d
+    }
+
+    /// A template file: it becomes a new title, so a file from before `outWithOverlay` gets it as new titles do.
+    static func template(_ data: Data) -> TitleDocument? {
+        guard var d = try? JSONDecoder().decode(TitleDocument.self, from: data) else { return nil }
+        if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["outWithOverlay"] == nil { d.outWithOverlay = true }
+        return d
     }
 
     var displayName: String { name.isEmpty ? template.label : name }
@@ -414,7 +446,7 @@ final class TitleLibrary: ObservableObject {
         try? fm.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let files = (try? fm.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
         templates = files.filter { $0.pathExtension == "bmtitle" }
-            .compactMap { try? JSONDecoder().decode(TitleDocument.self, from: Data(contentsOf: $0)) }
+            .compactMap { (try? Data(contentsOf: $0)).flatMap(TitleDocument.template) }
             .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }
 
@@ -436,12 +468,13 @@ final class TitleLibrary: ObservableObject {
     }
 
     func delete(_ name: String) {
-        try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(Self.fileName(name)))
+        // to the Trash: a right-click slip can be put back
+        try? FileManager.default.trashItem(at: Self.folder.appendingPathComponent(Self.fileName(name)), resultingItemURL: nil)
         reload()
     }
 
     func importFile(_ url: URL) -> Bool {
-        guard let data = try? Data(contentsOf: url), var doc = try? JSONDecoder().decode(TitleDocument.self, from: data)
+        guard let data = try? Data(contentsOf: url), var doc = TitleDocument.template(data)
         else { return false }
         if doc.name.isEmpty { doc.name = url.deletingPathExtension().lastPathComponent }
         return save(doc, name: doc.name) != nil

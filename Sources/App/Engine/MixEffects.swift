@@ -82,6 +82,25 @@ struct OverlayState {
     var id: UUID?
     var target: Float = 0
     var alpha: Float = 0
+    /// Going out while its title plays its own Out: seconds the layer still stays as it is. Then it goes at once (`clears`:
+    /// nothing of the title is left) or with the channel's effect.
+    var hold: Double = 0
+    var clears = false
+    /// Longest Out an overlay waits for.
+    static let longestHold = 10.0
+
+    /// Out; `out` = the title's own Out (seconds, nothing left after it), 0 s = none.
+    mutating func leave(out: (seconds: Double, clears: Bool), frameDuration: Double) {
+        target = 0
+        hold = out.seconds > 0 ? min(OverlayState.longestHold, out.seconds) + 3 * frameDuration : 0
+        clears = out.clears && out.seconds <= OverlayState.longestHold
+    }
+    /// Seconds until it is out of the picture (0 = it is, or it is not going).
+    func left(_ s: OverlaySettings) -> Double {
+        guard target == 0, alpha > 0 else { return 0 }
+        let fade = s.effect == .cut || s.durationMs <= 0 ? 0 : Double(alpha) * Double(s.durationMs) / 1000
+        return hold > 0 ? hold + (clears ? 0 : fade) : fade
+    }
 
     /// One frame of overlay fades: each channel moves towards its target at its effect's speed (Cut = at once).
     static func fade(_ overlays: inout [OverlayState], _ settings: [OverlaySettings], frameDuration: Double) {
@@ -89,6 +108,14 @@ struct OverlayState {
             let os = i < settings.count ? settings[i] : OverlaySettings()
             let step: Float = (os.effect == .cut || os.durationMs <= 0) ? 1 : Float(frameDuration * 1000 / Double(os.durationMs))
             var o = overlays[i]
+            if o.hold > 0 {
+                o.hold = o.target > 0 || o.hold <= frameDuration + 1e-6 ? 0 : o.hold - frameDuration      // (no extra frame from rounding)
+                if o.target == 0 {
+                    if o.hold == 0 && o.clears { o.alpha = 0 }
+                    overlays[i] = o
+                    continue
+                }
+            }
             if o.alpha < o.target { o.alpha = min(o.target, o.alpha + step) }
             if o.alpha > o.target { o.alpha = max(o.target, o.alpha - step) }
             overlays[i] = o
@@ -168,6 +195,10 @@ extension MEState {
     mutating func advance(now: CFTimeInterval, frameDuration: Double, stingerCut: inout Bool) -> (t: Float, completed: Bool) {
         var completed = false
         var t: Float = 0
+        if transitionActive, manualT == nil, previewID == nil {      // the incoming input is gone: Program stays
+            transitionActive = false
+            completed = true
+        }
         if transitionActive {
             if let m = manualT {
                 t = m
@@ -182,7 +213,7 @@ extension MEState {
             }
         }
         if var sg = stinger, !sg.cutDone, (now - sg.start) * 1000 >= Double(sg.cutMs) {
-            swap(&programID, &previewID)
+            if previewID != nil { swap(&programID, &previewID) }     // the incoming input was removed: Program stays
             sg.cutDone = true
             stinger = sg
             stingerCut = true
@@ -228,6 +259,7 @@ extension MEState {
         if overlays[c].id != id { overlays[c].alpha = 0 }
         overlays[c].id = id
         overlays[c].target = 1
+        overlays[c].hold = 0
     }
 
     mutating func overlayOut(_ c: Int) { overlays[c].target = 0 }
@@ -241,9 +273,30 @@ extension MEState {
     /// Clears every reference to a removed input.
     mutating func forget(_ id: UUID) {
         if programID == id { programID = nil }
-        if previewID == id { previewID = nil }
+        if previewID == id {
+            previewID = nil
+            transitionActive = false         // it was coming in: the mix ends and Program stays (it ended black)
+            manualT = nil
+        }
         for i in 0..<overlays.count where overlays[i].id == id { overlays[i] = OverlayState() }
         if stinger?.id == id { stinger = nil }
+    }
+
+    /// Preview is what comes in right now: a transition runs, or a stinger has not reached its cut.
+    var mixing: Bool { transitionActive || (stinger.map { !$0.cutDone } ?? false) }
+
+    /// What stays in this ME's picture: while something comes in, that and not Program; overlays that are on. A title that is in the
+    /// picture but not here is on its way out (its text waits). Pulling the T-bar back makes Program stay again.
+    var staying: [UUID?] {
+        [mixing && previewID != nil ? previewID : programID] + overlays.map { $0.target > 0 ? $0.id : nil }
+    }
+
+    /// The T-bar lies at one of its ends (a worn fader jitters by a few steps there).
+    static func tbarRests(_ v: Float) -> Bool { v < 0.02 || v > 0.98 }
+
+    /// A T-bar at rest says nothing while an AUTO or a stinger runs; one that is really moved takes over, as before.
+    func ignoresTBar(_ v: Float) -> Bool {
+        manualT == nil && (transitionActive || stinger != nil) && Self.tbarRests(v)
     }
 
     /// True when `id` is in this ME's picture: Program, Preview during a transition, a visible overlay, the stinger.
@@ -283,6 +336,49 @@ extension MEState {
             if sg.audio { weights[sg.id] = sg.level }
         }
         return weights
+    }
+}
+
+/// Automatic switches to backup inputs: which inputs were left (oldest first) and what is on Program instead. Any other
+/// switch in between (the operator's, a macro's) ends it: then nothing goes back by itself.
+struct FailoverTrail {
+    private(set) var left: [UUID] = []
+    private(set) var now: UUID?
+    private var back: Set<UUID> = []
+
+    /// `id` lost its signal on Program and `backup` goes on instead.
+    mutating func failed(_ id: UUID, to backup: UUID) {
+        if now != id { left = [] }
+        if let k = left.firstIndex(of: backup) { left.removeSubrange(k...) } else { left.append(id) }
+        now = backup
+        back.remove(id)
+    }
+
+    mutating func programChanged(to id: UUID?) { if !left.isEmpty, id != now { self = FailoverTrail() } }
+
+    mutating func signal(_ id: UUID, good: Bool) {
+        if good, left.contains(id) { back.insert(id) } else { back.remove(id) }
+    }
+
+    /// It does not return by itself. One left before it still does, also when this one is on Program as its backup.
+    mutating func staysAway(_ id: UUID) {
+        left.removeAll { $0 == id }
+        back.remove(id)
+    }
+
+    /// The input is gone.
+    mutating func forget(_ id: UUID) {
+        staysAway(id)
+        if now == id { self = FailoverTrail() }
+    }
+
+    /// The input to go back to (the first one left, of those with a signal again).
+    var target: UUID? { left.first { back.contains($0) } }
+
+    mutating func returned(to id: UUID) {
+        if let k = left.firstIndex(of: id) { left.removeSubrange(k...) }
+        back.remove(id)
+        now = id
     }
 }
 

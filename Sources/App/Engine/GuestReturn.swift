@@ -90,6 +90,8 @@ final class GuestReturnServer {
             self.viewers = [:]
             self.videoTimer?.cancel(); self.videoTimer = nil
             self.lastPart = nil
+            // a still picture never changes: forgotten, or the next start would send nothing (black)
+            self.encodeQueue.async { self.lastPicture.forget() }
         }
     }
 
@@ -171,7 +173,7 @@ final class GuestReturnServer {
     private var videoTimer: DispatchSourceTimer?                                     // queue
     private var encoding = false                                                     // queue
     private(set) var framesSent = 0
-    private var lastBuffer: CVPixelBuffer?                                           // encodeQueue
+    private var lastPicture = GuestReturnLastPicture()                               // encodeQueue
     private var lastPart: Data?                                                      // queue: last frame sent
 
     private func streamVideo(_ c: NWConnection, _ key: ObjectIdentifier) {
@@ -201,8 +203,7 @@ final class GuestReturnServer {
             self.encodeQueue.async {
                 // the same buffer as last time (a still, a paused clip): nothing new to encode
                 let pb = grab?()
-                if let pb, pb === self.lastBuffer { self.queue.async { self.encoding = false }; return }
-                self.lastBuffer = pb
+                if let pb, !self.lastPicture.isNew(pb) { self.queue.async { self.encoding = false }; return }
                 let jpg = pb.flatMap { self.jpeg($0, width: width) }
                 self.queue.async {
                     self.encoding = false
@@ -317,14 +318,22 @@ final class GuestReturnServer {
     setInterval(() => { if (img.naturalWidth) g.drawImage(img, 0, 0, W, H); bar(); }, 1000 / 30);
 
     const worklet = `class P extends AudioWorkletProcessor {
-      constructor() { super(); this.q = []; this.off = 0; this.size = 0;
+      constructor() { super(); this.q = []; this.off = 0; this.size = 0; this.f = 0; this.low = Infinity; this.n = 0; this.fast = false;
         this.port.onmessage = e => { this.q.push(e.data); this.size += e.data.length / 2;
           while (this.size > 14400 && this.q.length > 1) { this.size -= (this.q[0].length / 2) - this.off / 2; this.q.shift(); this.off = 0; } }; }
       process(_, outs) { const L = outs[0][0], R = outs[0][1];
+        // after a hiccup the queue stayed long (up to 300 ms late): while its lowest point of the last second is over 50 ms it plays 0.5% faster
+        this.low = Math.min(this.low, this.size);
+        if (++this.n >= 375) { this.fast = this.low > 2400; this.low = Infinity; this.n = 0; }
         for (let i = 0; i < L.length; i++) {
-          if (!this.q.length) { L[i] = 0; R[i] = 0; continue; }
-          const b = this.q[0]; L[i] = b[this.off]; R[i] = b[this.off + 1]; this.off += 2; this.size -= 1;
-          if (this.off >= b.length) { this.q.shift(); this.off = 0; } }
+          if (!this.q.length) { L[i] = 0; R[i] = 0; this.f = 0; continue; }
+          const b = this.q[0], o = this.off; let go = 1; L[i] = b[o]; R[i] = b[o + 1];
+          if (this.fast || this.f > 0) {
+            const m = o + 2 < b.length ? b : this.q[1], k = m === b ? o + 2 : 0;
+            if (m) { L[i] += (m[k] - b[o]) * this.f; R[i] += (m[k + 1] - b[o + 1]) * this.f; }
+            this.f += 0.005; if (this.f >= 1) { this.f = 0; go = 2; } }
+          while (go-- > 0 && this.q.length) { this.off += 2; this.size -= 1;
+            if (this.off >= this.q[0].length) { this.q.shift(); this.off = 0; } } }
         return true; } }
       registerProcessor('pcm', P);`;
 

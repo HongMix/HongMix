@@ -45,7 +45,7 @@ enum EncodeLoad {
             let ipad = Job(codec: "hevc", pixels: side * 11 / 10, fps: 60)
             if s.engines == 2, placed {
                 var load = [0, cost(ipad, s) ?? 0], all = [0, hd * 0.75]
-                for j in mine.filter({ !$0.intra && $0.codec == "h264" }).sorted(by: { $0.pixels > $1.pixels }) + mine.filter({ !$0.intra && $0.codec != "h264" }) + mine.filter(\.intra) { let k = all[0] <= all[1] ? 0 : 1; load[k] += cost(j, s) ?? 0; all[k] += Double(j.pixels) }
+                for j in mine.filter({ !$0.intra && $0.codec == "h264" }).sorted(by: { $0.pixels > $1.pixels }) + mine.filter({ !$0.intra && $0.codec != "h264" }).sorted(by: { $0.pixels > $1.pixels }) + mine.filter(\.intra) { let k = all[0] <= all[1] ? 0 : 1; load[k] += cost(j, s) ?? 0; all[k] += Double(j.pixels) }
                 return max(load[0], load[1])
             }
             mine.append(ipad)

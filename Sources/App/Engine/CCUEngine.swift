@@ -111,6 +111,11 @@ final class CCUEngine: ObservableObject {
     func start(_ e: SwitcherEngine) {
         engine = e
         refreshCameras(e)
+        CCUNetLink.shared.onLink = { [weak self] id, up in
+            guard let self, self.net[id] != nil else { return }
+            self.net[id]?.lastError = up ? nil : L("응답 없음")
+            if up { self.net[id]?.lastOK = Date() }
+        }
         guard timer == nil else { return }
         timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.tick() }
         loadScenes()

@@ -55,6 +55,15 @@ enum StorageRules {
         name.hasPrefix("s") && name.hasSuffix(".bin")
     }
 
+    /// A buffer folder made while "session" was still being deleted (ReplayEngine.sessionDir): "session-<seconds>-<serial>".
+    static func replayFolderName(at d: Date, serial: Int) -> String { "session-\(Int(d.timeIntervalSince1970))-\(serial)" }
+    /// Exactly such a name, and made before `cutoff`. Anything else in the folder is not ours to delete.
+    static func isOldReplayFolder(_ name: String, before cutoff: Date) -> Bool {
+        let p = name.split(separator: "-", omittingEmptySubsequences: false)
+        guard p.count == 3, p[1].count == 10, let t = Int(p[1]), let n = Int(p[2]), n > 0, name == "session-\(t)-\(n)" else { return false }
+        return Double(t) < cutoff.timeIntervalSince1970.rounded(.down)
+    }
+
     static let recordingExtensions: Set<String> = ["mp4", "mov", "ts", "mkv", "m4a", "wav", "mxf"]
 
     static func bytesText(_ b: Int64) -> String {

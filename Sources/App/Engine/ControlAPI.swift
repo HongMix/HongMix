@@ -478,8 +478,25 @@ final class HTTPAPIServer {
                 head += "Connection: close\r\n\r\n"
                 var resp = Data(head.utf8)
                 resp.append(bodyData)
-                conn.send(content: resp, completion: .contentProcessed { _ in conn.cancel() })
+                conn.send(content: resp, completion: .contentProcessed { [weak self] _ in self?.closeAfterReply(conn) })
                 queue.asyncAfter(deadline: .now() + HTTPAPIServer.replyTimeout) { [weak conn] in conn?.cancel() }   // not taken: drop it
+    }
+
+    /// The side that closes first keeps the connection's port pair for 30 s (TIME_WAIT). When that was this Mac and a PC used
+    /// the same port again in that time, macOS ignored the new connection: the PC waited 5 to 20 s. So another device closes
+    /// first (it has the whole answer: Content-Length); this Mac does when it has not after `closeWait`.
+    static let closeWait = 0.5
+    private func closeAfterReply(_ conn: NWConnection) {
+        guard let peer = APIAccess.host(of: conn), !APIRules.isLoopback(peer) else { conn.cancel(); return }
+        queue.asyncAfter(deadline: .now() + HTTPAPIServer.closeWait) { [weak conn] in conn?.cancel() }
+        waitForClose(conn)
+    }
+
+    private func waitForClose(_ conn: NWConnection) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] _, _, isComplete, error in
+            if isComplete || error != nil || self == nil { conn.cancel(); return }
+            self?.waitForClose(conn)      // the rest of an upload that was refused: read and dropped
+        }
     }
 
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
@@ -510,6 +527,7 @@ final class HTTPAPIServer {
         let queryPart = HTTPAPIServer.queryPart(target)
         let path = pathPart.lowercased()
         let q = APIProcessor.parseQuery(queryPart)
+        defer { if path.hasSuffix("/cmd") { APIState.invalidate() } }   // remote pages' commands (they skip perform)
         if let r = TalentRemote.route(path, q) { return r }     // also served by Backstage, which has no engine
         if let r = VideoCueRemote.route(path, q) { return r }   // Video Cue remote link (its own key)
         if let r = VideoCueInbox.route(path, q) { return r }    // Video Cue inbox link for editors (its own key)
@@ -830,8 +848,7 @@ final class TCPAPIServer {
         case "HELLO":    // 2.9.5: what this HongMix offers (= GET /api/info)
             send(client, "HELLO OK \(StateDiff.line(APIState.info()) ?? "{}")\r\n")
         case "QUIT":
-            send(client, "QUIT OK Bye\r\n")
-            client.conn.cancel()
+            close(client, after: "QUIT OK Bye\r\n")   // cancel once the reply is out
         default:
             send(client, "\(cmd) ER Unknown command\r\n")
         }

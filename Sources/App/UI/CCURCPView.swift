@@ -32,7 +32,7 @@ struct CCURCPView: View {
     var body: some View {
         VStack(spacing: 0) {
             camRow
-            if let c = cam, engine.programID == c.id { onAirBar(c) }
+            if let c = cam, engine.tally(of: c) == 1 { onAirBar(c) }
             if let c = cam {
                 GeometryReader { g in
                     let plan = RCPLayout.plan(width: Double(g.size.width))
@@ -81,7 +81,7 @@ struct CCURCPView: View {
     @ViewBuilder private func camKey(_ n: Int) -> some View {
         if n < cams.count {
             let c = cams[n]
-            let pgm = engine.programID == c.id, pvw = engine.previewID == c.id, sel = ccu.selected == c.id
+            let tally = engine.tally(of: c), pgm = tally == 1, pvw = tally == 2, sel = ccu.selected == c.id
             let proto = ccu.rcpProtocol(c)
             let calling = ccu.calling?.id == c.id
             let face = { (blink: Bool) in
@@ -378,7 +378,7 @@ struct CCURCPView: View {
 
     private func bottomSection(_ c: InputSource) -> some View {
         let iris = ctl(.iris, c), mb = ctl(.masterBlack, c)
-        let pgm = engine.programID == c.id, pvw = engine.previewID == c.id
+        let tally = engine.tally(of: c), pgm = tally == 1, pvw = tally == 2
         let auto = ccu.irisIsAuto(c)
         let locked = ccu.irisLocked.contains(c.id)
         return VStack(spacing: 10) {

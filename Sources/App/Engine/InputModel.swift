@@ -1,5 +1,6 @@
 import Foundation
 import CoreVideo
+import QuartzCore
 
 enum InputKind: String, Codable, CaseIterable {
     case camera, media, stream, ndi, decklink, color, image, title, screen, browser, audio, replay
@@ -506,7 +507,11 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var url: String = ""
     var loop: Bool = true
     var lowLatency: Bool = true
+    /// Network stream: picture and sound wait only as long as the sound needs (LiveSoundSync), e.g. a return feed.
+    var shortestDelay: Bool = false
     var hardwareDecode: Bool = true
+    /// Files: turned and with square pixels as the file says. New inputs only; missing in an older project = off, as it looked then.
+    var uprightFile: Bool = false
     var autoPlay: Bool = true
     var autoPause: Bool = true
     var autoRestart: Bool = false
@@ -524,8 +529,13 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var omtSource: String = ""
     // decklink
     var deckLinkIndex: Int = 0
+    /// Which device that is, learned when it opens ("" / 0 = a project from before: only its place in the list).
+    var deckLinkName = ""
+    var deckLinkID: Int64 = 0
     // camera
     var cameraID: String = ""
+    /// Its USB serial number, learned when it opens ("" = none, or a project from before). cameraID names the USB port (CameraMatch).
+    var cameraSerial: String = ""
     var audioDeviceID: String = ""
     /// Audio input: channels of the interface (nil = 1/2 as always; AudioChannels.swift)
     var audioChannels: AudioChannelPick? = nil
@@ -642,6 +652,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
     init(kind: InputKind, name: String) {
         self.kind = kind
         self.name = name
+        uprightFile = kind == .media
         collapsed = kind.isAudioOnly          // audio-only inputs start collapsed (no empty picture box)
         // a clock (and, if chosen, a prompter) is for the MultiView / monitors, not for Program
         neverOnAir = kind == .clock || (kind == .prompter && UserDefaults.standard.bool(forKey: Self.prompterNeverOnAirKey))
@@ -662,7 +673,9 @@ struct InputConfig: Codable, Identifiable, Equatable {
         url = c.value(.url, d.url)
         loop = c.value(.loop, d.loop)
         lowLatency = c.value(.lowLatency, d.lowLatency)
+        shortestDelay = c.value(.shortestDelay, false)
         hardwareDecode = c.value(.hardwareDecode, d.hardwareDecode)
+        uprightFile = c.value(.uprightFile, false)
         audioFX = c.value(.audioFX, d.audioFX)
         autoPlay = c.value(.autoPlay, d.autoPlay)
         autoPause = c.value(.autoPause, d.autoPause)
@@ -676,7 +689,10 @@ struct InputConfig: Codable, Identifiable, Equatable {
         ndiLowBandwidth = c.value(.ndiLowBandwidth, d.ndiLowBandwidth)
         omtSource = c.value(.omtSource, d.omtSource)
         deckLinkIndex = c.value(.deckLinkIndex, d.deckLinkIndex)
+        deckLinkName = c.value(.deckLinkName, d.deckLinkName)
+        deckLinkID = c.value(.deckLinkID, d.deckLinkID)
         cameraID = c.value(.cameraID, d.cameraID)
+        cameraSerial = c.value(.cameraSerial, d.cameraSerial)
         audioDeviceID = c.value(.audioDeviceID, d.audioDeviceID)
         audioChannels = try? c.decodeIfPresent(AudioChannelPick.self, forKey: .audioChannels)
         cameraFormat = c.value(.cameraFormat, d.cameraFormat)
@@ -804,6 +820,7 @@ struct AudioParams {
     var sendOwn: UInt8 = 0            // buses whose send ignores the channel fader
     var busMute: UInt8 = 0            // 2.9.6: buses this input is muted on only (bits as busMask); routing unchanged
     var solo = false
+    var quick = false                 // InputConfig.shortestDelay
     var fx = AudioFX()
 }
 
@@ -847,7 +864,9 @@ class InputSource: ObservableObject, Identifiable {
     private var audioPresenceNotified = false
 
     // media transport
-    @Published var playing: Bool = true { didSet { applyTransport() } }
+    @Published var playing: Bool = true { didSet { if !playing { pausedAt = CACurrentMediaTime() }; applyTransport() } }
+    /// Main thread: the last time it was paused, or stopped at its end.
+    private(set) var pausedAt: CFTimeInterval = 0
     @Published var looping: Bool { didSet { applyTransport() } }
     @Published var markIn: Double { didSet { applyTransport() } }
     @Published var markOut: Double { didSet { applyTransport() } }
@@ -883,10 +902,12 @@ class InputSource: ObservableObject, Identifiable {
     static var heldChanged: (() -> Void)?
     /// Engine hook: should a change to this input wait for the next take? (main thread)
     static var holdOnAir: ((InputSource) -> Bool)?
+    /// Engine hook: these inputs are about to show in this one's layers / boxes (main thread, before the render thread sees it).
+    static var layersEnter: ((InputSource, [UUID]) -> Void)?
     /// 2.9.4: inputs whose next look change waits for the take even with "changes direct live" on (colour match)
     static var forceHold: Set<UUID> = []
     /// Something waits for the next take (look; a MultiLayout also its box changes).
-    var hasHeld: Bool { heldAdjust != nil }
+    var hasHeld: Bool { heldAdjust != nil || heldLUT != nil }
 
     /// The waiting changes go on air (a take, the apply button, or "direct live" switched on).
     func applyHeld() {
@@ -895,13 +916,19 @@ class InputSource: ObservableObject, Identifiable {
             t.invalidate(); heldAnimation = nil
             paramsLock.lock(); airAdjustStore = nil; refreshChromaLocked(); paramsLock.unlock()
         }
+        if heldAdjust != nil, heldLUT != nil {      // both at once, so the two setters below change nothing more
+            paramsLock.lock()
+            airAdjustStore = nil; lutStore = (LUTLook(path: lutPath, strength: lutStrength), nil); refreshChromaLocked()
+            paramsLock.unlock()
+        }
         if heldAdjust != nil { heldAdjust = nil }
+        if heldLUT != nil { heldLUT = nil }
     }
 
     /// AUTO on an input that is on air as an overlay / layer: the on-air look slides to the new one in
     /// `seconds` (eased), then the change counts as applied. A CUT or new change during it just wins.
     func animateHeld(seconds: Double) {
-        guard let from = heldAdjust else { applyHeld(); return }   // nothing to slide (e.g. only MultiLayout boxes wait)
+        guard let from = heldAdjust else { applyHeld(); return }   // nothing to slide (e.g. only a LUT or MultiLayout boxes wait)
         heldAnimation?.invalidate()
         let start = Date()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] t in
@@ -932,14 +959,27 @@ class InputSource: ObservableObject, Identifiable {
     @Published var category: Int = 0
     @Published var triggers: [InputTrigger] = []
     /// 3D LUT (.cube) — snapshot read by the render thread
-    @Published var lutPath: String = "" { didSet { syncLUT(); if !lutPath.isEmpty { LUTCache.shared.preload(lutPath) } } }
-    @Published var lutStrength: Float = 1 { didSet { syncLUT() } }
-    private var lutStore: (String, Float) = ("", 1)
-    var lutSnapshot: (path: String, strength: Float) {
+    @Published var lutPath: String = "" { didSet {
+        holdLUT(LUTLook(path: oldValue, strength: lutStrength)); syncLUT()
+        if !lutPath.isEmpty { LUTCache.shared.preload(lutPath) }
+    } }
+    @Published var lutStrength: Float = 1 { didSet { holdLUT(LUTLook(path: lutPath, strength: oldValue)); syncLUT() } }
+    /// The LUT on air while a change to it waits (as heldAdjust; nil = none waiting).
+    @Published private(set) var heldLUT: LUTLook? { didSet { syncLUT(); InputSource.heldChanged?() } }
+    private func holdLUT(_ old: LUTLook) {
+        guard heldLUT == nil, old.differs(from: LUTLook(path: lutPath, strength: lutStrength)), InputSource.holdOnAir?(self) == true else { return }
+        heldLUT = old
+    }
+    private var lutStore: (air: LUTLook, edit: LUTLook?) = (LUTLook(), nil)
+    /// Render thread: the LUT on air, and the new one while it waits (nil = none waiting).
+    var lutPair: (air: LUTLook, edit: LUTLook?) {
         paramsLock.lock(); defer { paramsLock.unlock() }
         return lutStore
     }
-    private func syncLUT() { paramsLock.lock(); lutStore = (lutPath, lutStrength); paramsLock.unlock() }
+    private func syncLUT() {
+        let now = LUTLook(path: lutPath, strength: lutStrength), held = heldLUT
+        paramsLock.lock(); lutStore = (held ?? now, held == nil ? nil : now); paramsLock.unlock()
+    }
     /// Alpha / Fill & Key — snapshot read by the render thread
     @Published var alphaKey = AlphaKeySettings() { didSet { paramsLock.lock(); alphaKeyStore = alphaKey; paramsLock.unlock() } }
     private var alphaKeyStore = AlphaKeySettings()
@@ -1013,6 +1053,12 @@ class InputSource: ObservableObject, Identifiable {
     var lutCacheOut: CVPixelBuffer?
     var lutCachePath = ""
     var lutCacheStrength: Float = -1
+    var lutCacheLUT: CubeLUT?        // a reloaded file is another one: a still picture is drawn again
+    /// Render thread: the same for a LUT that waits for the next take (Preview only).
+    var lutEditSrc: CVPixelBuffer?
+    var lutEditOut: CVPixelBuffer?
+    var lutEditLook = LUTLook()
+    var lutEditLUT: CubeLUT?
     /// Engine hook for trigger events (main thread).
     static var eventSink: ((InputSource, TriggerEvent) -> Void)?
     func emit(_ e: TriggerEvent) {
@@ -1020,7 +1066,11 @@ class InputSource: ObservableObject, Identifiable {
         else { DispatchQueue.main.async { InputSource.eventSink?(self, e) } }
     }
     /// Layers (MultiView) — edited on the main thread, read by the render thread via `layersSnapshot`.
-    @Published var layers: [InputLayer] = [] { didSet { paramsLock.lock(); layersStore = layers; paramsLock.unlock() } }
+    @Published var layers: [InputLayer] = [] { willSet {
+        guard let enter = InputSource.layersEnter else { return }
+        let new = newValue.compactMap { n in n.visible && !layers.contains { $0.visible && $0.inputID == n.inputID } ? n.inputID : nil }
+        if !new.isEmpty { enter(self, new) }
+    } didSet { paramsLock.lock(); layersStore = layers; paramsLock.unlock() } }
     private var layersStore: [InputLayer] = []
     var layersSnapshot: [InputLayer] {
         paramsLock.lock(); defer { paramsLock.unlock() }
@@ -1059,6 +1109,8 @@ class InputSource: ObservableObject, Identifiable {
 
     /// The transport is connected even when no new frames arrive (NDI screen capture sends on change only).
     var linkAlive: Bool { false }
+    /// Files: the picture stands because the file has no other one for this moment (freeze watchdog).
+    var holdsPicture: Bool { false }
 
     /// Inputs that carry a live signal (files, titles, colours, images never "lose signal").
     var isLiveSource: Bool { [.stream, .ndi, .omt, .camera, .decklink, .screen].contains(kind) }
@@ -1117,16 +1169,25 @@ class InputSource: ObservableObject, Identifiable {
     /// 2.8.9: smoothed file sync error (s) over the fresh-frame ticks; nil = no estimate yet. A clip whose rate
     /// differs from the program's sweeps the raw error across a whole tick: only the average says it drifted.
     var mixSyncAvg: Double?
+    /// The picture last judged by the file lip sync: when it came, and the tick that showed it first.
+    var mixSyncPicture = (shown: 0.0, pick: 0.0)
     var mixSyncOff = 0          // 2.8.9 file lip sync: ticks in a row the sound was off by more than half a frame
     var mixBufferGeneration: UInt64 = 0
     private let audioMixHoldLock = NSLock()
     private var _audioMixHeld = false
-    var audioMixHeld: Bool {
+    private var audioMixHoldNo = 0
+    var audioMixHeld: Bool { audioMixHold != nil }
+    /// The number of the hold that is on (nil = none).
+    var audioMixHold: Int? {
         audioMixHoldLock.lock(); defer { audioMixHoldLock.unlock() }
-        return _audioMixHeld
+        return _audioMixHeld ? audioMixHoldNo : nil
     }
     func setAudioMixHeld(_ held: Bool) {
-        audioMixHoldLock.lock(); _audioMixHeld = held; audioMixHoldLock.unlock()
+        audioMixHoldLock.lock(); _audioMixHeld = held; if held { audioMixHoldNo &+= 1 }; audioMixHoldLock.unlock()
+    }
+    /// The mixer lets go of the hold it looked at, not of one that was set meanwhile.
+    func releaseAudioMixHold(_ no: Int) {
+        audioMixHoldLock.lock(); if audioMixHoldNo == no { _audioMixHeld = false }; audioMixHoldLock.unlock()
     }
     private let mixDiagnosticsLock = NSLock()
     private var _mixPrimeTransitions: Int64 = 0
@@ -1159,9 +1220,11 @@ class InputSource: ObservableObject, Identifiable {
     }
     /// 2.9.6 (248) live lip sync: the picture delay (48 kHz frames) last given to `video` (mixer thread).
     var mixVideoDelayFrames = 0
-    /// Mixer thread: the source has sent sound; since when a network stream shows pictures without any (0 = not yet).
+    var mixSyncWait = SyncWait()
+    var mixFresh = false                // its buffer was emptied: the next sound fades in
+    var liveSync = LiveSoundSync()      // network streams: sound by its time stamps (mixer thread)
+    /// Mixer thread: the source has sent sound.
     var mixHeardSound = false
-    var mixSilentSince = 0.0
     var mixAudioDiagnostics: (primes: Int64, underflows: Int64) {
         mixDiagnosticsLock.lock(); defer { mixDiagnosticsLock.unlock() }
         return (_mixPrimeTransitions, _mixUnderflows)
@@ -1182,8 +1245,8 @@ class InputSource: ObservableObject, Identifiable {
     }
     /// Render thread: trim × balance (left, right) used in the last mixed block (nil = not mixed yet), so a change ramps.
     var mixLastTrim: (Float, Float)? = nil
-    var mixLastGains = [Float](repeating: 0, count: 8) + [Float](repeating: 1, count: 8)   // 0 fader, 1 own-level sends, 2 ME 2 bus, 8+b send level per bus
-    var me2LastBus = -1           // the bus mixLastGains[2] went to (ME2BusRamp fades it out when it changes)
+    var steady = SteadySource()   // render thread: its sound runs already (no hold before a cut)
+    var sends = SendMemory()      // render thread: fader and bus sends of the last mixed block (AudioSends.swift)
     let dsp = InputDSPState()
     /// Audio Unit plugins of this input (render thread runs it after `dsp`).
     let auChain = AUChainBox()
@@ -1242,7 +1305,7 @@ class InputSource: ObservableObject, Identifiable {
         self.config = config
         layersStore = config.layers          // didSet doesn't run in init
         nameStore = config.name
-        lutStore = (config.lutPath, config.lutStrength)
+        lutStore = (LUTLook(path: config.lutPath, strength: config.lutStrength), nil)
         alphaKeyStore = config.alphaKey
         bgRemovalStore = config.bgRemoval
         upscaleStore = config.upscale
@@ -1311,6 +1374,7 @@ class InputSource: ObservableObject, Identifiable {
                             solo: solo,
                             fx: audioFX)
         var p2 = p
+        p2.quick = config.shortestDelay && kind == .stream
         for (k, s) in busSends {
             guard let b = AudioBus.index(k), b > 0, b < 8 else { continue }
             p2.sendGain[b] = s.level * s.level
@@ -1400,6 +1464,8 @@ class InputSource: ObservableObject, Identifiable {
     func pollPosition() {}
     func start() {}
     func stop() {}
+    /// Main thread, before `stop` runs in the background.
+    func willStop() {}
     func restart() {}
     func seek(seconds: Double) {}
     func setTally(program: Bool, preview: Bool) {}

@@ -69,6 +69,11 @@ enum HyperDeckLogic {
     static let hello = "notify: transport: true slot: true\nclips get\ntransport info\n"
 
     /// "192.168.1.10" → port 9993; "192.168.1.10:9994" → that port (a deck behind a port forward, tests).
+    /// The typed address is not the one the link was opened with (Return not pressed yet).
+    static func notApplied(typed: String, connected: String?) -> Bool {
+        guard let connected else { return false }
+        return address(typed) != address(connected)
+    }
     static func address(_ s: String) -> (host: String, port: UInt16) {
         let t = s.trimmingCharacters(in: .whitespaces)
         let p = t.split(separator: ":")

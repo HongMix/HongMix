@@ -106,6 +106,7 @@ extension CCUEngine {
     /// The connection sheet / CCUSetCamera: protocol and address. VISCA protocols use the input's PTZ link.
     func setConnection(_ i: InputSource, brand b: CameraBrand, host: String, port: Int?, id: Int?) {
         i.config.cameraBrand = b
+        CCUNetLink.shared.forget(i.id)     // an ATEM link keeps retrying until it is closed
         let h = host.trimmingCharacters(in: .whitespaces)
         if b.usesVISCA {
             let c = PTZManager.shared.controller(for: i)
@@ -123,7 +124,6 @@ extension CCUEngine {
             c.port = port ?? b.defaultPort
             if let id { c.cameraID = max(1, min(99, id)) }
             i.config.ccu = c
-            CCUNetLink.shared.forget(i.id)
             net[i.id] = CCUNetState()
         }
         objectWillChange.send()
@@ -149,7 +149,7 @@ extension CCUEngine {
             let b = brand(i)
             return ["cam": n + 1, "input": e.number(ofID: i.id), "name": i.name, "protocol": b.rawValue,
                     "type": Self.brandTag(b), "ip": address(i), "experimental": b.experimental,
-                    "controlled": rcpProtocol(i) != .none, "tally": e.programID == i.id ? "program" : e.previewID == i.id ? "preview" : "",
+                    "controlled": rcpProtocol(i) != .none, "tally": ["", "program", "preview"][e.tally(of: i)],
                     "autoIris": irisIsAuto(i), "calling": calling?.id == i.id, "selected": selected == i.id,
                     "values": vals, "numbers": nums, "supported": supported.sorted(),
                     "awb": canPress(.awb, i), "abb": canPress(.abb, i), "af": canPress(.af, i)]

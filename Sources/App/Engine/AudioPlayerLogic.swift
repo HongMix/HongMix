@@ -48,6 +48,15 @@ struct AudioPlayerDoc: Codable, Equatable {
     }
     var allTracks: [AudioTrack] { lists.flatMap(\.tracks) }
 
+    /// The last playlist stays. The tab on screen stays the same playlist (removing one left of it moved the index
+    /// on to another list, and ▶ played that one).
+    mutating func removeList(_ k: Int) {
+        guard lists.count > 1, lists.indices.contains(k) else { return }
+        let to = k < shown ? shown - 1 : min(shown, lists.count - 2)
+        lists.remove(at: k)
+        shown = to
+    }
+
     init() {}
     private enum CodingKeys: String, CodingKey { case lists, shown, shuffle, repeatMode, crossfade, tracks }
     init(from decoder: Decoder) throws {   // every field optional: older / newer files load

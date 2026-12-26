@@ -90,6 +90,10 @@ enum GTImporter {
         }
     }
 
+    static func knownWeight(_ s: String) -> Bool {
+        ["", "normal", "regular"].contains(s.lowercased()) || weightName(s) != "regular"
+    }
+
     // MARK: images
 
     /// Validates and re-encodes an image as PNG (at most 2560 px on the long side).
@@ -149,6 +153,8 @@ enum GTImporter {
         var radialNames: [String] = [], textGradNames: [String] = [], bitmapNames: [String] = []
         var dashNames: [String] = [], sizeModeNames: [String] = [], anchorNames: [String] = []
         var justifyNames: [String] = [], tickerNames: [String] = [], sequenceNames: [String] = []
+        var italicNames: [String] = [], otherShadowNames: [String] = [], strokeGradNames: [String] = []
+        var weightNotes: Set<String> = []
         var missingImages: [String] = []
         var sampleNames: [String] = []
         var seqCount = 0, seqLayerNames: [String] = []
@@ -170,6 +176,7 @@ enum GTImporter {
             if !(e.visible && e.opacity > 0) { hidden += 1 }
             if !e.anchor.isEmpty && e.anchor.lowercased() != "topleft" { anchorNames.append(label); penalty += 0.15 }
             for u in e.unsupported { unsupported[u, default: 0] += 1; penalty += 0.25 }
+            if e.shadow && e.kind != .text && e.kind != .ticker { otherShadowNames.append(label); penalty += 0.1 }
 
             switch e.kind {
             case .text, .ticker:
@@ -186,6 +193,8 @@ enum GTImporter {
                     if !e.fontFamily.isEmpty { f.originalFont = e.fontFamily; fontNotes[e.fontFamily] = sub.name; penalty += 0.1 }
                 }
                 f.weight = weightName(e.fontWeight)
+                if !knownWeight(e.fontWeight) { weightNotes.insert(e.fontWeight); penalty += 0.05 }
+                if e.italic { italicNames.append(label); penalty += 0.1 }
                 f.bold = ["bold", "extrabold", "black"].contains(f.weight)
                 switch e.textAlign.lowercased() {
                 case "center": f.align = "center"
@@ -220,6 +229,7 @@ enum GTImporter {
                     f.strokeColor = sc.hex
                     f.strokeWidth = min(20, max(1, e.strokeThickness / px * 100))
                     strokeNames.append(label)
+                    if sb.kind != .solid { strokeGradNames.append(label); penalty += 0.1 }
                 }
                 f.shadow = e.shadow
                 if e.shadow { shadowNames.append(label) }
@@ -270,6 +280,7 @@ enum GTImporter {
                 if e.strokeThickness > 0, let sb = e.stroke, let sc = sb.color ?? sb.stops.first?.color, sc.a > 0 {
                     f.borderColor = sc.hex
                     f.borderWidth = e.strokeThickness / H
+                    if sb.kind != .solid { strokeGradNames.append(label); penalty += 0.1 }
                     if e.dashed { dashNames.append(label); penalty += 0.05 }
                 }
                 nShape += 1
@@ -351,17 +362,48 @@ enum GTImporter {
         let perElement = applyElementAnimations(gt.animations, to: &doc.fields, targets: targets)
         let (loops, changes) = applyStoryboardExtras(gt.animations, to: &doc.fields, targets: targets)
         if loops > 0 { add(.approx, Lf("연속(Continuous) 애니메이션 %@개 → 필드 '반복' (숨쉬기·깜빡임·떠 있기 중 가까운 것)", "\(loops)")) }
-        if changes > 0 { add(.exact, Lf("데이터 바뀔 때(DataChanging/DataChanged) %@개 → 필드 '데이터 바뀔 때' 애니메이션", "\(changes)")) }
+        if changes > 0 { add(.approx, Lf("데이터 바뀔 때(DataChanging/DataChanged) %@개 → 필드 '데이터 바뀔 때' 애니메이션 (가장 가까운 효과, 지연·길이는 적용 안 함)", "\(changes)")) }
         if let effect {
             doc.inOutEffect = effect
             doc.animateSeconds = seconds
-            if perElement > 0 {
-                add(.exact, Lf("요소별 들어오기·나가기 %@개 → 필드마다 효과 · 지연 · 길이 그대로", "\(perElement)"))
-            } else {
-                add(.approx, Lf("전환 애니메이션 %@개 → 문서 전체 '%@' 효과 1개 (%@초)", "\(inCount)", effect.label,
-                                String(format: "%.1f", seconds)))
-            }
         }
+        if perElement > 0 {
+            add(.exact, Lf("요소별 들어오기·나가기 %@개 → 필드마다 지연 · 길이 그대로 (효과는 가장 가까운 것)", "\(perElement)"))
+        } else if let effect {
+            add(.approx, Lf("전환 애니메이션 %@개 → 문서 전체 '%@' 효과 1개 (%@초)", "\(inCount)", effect.label,
+                            String(format: "%.1f", seconds)))
+        }
+        let moving = gt.animations.filter { (isTransition($0.storyboard) || $0.storyboard.lowercased().hasPrefix("datachang"))
+            && isUsedKind($0.kind) && !["none", "hidden"].contains($0.kind.lowercased()) && !targets.fields($0.object).isEmpty }
+        let turned = Set(moving.filter { !directionKept($0) }.map(\.object)).sorted()
+        if !turned.isEmpty { add(.approx, Lf("애니메이션 방향은 가장 가까운 것으로 바꿨습니다: %@", names(turned))) }
+        let eased = moving.filter { !$0.interpolation.isEmpty }.count
+        if eased > 0 { add(.approx, Lf("가속 곡선(Interpolation) %@개는 HongMix 기본 곡선으로 바꿨습니다", "\(eased)")) }
+        // `Hidden` in TransitionIn: GT shows these only when a page brings them in → imported hidden, by name
+        var shownAtIn = Set<String>(), hiddenAtIn: [String] = []
+        let ins = gt.animations.filter { $0.storyboard.lowercased() == "transitionin" }
+        for a in ins where a.kind.lowercased() != "hidden" && a.kind.lowercased() != "none" { shownAtIn.insert(a.object.lowercased()) }
+        for a in ins where a.kind.lowercased() == "hidden" && !shownAtIn.contains(a.object.lowercased()) {
+            let hit = targets.fields(a.object).filter { doc.fields.indices.contains($0) }
+            if hit.isEmpty { continue }
+            for i in hit { doc.fields[i].visible = false }
+            if !hiddenAtIn.contains(a.object) { hiddenAtIn.append(a.object) }
+        }
+        if !hiddenAtIn.isEmpty {
+            add(.approx, Lf("GT에서 처음에 숨겨진 항목은 숨겨서 가져왔습니다 (타이틀 편집기의 눈 버튼으로 표시): %@", hiddenAtIn.joined(separator: ", ")))
+        }
+        // animations that lose something without any other line
+        let kept = gt.animations.filter { (isTransition($0.storyboard) || isExtra($0.storyboard))
+            && !["none", "hidden"].contains($0.kind.lowercased()) }
+        let unmatched = kept.filter { targets.fields($0.object).isEmpty }.map { $0.object.isEmpty ? "?" : $0.object }
+        if !unmatched.isEmpty { add(.missing, Lf("대상 요소를 찾지 못한 애니메이션 %@개: %@", "\(unmatched.count)", names(Set(unmatched).sorted()))) }
+        let landed = kept.filter { !targets.fields($0.object).isEmpty && (isUsedKind($0.kind) || $0.storyboard.lowercased() == "continuous") }
+        let perStage = Dictionary(grouping: landed, by: { "\($0.storyboard.lowercased())|\($0.object.lowercased())" })
+        let stacked: [String] = perStage.values.filter { $0.count > 1 }.map { $0[0].object }
+        if !stacked.isEmpty { add(.approx, Lf("한 요소의 같은 단계에 애니메이션이 여러 개면 하나만 씁니다: %@", names(Set(stacked).sorted()))) }
+        let notText = kept.filter { a in a.storyboard.lowercased().hasPrefix("datachang")
+            && targets.fields(a.object).contains { doc.fields.indices.contains($0) && doc.fields[$0].kind != .text } }.map(\.object)
+        if !notText.isEmpty { add(.missing, Lf("데이터 바뀔 때 애니메이션은 글자에만 적용합니다: %@", names(Set(notText).sorted()))) }
         if !seqLayerNames.isEmpty { add(.exact, Lf("이미지 시퀀스 → 반복 재생 영상 레이어: %@", names(seqLayerNames))) }
         let other = Dictionary(grouping: gt.animations.filter { !isTransition($0.storyboard) && !isExtra($0.storyboard) }, by: { $0.storyboard })
         if !other.isEmpty {
@@ -396,7 +438,14 @@ enum GTImporter {
         if !dashNames.isEmpty { add(.approx, Lf("점선 테두리는 실선으로: %@", names(dashNames))) }
         if hidden > 0 { add(.approx, Lf("보이지 않는 요소 %@개는 숨김 상태로 가져왔습니다", "\(hidden)")) }
 
+        if !weightNotes.isEmpty { add(.approx, Lf("알 수 없는 글꼴 굵기는 보통으로 바꿨습니다: %@", names(weightNotes.sorted()))) }
+        if !strokeGradNames.isEmpty { add(.approx, Lf("외곽선 그라디언트는 첫 색 단색으로 바꿨습니다: %@", names(strokeGradNames))) }
+
         // missing
+        if !italicNames.isEmpty { add(.missing, Lf("기울임(Italic)은 지원하지 않아 바로 선 글자로 가져왔습니다: %@", names(italicNames))) }
+        if !otherShadowNames.isEmpty { add(.missing, Lf("도형·이미지 그림자는 지원하지 않아 빠졌습니다: %@", names(otherShadowNames))) }
+        if gt.layersRotated > 0 { add(.missing, Lf("회전한 그룹 %@개: 그룹 회전은 적용하지 않았습니다", "\(gt.layersRotated)")) }
+        if !gt.layerEffects.isEmpty { add(.missing, Lf("그룹 효과는 지원하지 않아 빠졌습니다: %@", gt.layerEffects.sorted().joined(separator: ", "))) }
         for (u, n) in unsupported.sorted(by: { $0.key < $1.key }) {
             if u.hasPrefix("<") { add(.missing, Lf("알 수 없는 요소 %@ %@개를 건너뛰었습니다", u, "\(n)")) }
             else { add(.missing, Lf("%@ %@곳: 지원하지 않아 빠졌습니다", u, "\(n)")) }
@@ -458,11 +507,19 @@ enum GTImporter {
     }
 
     static func applyElementAnimations(_ anims: [GTAnimation], to fields: inout [TitleField], targets: AnimTargets) -> Int {
-        let usable = targets.sorted(anims.filter { isTransition($0.storyboard) && isUsedKind($0.kind) && !targets.fields($0.object).isEmpty })
+        // `Hidden` beside another TransitionIn only says that the element starts hidden: that In does it, whatever the order in the file
+        let comesIn = Set(anims.filter { $0.storyboard.lowercased() == "transitionin" && isUsedKind($0.kind) && !["none", "hidden"].contains($0.kind.lowercased()) }
+            .map { $0.object.lowercased() })
+        let usable = targets.sorted(anims.filter {
+            isTransition($0.storyboard) && isUsedKind($0.kind) && !targets.fields($0.object).isEmpty
+                && !($0.storyboard.lowercased() == "transitionin" && $0.kind.lowercased() == "hidden" && comesIn.contains($0.object.lowercased()))
+        })
         let ins = usable.filter { $0.storyboard.lowercased() == "transitionin" }
         let sigs = Set(ins.map { "\($0.kind.lowercased())|\($0.direction.lowercased())|\($0.delay)|\($0.duration)" })
         let outs = usable.filter { $0.storyboard.lowercased() == "transitionout" }
-        guard sigs.count > 1 || ins.contains(where: { $0.delay > 0 }) || !outs.isEmpty && Set(outs.map { "\($0.kind)|\($0.delay)" }).count > 1
+        guard sigs.count > 1 || ins.contains(where: { $0.delay > 0 }) || !outs.isEmpty && Set(outs.map { "\($0.kind)|\($0.direction)|\($0.delay)|\($0.duration)" }).count > 1
+                || outs.contains(where: { $0.delay > 0 }) || !ins.isEmpty && !outs.isEmpty && Set(ins.map(\.duration)) != Set(outs.map(\.duration))
+                || !ins.isEmpty && !outs.isEmpty && Set(ins.map(effect(for:))) != Set(outs.map(effect(for:)))   // Out differs from In
         else { return 0 }
         // as in GT, an element without its own In / Out just appears / disappears
         for i in fields.indices { fields[i].animIn = "none"; fields[i].animOut = "none" }
@@ -515,13 +572,30 @@ enum GTImporter {
     static func effect(for a: GTAnimation) -> String {
         switch a.kind.lowercased() {
         case "none", "hidden": return "none"
-        case "fly":
+        case "fly":                                                // Direction = the side it comes from
             let d = a.direction.lowercased()
-            return (d.contains("bottom") || d.contains("top") || d.contains("up") || d.contains("down"))
-                ? TitleAnimation.slideUp.rawValue : TitleAnimation.slideLeft.rawValue
-        case "expand", "reveal": return TitleAnimation.wipe.rawValue
+            if d.contains("top") { return TitleAnimation.slideDown.rawValue }
+            if d.contains("bottom") || d.contains("up") || d.contains("down") { return TitleAnimation.slideUp.rawValue }
+            return (d.contains("right") ? TitleAnimation.slideRight : .slideLeft).rawValue
+        case "expand", "reveal":                                   // Direction = the edge it grows from (left when absent)
+            switch a.direction.lowercased() {
+            case "right": return TitleAnimation.wipeFromRight.rawValue
+            case "bottom": return TitleAnimation.wipeFromBottom.rawValue
+            case "top": return TitleAnimation.wipeFromTop.rawValue
+            default: return TitleAnimation.wipe.rawValue
+            }
         case "zoom", "zoomfade": return TitleAnimation.pop.rawValue
         default: return TitleAnimation.fade.rawValue
+        }
+    }
+
+    /// false = `effect(for:)` had to use another direction than the file's (the report says so).
+    static func directionKept(_ a: GTAnimation) -> Bool {
+        let d = a.direction.lowercased()
+        switch a.kind.lowercased() {
+        case "expand", "reveal": return ["", "left", "right", "bottom", "top"].contains(d)
+        case "fly": return ["", "left", "right", "bottom", "top"].contains(d)
+        default: return true
         }
     }
 
@@ -532,10 +606,9 @@ enum GTImporter {
         let kinds = Set(ins.map { $0.kind.lowercased() })
         var effect: TitleAnimation = .fade
         if let fly = ins.first(where: { $0.kind.lowercased() == "fly" }) {
-            let d = fly.direction.lowercased()
-            effect = (d.contains("bottom") || d.contains("top") || d.contains("up") || d.contains("down")) ? .slideUp : .slideLeft
-        } else if kinds.contains("expand") || kinds.contains("reveal") {
-            effect = .wipe
+            effect = TitleAnimation(rawValue: Self.effect(for: fly)) ?? .slideLeft
+        } else if let grow = ins.first(where: { ["expand", "reveal"].contains($0.kind.lowercased()) }) {
+            effect = TitleAnimation(rawValue: Self.effect(for: grow)) ?? .wipe
         } else if kinds.contains("zoom") || kinds.contains("zoomfade") {
             effect = .pop
         }

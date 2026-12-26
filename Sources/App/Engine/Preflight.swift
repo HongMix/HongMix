@@ -184,7 +184,8 @@ enum DiskSpace {
         private let lock = NSLock()
         private var values: [String: (bytes: Int64?, at: CFTimeInterval)] = [:]
         private var querying: Set<String> = []
-        private let queue = DispatchQueue(label: "HongMix.diskspace", qos: .utility)
+        /// concurrent: one hung disk must not hold up the others (`querying` keeps one query per path)
+        private let queue = DispatchQueue(label: "HongMix.diskspace", qos: .utility, attributes: .concurrent)
 
         func value(_ path: String) -> Int64? {
             lock.lock()

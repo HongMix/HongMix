@@ -10,8 +10,10 @@ enum QuitScreen {
     private static var began: CFTimeInterval = 0
     private static var panel: NSPanel?
     private static var longest: CFTimeInterval = 0
+    private static var told: CFTimeInterval = 0
     static var says = false         // recordings are being finished (not only a stream or the replay buffer)
-    /// Everything together: the files 12 s, then the replay buffer with what is left (at least 3 s).
+    /// Everything together: the files 12 s (longer while they are still written, or the disk sleeps: EncoderLoss.wait), then the replay
+    /// buffer with what is left (at least 3 s).
     static let limit = 15.0
     static var left: Double { began == 0 ? limit : max(0, limit - (CACurrentMediaTime() - began)) }
 
@@ -27,6 +29,14 @@ enum QuitScreen {
             longest = max(longest, now - last); last = now
             if now - start > seconds + 1 { AppLog.error("Quit: \(what) did not end in \(Int(seconds)) s, not waiting"); break }
             if says, now - began > 0.3 { MainActor.assumeIsolated { show() } }
+            if panel != nil, now - began > 3, now - told > 0.5 {
+                told = now
+                var stalled: Int32 = 0
+                let left = mc_output_finishing(nil, &stalled)
+                let text = stalled >= 5000 ? L("디스크가 응답하지 않습니다. 최대 1분쯤 기다립니다.")
+                                           : Lf("%@ 남음. 디스크에 쓰는 동안 최대 10분 기다립니다.", OutputConfig.bytesText(left))
+                if left > 0 || stalled >= 5000 { MainActor.assumeIsolated { (panel?.contentView as? QuitPanelView)?.say(text) } }
+            }
             while NSApp.nextEvent(matching: .any, until: .distantPast, inMode: mode, dequeue: true) != nil {}
             CATransaction.flush()
         }
@@ -56,6 +66,8 @@ enum QuitScreen {
 /// Plain AppKit and a layer animation: it turns in the window server, whatever the app is busy with.
 final class QuitPanelView: NSView {
     nonisolated static let size = NSSize(width: 340, height: 92)
+    private let s = NSTextField(wrappingLabelWithString: L("잠시만 기다려 주세요. 최대 15초쯤 걸립니다."))
+    func say(_ text: String) { s.stringValue = text; displayIfNeeded() }
     init() {
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         wantsLayer = true
@@ -68,7 +80,7 @@ final class QuitPanelView: NSView {
         turn.fromValue = 0; turn.toValue = -2 * Double.pi; turn.duration = 1; turn.repeatCount = .infinity
         ring.add(turn, forKey: "turn")
         layer?.addSublayer(ring)
-        let t = NSTextField(labelWithString: L("녹화를 마무리하고 있습니다")), s = NSTextField(wrappingLabelWithString: L("잠시만 기다려 주세요. 최대 15초쯤 걸립니다."))
+        let t = NSTextField(labelWithString: L("녹화를 마무리하고 있습니다"))
         t.font = .systemFont(ofSize: 14, weight: .semibold); t.textColor = .white
         s.font = .systemFont(ofSize: 12); s.textColor = NSColor(white: 0.78, alpha: 1); s.isSelectable = false
         t.frame = NSRect(x: 66, y: 50, width: 260, height: 20); s.frame = NSRect(x: 66, y: 14, width: 260, height: 34)

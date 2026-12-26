@@ -91,13 +91,23 @@ enum FileDrop {
         g.notify(queue: .main) { done(urls.sorted { $0.0 < $1.0 }.map(\.1)) }
     }
 
+    /// `work` looks at the files (a folder on a disk that hangs) off the main thread, `then` runs on it.
+    private static func look<T>(_ work: @escaping () -> T, then: @escaping (T) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = work()
+            DispatchQueue.main.async { then(r) }
+        }
+    }
+
     /// Drop on the input area → add inputs (after `afterNumber` when dropped on a tile, else at the end).
     static func add(_ providers: [NSItemProvider], engine: SwitcherEngine, afterNumber: Int? = nil) -> Bool {
         guard providers.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else { return false }
         let asList = NSEvent.modifierFlags.contains(.option)
+        let gen = engine.projectGeneration
         loadURLs(providers) { urls in
-            let r = configs(for: urls, asList: asList)
-            let category = InputCategory.current   // dropped while a category tab is open → in that category
+          let category = InputCategory.current   // dropped while a category tab is open → in that category
+          look({ configs(for: urls, asList: asList) }) { r in
+            guard engine.projectGeneration == gen else { return }      // another project was opened meanwhile
             for (k, var c) in r.configs.enumerated() {
                 c.category = category
                 engine.addInput(c)
@@ -110,6 +120,7 @@ enum FileDrop {
                 msg += (msg.isEmpty ? "" : " · ") + Lf("지원하지 않는 파일: %@", r.skipped.prefix(3).joined(separator: ", "))
             }
             if !msg.isEmpty { engine.lastMessage = msg }
+          }
         }
         return true
     }
@@ -140,7 +151,12 @@ enum FileDrop {
     }
 
     static func replace(_ input: InputSource, with u: URL, engine: SwitcherEngine) {
-        guard let new = config(for: u) else {
+        let gen = engine.projectGeneration
+        look({ config(for: u) }) { if engine.projectGeneration == gen { ask(input, with: u, new: $0, engine: engine) } }
+    }
+
+    private static func ask(_ input: InputSource, with u: URL, new: InputConfig?, engine: SwitcherEngine) {
+        guard let new else {
             engine.lastMessage = Lf("지원하지 않는 파일: %@", u.lastPathComponent)
             return
         }
@@ -164,7 +180,7 @@ enum FileDrop {
         if let w = NSApp.keyWindow ?? FullscreenOutput.switcherWindow ?? NSApp.mainWindow, w.attachedSheet == nil {
             a.beginSheetModal(for: w, completionHandler: done)
         } else {
-            NonModalAlert.show(a, focus: NSApp.isActive, done: done)
+            NonModalAlert.show(a, id: "replaceFile", replace: true, focus: NSApp.isActive, done: done)
         }
     }
 

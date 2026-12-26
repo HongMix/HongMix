@@ -137,7 +137,7 @@ struct AuxMatrixWindow: View {
         if lock {
             if let a = armed, a.bus == b, a.src == src, Date().timeIntervalSince(a.at) <= 2 {
                 armed = nil
-                engine.setBusSource(b, src)
+                DelaySourceConfirm.pick(bus: b, src, engine: engine)
             } else {
                 let a = Armed(bus: b, src: src, at: Date())
                 armed = a
@@ -145,7 +145,7 @@ struct AuxMatrixWindow: View {
             }
         } else {
             armed = nil
-            engine.setBusSource(b, src)
+            DelaySourceConfirm.pick(bus: b, src, engine: engine)
         }
     }
 }

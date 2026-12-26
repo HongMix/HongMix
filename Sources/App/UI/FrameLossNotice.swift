@@ -24,10 +24,10 @@ final class FrameLossNotice: ObservableObject {
     private var seen: [String: EncoderLoss.Output] = [:]        // as it stood when OK was clicked
     private var seenReads = 0, seenDrops = 0, dropsNow = 0
     private var fake = false
-    private static let kinds: Set<EncoderLoss.Kind> = [.recording, .multiCorder, .replay, .stream, .replayDisk]
+    private static let kinds: Set<EncoderLoss.Kind> = [.recording, .multiCorder, .replay, .stream, .replayDisk, .delay, .delaySound]
 
     private static func key(_ o: EncoderLoss.Output) -> String { o.kind.rawValue + "|" + o.name }
-    private static func reads() -> Int { let r = ReplayEngine.shared.deckReads; return r.early + r.missing }
+    private static func reads() -> Int { let r = ReplayEngine.shared.deckReads; return r.early + r.missing + ReplayEngine.shared.lateReads.reduce(0) { $0 + $1.pictures + $1.sound } }
 
     func update(_ e: SwitcherEngine) {
         guard !fake else { return }
@@ -63,6 +63,8 @@ final class FrameLossNotice: ObservableObject {
         for o in lost where o.kind == .replay {
             add(o.kind, o.name, Lf("리플레이 · 카메라 %@", o.name.replacingOccurrences(of: "Replay CAM ", with: "").replacingOccurrences(of: " (scaling)", with: "")))
         }
+        for o in lost where o.kind == .delay { add(o.kind, o.name, Lf("딜레이 %@ · 멈춘 화면", String(o.name.suffix(1)))) }
+        for o in lost where o.kind == .delaySound { add(o.kind, o.name, Lf("딜레이 %@ · 빠진 소리", String(o.name.suffix(1)))) }
         for o in lost where o.kind == .replayDisk { add(o.kind, o.name, L("리플레이 디스크")) }
         func set<T: Equatable>(_ path: ReferenceWritableKeyPath<Detail, T>, _ v: T) { if detail[keyPath: path] != v { detail[keyPath: path] = v } }
         set(\.rows, rows)

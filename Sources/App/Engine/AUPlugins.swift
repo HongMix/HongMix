@@ -948,15 +948,20 @@ final class AUHost: ObservableObject {
 
     /// Reads a plugin's settings off main into `savedState`. Skips crashed or skipped plugins and one whose
     /// previous read hasn't come back (a stalled process).
-    func refreshState(_ slotID: UUID) {
+    func refreshState(_ slotID: UUID, then: ((Data) -> Void)? = nil) {
         guard let u = units[slotID], !u.dead, !u.readingState, !trippedSlots.contains(slotID) else { return }
         u.readingState = true
         u.stateDirty = false
         u.lastStateRead = CACurrentMediaTime()
         u.calls.async {
             let d = u.unit.fullState.flatMap { try? PropertyListSerialization.data(fromPropertyList: $0, format: .binary, options: 0) }
-            DispatchQueue.main.async { u.readingState = false; if let d { u.savedState = d } }
+            DispatchQueue.main.async { u.readingState = false; if let d { u.savedState = d; then?(d) } }
         }
+    }
+
+    /// An input is closed: the settings turned since the last read, for Undo.
+    func readChanged(_ slots: [AUPluginSlot], then: @escaping (UUID, Data) -> Void) {
+        for s in slots where units[s.id]?.stateDirty == true || AUEditorWindows.isOpen(s.id) { refreshState(s.id) { then(s.id, $0) } }
     }
 
     private var trippedSlots: Set<UUID> {

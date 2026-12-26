@@ -234,10 +234,10 @@ enum CaptionRenderer {
         if st.background == "box" {
             cg.setFillColor(bg)
             cg.addPath(CGPath(roundedRect: b, cornerWidth: 8 * k, cornerHeight: 8 * k, transform: nil))
-            cg.fillPath()
+            TitleInk.paint { cg.fillPath() }
         } else if st.background == "band" {
             cg.setFillColor(bg)
-            cg.fill(CGRect(x: 0, y: b.minY - H * 0.006, width: W, height: H - b.minY + H * 0.006))
+            TitleInk.paint { cg.fill(CGRect(x: 0, y: b.minY - H * 0.006, width: W, height: H - b.minY + H * 0.006)) }
         }
         if st.labelShow, !st.labelText.isEmpty {
             let size = CGFloat(st.labelSize) * k
@@ -258,12 +258,12 @@ enum CaptionRenderer {
             }
             cg.setFillColor(color("#1E5AA8", alpha: 0.86))
             cg.addPath(CGPath(roundedRect: r, cornerWidth: 5 * k, cornerHeight: 5 * k, transform: nil))
-            cg.fillPath()
+            TitleInk.paint { cg.fillPath() }
             cg.saveGState()
             cg.translateBy(x: r.minX + 15 * k, y: r.midY + CTFontGetAscent(lf) * 0.36)
             cg.scaleBy(x: 1, y: -1)
             cg.textPosition = .zero
-            CTLineDraw(line, cg)
+            TitleInk.line(line, cg)
             cg.restoreGState()
         }
     }
@@ -278,26 +278,26 @@ enum CaptionRenderer {
         if st.background == "line" {
             cg.setFillColor(color(st.bgColor, alpha: st.bgOpacity / 100))
             cg.addPath(CGPath(roundedRect: rect, cornerWidth: 3 * k, cornerHeight: 3 * k, transform: nil))
-            cg.fillPath()
+            TitleInk.paint { cg.fillPath() }
         }
         if p.row.kind == .draft {
             cg.setFillColor(HexColor.cgColor("#62BCFF"))
-            cg.fill(CGRect(x: rect.minX, y: rect.minY, width: 3 * k, height: rect.height))
+            TitleInk.paint { cg.fill(CGRect(x: rect.minX, y: rect.minY, width: 3 * k, height: rect.height)) }
         }
         // text: CTFrame in a local unflipped space, scaled horizontally
         let textRect = CGRect(x: 0, y: 0, width: p.textSize.width, height: p.textSize.height)
         cg.translateBy(x: rect.minX + padX, y: rect.minY + padY + p.textSize.height)
         cg.scaleBy(x: sx, y: -1)
-        if st.background == "none" || st.outline {
-            cg.setShadow(offset: CGSize(width: 0, height: -2 * k), blur: 6 * k, color: CGColor(gray: 0, alpha: 0.85))
-        }
+        let shadow = TitleInk.Shadow(offset: CGSize(width: 0, height: -2 * k), blur: 6 * k, color: CGColor(gray: 0, alpha: 0.85))
         if st.outline {
             let fs = CTFramesetterCreateWithAttributedString(attributed(p.row, st, k: k, stroke: true))
-            CTFrameDraw(CTFramesetterCreateFrame(fs, CFRange(), CGPath(rect: textRect, transform: nil), nil), cg)
-            cg.setShadow(offset: .zero, blur: 0, color: nil)
+            let edge = CTFramesetterCreateFrame(fs, CFRange(), CGPath(rect: textRect, transform: nil), nil)
+            TitleInk.frame(edge, cg, shadow: shadow, outline: true)
         }
         let fs = CTFramesetterCreateWithAttributedString(attributed(p.row, st, k: k))
-        CTFrameDraw(CTFramesetterCreateFrame(fs, CFRange(), CGPath(rect: textRect, transform: nil), nil), cg)
+        let text = CTFramesetterCreateFrame(fs, CFRange(), CGPath(rect: textRect, transform: nil), nil)
+        if st.background == "none" && !st.outline { TitleInk.frame(text, cg, shadow: shadow, outline: false) }
+        else { TitleInk.paint { CTFrameDraw(text, cg) } }
         cg.restoreGState()
     }
 }

@@ -509,6 +509,11 @@ struct ME2SetupSteps: View {
     }
 
     private func turnOn() {
+        let from = engine.me2TakesFromDelay(setup)
+        DelaySourceConfirm.ask(from.joined(separator: ", "), leaves: !from.isEmpty, to: .me(2), engine: engine, kept: { used = from }) { turnOnNow() }
+    }
+
+    private func turnOnNow() {
         let done = engine.turnOnME2(setup)
         notice = done.isEmpty ? L("ME 2를 켰습니다") : Lf("ME 2를 켰습니다: %@", done.joined(separator: " · "))
         if setup.multiview == "window" { openWindow(id: "me2") }

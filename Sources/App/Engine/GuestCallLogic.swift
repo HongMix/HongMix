@@ -438,6 +438,18 @@ enum GuestCommand {
 }
 
 
+/// The return picture encoded last (GuestReturn.swift): the same buffer is not encoded twice.
+struct GuestReturnLastPicture {
+    private var last: AnyObject?
+    mutating func isNew(_ picture: AnyObject) -> Bool {
+        if picture === last { return false }
+        last = picture
+        return true
+    }
+    /// The server stopped: the next one has sent nothing yet.
+    mutating func forget() { last = nil }
+}
+
 /// The local return server's requests (GuestReturn.swift), parsed without the network so malformed requests can
 /// be tested (tests/guestcall). Only `GET /<token>/<file>` is answered.
 enum GuestReturnRoute: Equatable {

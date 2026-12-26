@@ -150,6 +150,10 @@ struct mc_ndi_recv {
     atomic_int reconnect;     // 1 = operator asked to reconnect now (mc_ndi_recv_reconnect): skip the backoff
     float *abuf;
     int abuf_frames;
+    /* resampler state, carried from block to block as in mc_omt.c (receive thread only) */
+    int rs_rate;              // input rate the state belongs to (0 = none yet)
+    double rs_pos;            // next output position in input samples, relative to the next block (-1 … 0 = between blocks)
+    float rs_prevL, rs_prevR;
     NDIlib_recv_instance_t ptz_inst;   // PTZ: live recv instance (guarded by g_ptz_lock), NULL when not connected
     struct mc_ndi_recv *ptz_next;      // PTZ: registry of open receivers (guarded by g_ptz_lock)
     /* diagnostics (µs, max since the last mc_ndi_recv_diag): video callback time, gap between audio frames */
@@ -169,40 +173,49 @@ static void ndi_rstatus(mc_ndi_recv *r, int st, const char *msg) {
     if (r->cb.on_status) r->cb.on_status(r->cb.user, st, msg);
 }
 
-/* Convert NDI planar float audio to 48k interleaved stereo (linear resample if needed). */
+/* Convert NDI planar float audio to 48k interleaved stereo. Other rates are resampled linearly, continuous over the block
+   edges and exactly 48000 output samples per second of input (each block on its own made a small step at every edge). */
 static void deliver_ndi_audio(mc_ndi_recv *r, const NDIlib_audio_frame_v3_t *a) {
     if (!r->cb.on_audio || a->no_samples <= 0 || a->no_channels <= 0) return;
     if (a->FourCC != NDIlib_FourCC_audio_type_FLTP) return;
     int in_n = a->no_samples;
-    int out_n = in_n;
-    if (a->sample_rate != MC_AUDIO_RATE && a->sample_rate > 0)
-        out_n = (int)((int64_t)in_n * MC_AUDIO_RATE / a->sample_rate);
-    if (out_n <= 0) return;
-    if (out_n > r->abuf_frames) {
+    int rate = a->sample_rate > 0 ? a->sample_rate : MC_AUDIO_RATE;
+    if (rate < 1000 || rate > 768000) return;
+    double step = (double)rate / MC_AUDIO_RATE;          // input samples per output sample
+    int cap = (int)((in_n + 2) / step) + 4;
+    if (cap > r->abuf_frames) {
         free(r->abuf);
-        r->abuf = (float *)malloc((size_t)out_n * 2 * sizeof(float));
-        r->abuf_frames = r->abuf ? out_n : 0;
+        r->abuf = (float *)malloc((size_t)cap * 2 * sizeof(float));
+        r->abuf_frames = r->abuf ? cap : 0;
         if (!r->abuf) return;
     }
+    int out_n = 0;
     const float *L = (const float *)a->p_data;
     const float *R = a->no_channels > 1 ? (const float *)(a->p_data + a->channel_stride_in_bytes) : L;
-    if (out_n == in_n) {
+    if (rate == MC_AUDIO_RATE) {
         for (int i = 0; i < in_n; i++) {
             r->abuf[i * 2] = L[i];
             r->abuf[i * 2 + 1] = R[i];
         }
+        out_n = in_n;
+        r->rs_rate = 0;
     } else {
-        double step = (double)in_n / out_n;
-        for (int i = 0; i < out_n; i++) {
-            double p = i * step;
-            int i0 = (int)p;
-            int i1 = i0 + 1 < in_n ? i0 + 1 : i0;
+        double p = r->rs_rate == rate ? r->rs_pos : 0;   // continue where the last block left off
+        while (p < in_n - 1 && out_n < cap) {
+            int i0 = p < 0 ? -1 : (int)p;
             float t = (float)(p - i0);
-            r->abuf[i * 2] = L[i0] + (L[i1] - L[i0]) * t;
-            r->abuf[i * 2 + 1] = R[i0] + (R[i1] - R[i0]) * t;
+            float l0 = i0 < 0 ? r->rs_prevL : L[i0], r0 = i0 < 0 ? r->rs_prevR : R[i0];
+            r->abuf[out_n * 2] = l0 + (L[i0 + 1] - l0) * t;
+            r->abuf[out_n * 2 + 1] = r0 + (R[i0 + 1] - r0) * t;
+            out_n++;
+            p += step;
         }
+        r->rs_pos = p - in_n;                            // >= -1: between this block's last sample and the next
+        r->rs_prevL = L[in_n - 1];
+        r->rs_prevR = R[in_n - 1];
+        r->rs_rate = rate;
     }
-    r->cb.on_audio(r->cb.user, r->abuf, out_n);
+    if (out_n > 0) r->cb.on_audio(r->cb.user, r->abuf, out_n);
 }
 
 /// Is this IPv4 address on one of this Mac's own networks?
@@ -337,6 +350,7 @@ static void *ndi_recv_thread(void *arg) {
         r->ptz_inst = recv;
         pthread_mutex_unlock(&g_ptz_lock);
         atomic_store(&r->tally_dirty, 1);  // a new receiver starts without tally
+        r->rs_rate = 0;                    // … and its sound does not continue the old one's
         atomic_store(&r->reconnect, 0);    // this new receiver is the reconnect: drop a request made meanwhile
         ndi_rstatus(r, MC_STATE_CONNECTING, (retry++ && !manual) ? "NDI 신호 없음 — 대기 중" : "NDI 연결 중");
         manual = 0;

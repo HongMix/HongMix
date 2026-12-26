@@ -210,7 +210,12 @@ struct MultiViewEditor: View {
                 ForEach(screens, id: \.offset) { (n, s) in
                     let on = map.assignment(for: s).map { $0.on && $0.source == src } ?? false
                     Button {
-                        map.set(source: on ? nil : src, for: s)
+                        let now = map.assignment(for: s)
+                        if on { map.set(source: nil, for: s) } else {
+                            DelaySourceConfirm.pick(map.displayName(s), running: now?.on ?? false, from: now?.source ?? .program, to: src, engine: engine) {
+                                map.set(source: src, for: s)
+                            }
+                        }
                     } label: {
                         Label("\(n + 1): \(DisplayMap.shared.displayName(s))", systemImage: on ? "checkmark.rectangle.fill" : "rectangle")
                     }

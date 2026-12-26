@@ -168,6 +168,7 @@ struct GTElement {
     var fontFamily = ""
     var fontSize = 0.0                              // px
     var fontWeight = ""
+    var italic = false
     var textAlign = "Left"
     var verticalAlign = "Top"
     var wrapText = true
@@ -210,6 +211,8 @@ struct GTDocument {
     var animations: [GTAnimation] = []
     var layers = 0
     var layersScaled = 0                            // layers whose inner size differs from their box
+    var layersRotated = 0                           // layers with a rotation of their own (not applied)
+    var layerEffects: Set<String> = []              // effects set on layers (not applied)
     var unknownElements: [String: Int] = [:]        // element names we don't know
     var resources: [String: String] = [:]           // resource path (lower-cased) → zip entry name
     var resourceFrames: [String: Int] = [:]         // resource path → number of frames (>1: image sequence)
@@ -222,13 +225,15 @@ enum GTParser {
     /// "a,b,c" → numbers (invariant decimal point).
     static func numbers(_ s: String?) -> [Double] {
         guard let s else { return [] }
-        return s.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        // a bad or empty part counts as 0: left out, the parts after it would move up into its place
+        return s.split(separator: ",", omittingEmptySubsequences: false).map { number(String($0)) ?? 0 }
     }
     static func bool(_ s: String?, _ d: Bool) -> Bool {
         guard let s = s?.lowercased() else { return d }
         return s == "true" ? true : s == "false" ? false : d
     }
-    static func number(_ s: String?) -> Double? { s.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) } }
+    /// Also nil for "NaN" and "inf": Double() reads them.
+    static func number(_ s: String?) -> Double? { s.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.isFinite ? $0 : nil } }
 
     static func brush(_ node: GTNode?) -> GTBrush? {
         guard let holder = node else { return nil }
@@ -306,6 +311,8 @@ enum GTParser {
             if n.name == "Storyboard" || n.name.hasPrefix("Composition.") || n.name == "Storyboards" { continue }
             if n.name == "Layer" {
                 doc.layers += 1
+                if rotation(n) ?? 0 != 0 { doc.layersRotated += 1 }
+                for f in n.property("Effects")?.children ?? [] { doc.layerEffects.insert(f.name) }
                 let loc = numbers(n.attr("Location")), dim = numbers(n.attr("Dimensions"))
                 let lx = (loc.count >= 1 ? loc[0] : 0), ly = (loc.count >= 2 ? loc[1] : 0)
                 let op = opacity * (number(n.attr("Opacity")) ?? 1)
@@ -339,11 +346,7 @@ enum GTParser {
             e.stroke = brush(n.property("Stroke"))
             e.strokeThickness = number(n.attr("StrokeThickness")) ?? 0
             e.dashed = n.property("StrokeStyle") != nil || n.attr("DashStyle") != nil
-            if let r = number(n.attr("Rotation") ?? n.attr("Rotate")) { e.rotation = r }
-            if let t = n.property("Transform") {
-                let tn = t.attr("Rotate") != nil ? t : (t.children.first ?? t)
-                if let r = number(tn.attr("Rotate") ?? tn.attr("Rotation")) { e.rotation = r }
-            }
+            if let r = rotation(n) { e.rotation = r }
             e.radius = number(n.attr("Radius") ?? n.attr("CornerRadius"))
             for prop in ["Mask", "Crop", "Bounding"] where n.property(prop) != nil { e.unsupported.append(prop) }
             if let fx = n.property("Effects") {
@@ -368,6 +371,16 @@ enum GTParser {
         }
     }
 
+    /// The node's own rotation: an attribute, or its Transform property (which wins).
+    private static func rotation(_ n: GTNode) -> Double? {
+        var out = number(n.attr("Rotation") ?? n.attr("Rotate"))
+        if let t = n.property("Transform") {
+            let tn = t.attr("Rotate") != nil ? t : (t.children.first ?? t)
+            if let r = number(tn.attr("Rotate") ?? tn.attr("Rotation")) { out = r }
+        }
+        return out
+    }
+
     private static func readText(_ n: GTNode, into e: inout GTElement) {
         // a ticker keeps its text in its template: <Ticker.Template><TextBlock Text="…"/></Ticker.Template>
         var t = n
@@ -383,6 +396,8 @@ enum GTParser {
         e.fontFamily = t.attr("FontFamily") ?? ""
         e.fontSize = number(t.attr("FontSize")) ?? 0
         e.fontWeight = t.attr("FontWeight") ?? ""
+        let style = (t.attr("FontStyle") ?? "").lowercased()
+        e.italic = style.contains("italic") || style.contains("oblique")
         e.textAlign = t.attr("TextAlign") ?? "Left"
         e.verticalAlign = t.attr("VerticalAlign") ?? "Top"
         e.wrapText = (t.attr("TextWordWrapping") ?? "Wrap").lowercased() != "nowrap"

@@ -373,6 +373,7 @@ enum PrompterRemote {
             "prev": WL("이전 블록"), "next": WL("다음 블록"), "slower": WL("느리게"), "faster": WL("빠르게"),
             "left": WL("왼쪽"), "right": WL("오른쪽"), "apply": WL("적용"), "cancel": WL("취소"),
             "edhint": WL("[ ] 안의 줄은 색이 있는 제목이 됩니다 (예: [Instart Video (2:31)])."),
+            "edfail": WL("저장하지 못했습니다. 글은 그대로 있습니다. 다시 눌러 주세요."),
         ]).replacingOccurrences(of: "__MODE__", with: control ? "control" : "view")
           .replacingOccurrences(of: "__PROFILE__", with: profile?.id.uuidString ?? "")
     }
@@ -459,10 +460,12 @@ function buildText(){const x=$('txt');x.innerHTML='';blocks.forEach((b,i)=>{cons
  const e=document.createElement('button');e.className='b';e.textContent=b.name;e.onclick=()=>cmd('jump',{b:b.id});b.btn=e;r.appendChild(e);
  const w=document.createElement('button');w.className='e';w.textContent='✎';w.onclick=()=>openEdit(b);r.appendChild(w);bl.appendChild(r)})}
 // editing a block from the control page: applied like HongMix's Apply (the line being read stays in place)
-let editing=null;function openEdit(b){editing=b.id;$('edname').value=b.name;$('edtext').value=b.text;$('ed').style.display='flex';$('edtext').focus()}
+let editing=null;function openEdit(b){editing=b.id;$('edhint').textContent=t('edhint');$('edname').value=b.name;$('edtext').value=b.text;$('ed').style.display='flex';$('edtext').focus()}
 $('edno').onclick=()=>{$('ed').style.display='none';editing=null};
 $('edok').onclick=()=>{if(!editing)return;fetch('/prompter/edit?'+new URLSearchParams({s:S,b:editing,name:$('edname').value}),{method:'POST',body:$('edtext').value,cache:'no-store'})
- .then(r=>{if(r.status==403){needPin(t('taken'));return}$('ed').style.display='none';editing=null;ver=-1;poll()}).catch(()=>{})};
+ .then(r=>{if(r.status==403){needPin(t('taken'));return}if(!r.ok){edFail();return}$('ed').style.display='none';editing=null;ver=-1;poll()}).catch(edFail)};
+// not saved: the window stays open with the text
+function edFail(){$('edhint').textContent=t('edfail')}
 // the speed lever: drag the cap up = faster (moves from where it is), shown at once, sent ~10× a second
 const R=[40,400];let lw=null,lstart=null,ly=0,lsent=0,ltimer=null;
 function lever(){const tr=$('track'),h=tr.clientHeight-44,w=lw!=null?lw:(W?W.wpm:140),f=(w-R[0])/(R[1]-R[0]),y=(1-f)*h;

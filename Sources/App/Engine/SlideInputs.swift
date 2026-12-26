@@ -365,6 +365,7 @@ final class PDFSlideSource: SlideSource {
         if thumbDoc == nil { thumbDoc = CGPDFDocument(url as CFURL) }
         guard let page = thumbDoc?.page(at: index + 1) else { return nil }
         let s = PDFSlideSource.displaySize(page)
+        guard s.width > 0, s.height > 0 else { return nil }      // a damaged page of 0 × 0
         let k = CGFloat(max(16, maxPixel)) / max(s.width, s.height)
         let w = max(1, Int((s.width * k).rounded())), h = max(1, Int((s.height * k).rounded()))
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue

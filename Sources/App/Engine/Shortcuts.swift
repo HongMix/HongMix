@@ -77,30 +77,11 @@ final class ShortcutManager: ObservableObject {
         return raw.components(separatedBy: "-AppWindow").first
     }
 
-    /// Plain keys a window uses itself (by window id, 3.0.1 — titles are translated / renamed); user shortcuts don't take them there.
-    static let windowKeys: [String: Set<String>] = [
-        "videocue": ["Space", "Esc"],
-        "multilayouts": Set((1...9).map(String.init) + ["Left", "Right", "Return", "Enter"]),
-        // the tools inside keep their own keys (Video Cue Space / Esc, MultiLayouts 1–9, ← →, Enter)
-        "toolviewer": Set((1...9).map(String.init) + ["Space", "Esc", "Left", "Right", "Return", "Enter"]),
-        // 2.9.6 Title Desk: TAKE / OUT / arrows / page number + Return (F1–F3: see titleDeskFKeys below)
-        "titledesk": Set((0...9).map(String.init) + (0...9).map { "Num\($0)" }
-                          + ["Space", "Esc", "Left", "Right", "Up", "Down", "Return", "Enter", "Backspace"]),
-    ]
-
     /// Title Desk option (on by default): F1 TAKE · F2 OUT · F3 NEXT while the desk is the front window.
     static var titleDeskFKeys: Bool { UserDefaults.standard.object(forKey: "titleDeskFKeys") as? Bool ?? true }
 
-    private static let specialKeys: [UInt16: String] = [
-        49: "Space", 36: "Return", 76: "Enter", 48: "Tab", 51: "Backspace", 117: "Delete", 53: "Esc",
-        123: "Left", 124: "Right", 125: "Down", 126: "Up", 115: "Home", 119: "End", 116: "PageUp", 121: "PageDown",
-        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10",
-        103: "F11", 111: "F12", 82: "Num0", 83: "Num1", 84: "Num2", 85: "Num3", 86: "Num4", 87: "Num5",
-        88: "Num6", 89: "Num7", 91: "Num8", 92: "Num9",
-    ]
-
     static func keyName(_ e: NSEvent) -> String {
-        if let s = specialKeys[e.keyCode] { return s }
+        if let s = WindowKeys.specialKeys[e.keyCode] { return s }
         return (e.charactersIgnoringModifiers ?? "").lowercased()
     }
 
@@ -122,33 +103,35 @@ final class ShortcutManager: ObservableObject {
                 cap(ev)
                 return nil
             }
-            // never steal keys from text fields or the web page being typed into
-            if let r = ev.window?.firstResponder, r is NSText || r is BrowserEventView { return ev }
-            // windows with their own plain keys (Video Cue Space / Esc, MultiLayouts 1–9 / arrows / Enter) keep them
-            if let t = ShortcutManager.windowID(ev.window), let own = ShortcutManager.windowKeys[t],
-               ev.modifierFlags.intersection([.command, .option, .control]).isEmpty,
-               own.contains(ShortcutManager.keyName(ev)) { return ev }
-            if ShortcutManager.windowID(ev.window) == "titledesk", ShortcutManager.titleDeskFKeys,
-               ev.modifierFlags.intersection([.command, .option, .control]).isEmpty,
-               ["F1", "F2", "F3"].contains(ShortcutManager.keyName(ev)) { return ev }
-            guard let sc = self.match(ev), let engine = self.engine else { return ev }
-            // a key held down repeats: that flipped Program again and again
-            if ev.isARepeat, ["cut", "auto", "fade", "transition", "stinger", "quickplay", "overlayinput", "startstop", "wipe", "slide", "zoom", "fly", "ftb", "masterfade", "masteroverlay", "me2", "playpause", "fullscreen"].contains(where: { sc.function.lowercased().hasPrefix($0) }) { return nil }
+            // a field, web page, dialog or the window's own key keeps it; else it is ours and nobody else sees it
+            guard let sc = self.claim(ev), let engine = self.engine else { return ev }
+            // a key held down repeats: cuts and toggles act once (that flipped Program again and again)
+            if ev.isARepeat && WindowKeys.actsOnce(sc.function.lowercased()) { return nil }
             var q: [String: String] = [:]
             if !sc.input.isEmpty { q["input"] = sc.input }
             if !sc.value.isEmpty { q["value"] = sc.value }
             if !sc.mix.isEmpty { q["mix"] = sc.mix }
-            if let err = APIProcessor.perform(sc.function, q, engine) { engine.lastMessage = Lf("단축키 %@: %@", "\(sc.label)", "\(err)") }
+            AirKeyConfirm.run(sc.function, q, engine) {      // recording, streaming, black: asks first (option)
+                if let err = APIProcessor.perform(sc.function, q, engine) { engine.lastMessage = Lf("단축키 %@: %@", "\(sc.label)", "\(err)") }
+            }
             return nil
         }
     }
 
-    private func match(_ e: NSEvent) -> UserShortcut? {
-        let f = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let k = ShortcutManager.keyName(e)
-        return items.first {
-            $0.key.lowercased() == k && $0.command == f.contains(.command) && $0.shift == f.contains(.shift) &&
-                $0.option == f.contains(.option) && $0.control == f.contains(.control)
-        }
+    /// The user shortcut that gets this key press; nil = the field, web page, dialog or window keeps it. Windows with
+    /// their own key monitor (PTZ, CCU, Teleprompter) ask too, so it does not matter which monitor runs first.
+    func claim(_ ev: NSEvent) -> UserShortcut? {
+        let w = ev.window
+        let f = ev.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let k = ShortcutManager.keyName(ev)
+        let r = w?.firstResponder
+        let dialog = w.map { $0.sheetParent != nil || $0 is NSPanel || String(describing: type(of: $0)).contains("Alert") } ?? false
+        guard WindowKeys.shortcutMayRun(k, window: ShortcutManager.windowID(w), command: f.contains(.command), shift: f.contains(.shift),
+                                        option: f.contains(.option), control: f.contains(.control),
+                                        typing: r is NSText || r is BrowserEventView, dialog: dialog,
+                                        tool: ToolKeys.shared.owner?.rawValue, first: WindowKeys.toolKeysFirst,
+                                        deskFKeys: ShortcutManager.titleDeskFKeys) else { return nil }
+        let held = [f.contains(.command), f.contains(.shift), f.contains(.option), f.contains(.control)]
+        return items.first { WindowKeys.fits($0.key, [$0.command, $0.shift, $0.option, $0.control], pressed: k, held) }
     }
 }

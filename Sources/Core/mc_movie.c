@@ -99,6 +99,8 @@ typedef struct {
     track t[MAX_TRACKS]; int n_t;
     int64_t pages, mdat_bytes; mc_movie_info *info; const char *why;
     int64_t zero;                                                    /* bytes of silence put before the index: pauses in PCM point there */
+    int tc_vid, tc_drop, tc_mov; uint32_t tc_id, tc_n, tc_run, tc_num, tc_den;      /* the timecode track: tc_n numbers after `zero`, 0 = none */
+    int64_t tc_first, tc_frames, tc_day;
 } movie;
 #define ZERO 65536
 
@@ -418,6 +420,7 @@ static void header(out *w, uint32_t type, const uint8_t *b, uint32_t n, uint32_t
     uint32_t rest = from + (v1 ? 8 : 4);
     if (type == T4('m','v','h','d')) {                                /* ends with the next free track number */
         uint32_t top = 0; for (int i = 0; i < w->m->n_t; i++) if (w->m->t[i].id > top) top = w->m->t[i].id;
+        if (w->m->tc_n) top = w->m->tc_id;
         wr(w, b + rest, n - rest - 4); w32(w, top + 1);
     } else wr(w, b + rest, n - rest);
     end(w, s);
@@ -497,11 +500,91 @@ static int64_t edits(movie *m, out *w, track *t, uint32_t scale) {
     return (int64_t)all;
 }
 
+/* ---- time of day ---- */
+int64_t mc_movie_timecode_day(int num, int den, int *drop) {
+    int64_t fps = num > 0 && den > 0 ? ((int64_t)num + den / 2) / den : 0;
+    if (drop) *drop = 0;
+    if (fps < 1 || fps > 255) return 0;
+    if (fps % 30 == 0 && (int64_t)num * 1001 == fps * 1000 * den) { if (drop) *drop = 1; return fps / 30 * 2589408; }
+    return fps * 86400;
+}
+
+/* Everything that could speak against a timecode track is looked at here, before a byte is written. */
+static void timecode_plan(movie *m, const mc_movie_timecode *tc, uint32_t scale) {
+    int64_t day = tc && tc->frame >= 0 ? mc_movie_timecode_day(tc->num, tc->den, &m->tc_drop) : 0, d, n; uint32_t top = 0, k, dn, mn; int v = -1;
+    if (!day) return;
+    for (int i = 0; i < m->n_t; i++) { if (m->t[i].id > top) top = m->t[i].id; if (v < 0 && m->t[i].kind == T4('v','i','d','e') && m->t[i].samples) v = i; }
+    if (v < 0 || top > 0xfffffff0u || m->n_t >= MAX_TRACKS) return;
+    const track *t = &m->t[v];
+    const uint8_t *mdia = child(t->trak, t->trak_n, T4('m','d','i','a'), &dn), *minf = child(mdia, dn, T4('m','i','n','f'), &mn);
+    if (child(t->trak, t->trak_n, T4('t','r','e','f'), &k) || !child(minf, mn, T4('d','i','n','f'), &k)) return;
+    if ((d = edits(m, NULL, &m->t[v], scale)) <= 0) return;
+    n = (int64_t)(((__int128)d * tc->num + (__int128)tc->den * scale / 2) / ((__int128)tc->den * scale)); if (n < 1) n = 1;      /* as long as the picture */
+    m->tc_run = (uint32_t)(INT_MAX / tc->den);                       /* one number holds until the length no longer fits 31 bits: 9.9 h at 59.94 */
+    if (n > (int64_t)m->tc_run * 64) return;
+    const uint8_t *f = at(m, 0, 12);
+    m->tc_mov = f && r32(f + 4) == T4('f','t','y','p') && r32(f + 8) == T4('q','t',' ',' ');
+    m->tc_vid = v; m->tc_id = top + 1; m->tc_num = (uint32_t)tc->num; m->tc_den = (uint32_t)tc->den;
+    m->tc_first = tc->frame % day; m->tc_day = day; m->tc_frames = n;
+    m->tc_n = (uint32_t)((n + m->tc_run - 1) / m->tc_run);
+}
+
+/* The same boxes ffmpeg writes for -timecode, in .mov and .mp4. */
+static void write_timecode(out *w, uint32_t scale) {
+    movie *m = w->m; track *t = &m->t[m->tc_vid]; uint32_t k, dn, mn; const uint8_t *c;
+    const uint8_t *mdia = child(t->trak, t->trak_n, T4('m','d','i','a'), &dn), *minf = child(mdia, dn, T4('m','i','n','f'), &mn);
+    static const uint32_t matrix[9] = { 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000 };
+    static const uint8_t gmin[12] = { 0, 0x40, 0x80, 0, 0x80, 0, 0x80, 0, 0, 0, 0, 0 }, font[15] = "\x0dLucida Grande", name[16] = "TimeCodeHandler";
+    static const uint8_t look[20] = { 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255 };
+    uint64_t dur = (uint64_t)edits(m, NULL, t, scale), len = (uint64_t)m->tc_frames * m->tc_den; int big = dur > 0xfffffffeULL, long_ = len > 0xfffffffeULL;
+    int64_t s = begin(w, T4('t','r','a','k')), x = begin(w, T4('t','k','h','d')), s2, s3, s4;
+    w32(w, big ? 1u << 24 | 2 : 2);
+    if (big) { w64(w, 0); w64(w, 0); } else w64(w, 0);
+    w32(w, m->tc_id); w32(w, 0);
+    if (big) w64(w, dur); else w32(w, (uint32_t)dur);
+    w64(w, 0); w64(w, 0);
+    for (int i = 0; i < 9; i++) w32(w, matrix[i]);
+    w64(w, 0); end(w, x);
+    s2 = begin(w, T4('m','d','i','a'));
+    x = begin(w, T4('m','d','h','d')); w32(w, long_ ? 1u << 24 : 0);
+    if (long_) { w64(w, 0); w64(w, 0); } else w64(w, 0);
+    w32(w, m->tc_num);
+    if (long_) w64(w, len); else w32(w, (uint32_t)len);
+    c = child(mdia, dn, T4('m','d','h','d'), &k); wr(w, c + k - 4, 4); end(w, x);            /* language as the picture's */
+    x = begin(w, T4('h','d','l','r')); w32(w, 0); w32(w, m->tc_mov ? T4('m','h','l','r') : 0); w32(w, T4('t','m','c','d')); w32(w, 0); w64(w, 0);
+    if (m->tc_mov) { wr(w, "\x0f", 1); wr(w, name, 15); } else wr(w, name, 16);
+    end(w, x);
+    s3 = begin(w, T4('m','i','n','f'));
+    if (m->tc_mov) {
+        x = begin(w, T4('g','m','h','d')); int64_t y = begin(w, T4('g','m','i','n')); w32(w, 0); wr(w, gmin, 12); end(w, y);
+        y = begin(w, T4('t','m','c','d')); int64_t z = begin(w, T4('t','c','m','i')); w32(w, 0); wr(w, look, 20); wr(w, font, 14); end(w, z); end(w, y); end(w, x);
+    } else { x = begin(w, T4('n','m','h','d')); w32(w, 0); end(w, x); }
+    if ((c = child(minf, mn, T4('h','d','l','r'), &k))) copy(w, T4('h','d','l','r'), c, k);
+    c = child(minf, mn, T4('d','i','n','f'), &k); copy(w, T4('d','i','n','f'), c, k);
+    s4 = begin(w, T4('s','t','b','l'));
+    x = begin(w, T4('s','t','s','d')); w32(w, 0); w32(w, 1);
+    { int64_t y = begin(w, T4('t','m','c','d')); uint8_t e[2] = { (uint8_t)((m->tc_num + m->tc_den / 2) / m->tc_den), 0 };
+      w32(w, 0); w32(w, 1); w32(w, 0); w32(w, m->tc_drop ? 3 : 2); w32(w, m->tc_num); w32(w, m->tc_den); wr(w, e, 2); end(w, y); }      /* 1 = drop-frame, 2 = begins again at midnight */
+    end(w, x);
+    uint32_t rest = (uint32_t)(m->tc_frames - (int64_t)(m->tc_n - 1) * m->tc_run);
+    x = begin(w, T4('s','t','t','s')); w32(w, 0); w32(w, m->tc_n > 1 ? 2 : 1);
+    if (m->tc_n > 1) { w32(w, m->tc_n - 1); w32(w, m->tc_run * m->tc_den); }
+    w32(w, 1); w32(w, rest * m->tc_den); end(w, x);
+    x = begin(w, T4('s','t','s','c')); w32(w, 0); w32(w, 1); w32(w, 1); w32(w, m->tc_n); w32(w, 1); end(w, x);
+    x = begin(w, T4('s','t','s','z')); w32(w, 0); w32(w, 4); w32(w, m->tc_n); end(w, x);
+    uint64_t where = (uint64_t)(m->size + 8 + m->zero); int far = where > 0xffffffffULL;
+    x = begin(w, far ? T4('c','o','6','4') : T4('s','t','c','o')); w32(w, 0); w32(w, 1); if (far) w64(w, where); else w32(w, (uint32_t)where); end(w, x);
+    end(w, s4); end(w, s3); end(w, s2); end(w, s);
+}
+
 static void write_track(out *w, track *t, uint32_t scale) {
     int64_t dur = edits(w->m, NULL, t, scale), s = begin(w, T4('t','r','a','k')), s2, s3; const uint8_t *p = t->trak, *q, *z, *c, *d, *g; uint32_t ty, k, t2, k2, t3, k3;
     if (dur < 0) { w->err = E_FORM; return; }
     while (box(&p, t->trak + t->trak_n, &ty, &c, &k) > 0) {
-        if (ty == T4('t','k','h','d')) { header(w, ty, c, k, 20, (uint64_t)dur); edits(w->m, w, t, scale); }
+        if (ty == T4('t','k','h','d')) {
+            header(w, ty, c, k, 20, (uint64_t)dur); edits(w->m, w, t, scale);
+            if (w->m->tc_n && t == &w->m->t[w->m->tc_vid]) { s2 = begin(w, T4('t','r','e','f')); w32(w, 12); w32(w, T4('t','m','c','d')); w32(w, w->m->tc_id); end(w, s2); }
+        }
         else if (ty == T4('e','d','t','s')) continue;
         else if (ty == T4('m','d','i','a')) {
             s2 = begin(w, ty); q = c;
@@ -526,7 +609,7 @@ static int barrier(int fd) {
     return fsync(fd);
 }
 
-static int finish_fd(int fd, const _Atomic int *stop, mc_movie_info *info) {
+static int finish_fd(int fd, const _Atomic int *stop, const mc_movie_timecode *tc, mc_movie_info *info) {
     movie *m = (movie *)calloc(1, sizeof *m); struct stat st; mc_movie_info none; int r, grown = 0; int64_t t0 = now_us();
     if (!info) info = &none;
     memset(info, 0, sizeof *info);
@@ -549,12 +632,14 @@ static int finish_fd(int fd, const _Atomic int *stop, mc_movie_info *info) {
     c = child(m->moov, m->moov_n, T4('m','v','h','d'), &k); scale = c[0] == 1 ? r32(c + 20) : r32(c + 12);
     if (!scale) { free(w.b); r = bad(m, "movie without a clock"); goto done; }
     for (int i = 0; i < m->n_t; i++) { int64_t d = edits(m, NULL, &m->t[i], scale); if (d < 0) w.err = E_FORM; else if ((uint64_t)d > longest) longest = (uint64_t)d; }
+    if (!w.err) timecode_plan(m, tc, scale);
     int64_t f = begin(&w, T4('f','r','e','e'));
     if (m->zero) { static const uint8_t none[4096]; for (int i = 0; i < ZERO / 4096; i++) wr(&w, none, 4096); }
+    for (uint32_t i = 0; i < m->tc_n; i++) w32(&w, (uint32_t)((m->tc_first + (int64_t)i * m->tc_run) % m->tc_day));
     int64_t s = begin(&w, T4('m','o','o','v')); int n = 0;
     while (box(&p, m->moov + m->moov_n, &ty, &c, &k) > 0) {
         if (ty == T4('m','v','h','d')) header(&w, ty, c, k, 16, longest);
-        else if (ty == T4('t','r','a','k')) { if (m->t[n].samples) write_track(&w, &m->t[n], scale); n++; }
+        else if (ty == T4('t','r','a','k')) { if (m->t[n].samples) write_track(&w, &m->t[n], scale); if (++n == m->n_t && m->tc_n) write_timecode(&w, scale); }
         else if (ty != T4('m','v','e','x')) copy(&w, ty, c, k);
         if (w.err) break;
     }
@@ -563,7 +648,7 @@ static int finish_fd(int fd, const _Atomic int *stop, mc_movie_info *info) {
     if (!w.err && barrier(fd)) w.err = E_IO;
     if (!w.err && stop && atomic_load(stop)) w.err = E_STOP;
     if (!w.err) {                                                    /* the one change: the old header becomes the start of the data */
-        uint8_t h[16]; p32(h, 1); p32(h + 4, T4('m','d','a','t')); p64(h + 8, (uint64_t)(m->size + 8 + m->zero - m->moov_off));
+        uint8_t h[16]; p32(h, 1); p32(h + 4, T4('m','d','a','t')); p64(h + 8, (uint64_t)(m->size + 8 + m->zero + 4 * (int64_t)m->tc_n - m->moov_off));
         uint8_t was[16]; int known = pread(fd, was, 16, m->moov_off) == 16;
         if (put_at(&w, h, 16, m->moov_off) && known) pwrite(fd, was, 16, m->moov_off);
     }
@@ -577,16 +662,17 @@ done:
     return r;
 }
 
-int mc_movie_finish(const char *path, mc_movie_info *info) {
+int mc_movie_finish(const char *path, mc_movie_info *info) { return mc_movie_finish_tc(path, NULL, info); }
+int mc_movie_finish_tc(const char *path, const mc_movie_timecode *tc, mc_movie_info *info) {
     int fd = open(path, O_RDWR | O_CLOEXEC);
     if (fd < 0) { if (info) { memset(info, 0, sizeof *info); snprintf(info->why, sizeof info->why, "cannot be opened"); } return E_IO; }
-    int r = finish_fd(fd, NULL, info);
+    int r = finish_fd(fd, NULL, tc, info);
     if (close(fd) && !r) r = 0;      /* the index was on the disk before the front was changed */
     return r;
 }
 
 /* ---- in the background ---- */
-typedef struct todo { struct todo *next; int fd; char path[]; } todo;
+typedef struct todo { struct todo *next; int fd; mc_movie_timecode tc; char path[]; } todo;
 #define AT_ONCE 2
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
@@ -607,7 +693,7 @@ static void *worker(void *arg) {
         g_busy++;
         void (*log)(const char *, int, const mc_movie_info *) = g_log;
         pthread_mutex_unlock(&g_lock);
-        mc_movie_info i; int r = finish_fd(j->fd, &g_stop, &i);
+        mc_movie_info i; int r = finish_fd(j->fd, &g_stop, &j->tc, &i);
         close(j->fd);
         if (log) log(j->path, r, &i);
         free(j);
@@ -621,12 +707,13 @@ static void *worker(void *arg) {
     return NULL;
 }
 
-void mc_movie_finish_later(const char *path) {
+void mc_movie_finish_later(const char *path) { mc_movie_finish_later_tc(path, NULL); }
+void mc_movie_finish_later_tc(const char *path, const mc_movie_timecode *tc) {
     int fd = open(path, O_RDWR | O_CLOEXEC); size_t n = strlen(path) + 1;
     todo *j = fd >= 0 ? (todo *)malloc(sizeof *j + n) : NULL;
     pthread_mutex_lock(&g_lock);
     if (!j) { g_failed++; pthread_mutex_unlock(&g_lock); if (fd >= 0) close(fd); return; }
-    j->next = NULL; j->fd = fd; memcpy(j->path, path, n);
+    j->next = NULL; j->fd = fd; j->tc = tc ? *tc : (mc_movie_timecode){ -1, 0, 0 }; memcpy(j->path, path, n);
     if (g_tail) g_tail->next = j; else g_head = j;
     g_tail = j;
     if (g_threads < AT_ONCE) {

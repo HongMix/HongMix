@@ -12,6 +12,8 @@ final class SystemLoad: ObservableObject {
     @Published private(set) var gpu: Double? = nil        // %
     @Published private(set) var ramUsed: Double = 0       // bytes
     @Published private(set) var appRAM: Double = 0        // bytes, this app
+    /// What macOS itself says about memory: 1 fine, 2 short, 4 very short (0 = not known).
+    @Published private(set) var pressure: Int32 = 0
     let ramTotal = Double(ProcessInfo.processInfo.physicalMemory)
 
     private var prevTicks: (busy: UInt64, total: UInt64)?
@@ -31,6 +33,7 @@ final class SystemLoad: ObservableObject {
         let g = Self.gpuPercent()
         let r = Self.ramUsedBytes()
         let a = Self.appFootprint()
+        let p = Self.memoryPressure()
         DispatchQueue.main.async {
             // #153: publish only what changes on screen (SystemLoadChips is the only reader: whole %, 0.1 GB, warnings)
             if let c, Self.shown(c, warn: 80) != Self.shown(self.cpu, warn: 80) { self.cpu = c }
@@ -39,6 +42,7 @@ final class SystemLoad: ObservableObject {
             if String(format: "%.1f", r / gb) != String(format: "%.1f", self.ramUsed / gb)
                 || (r > ramWarn) != (self.ramUsed > ramWarn) { self.ramUsed = r }
             if String(format: "%.1f", a / gb) != String(format: "%.1f", self.appRAM / gb) { self.appRAM = a }
+            if p != self.pressure { self.pressure = p }
         }
     }
 
@@ -82,6 +86,11 @@ final class SystemLoad: ObservableObject {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
         }
         return kr == KERN_SUCCESS ? Double(info.phys_footprint) : 0
+    }
+
+    private static func memoryPressure() -> Int32 {
+        var v: Int32 = 0, size = MemoryLayout<Int32>.size
+        return sysctlbyname("kern.memorystatus_vm_pressure_level", &v, &size, nil, 0) == 0 ? v : 0
     }
 
     private static func gpuPercent() -> Double? {

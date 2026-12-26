@@ -19,6 +19,15 @@ typedef struct {
 /* 0 = now an ordinary movie, 1 = nothing to do (it already is one), < 0 = left as it was (info->why). `info` may be NULL. */
 int mc_movie_finish(const char *path, mc_movie_info *info);
 
+/* Time of day for the finished file: `frame` = which frame of the day the movie begins with (< 0 = none), counted at num/den
+ * pictures a second. Written as a QuickTime timecode track (tmcd) beside the picture. Anything unusual about the file or the
+ * numbers = no timecode, and the index is made exactly as without one. */
+typedef struct { int64_t frame; int num, den; } mc_movie_timecode;
+int mc_movie_finish_tc(const char *path, const mc_movie_timecode *tc, mc_movie_info *info);
+void mc_movie_finish_later_tc(const char *path, const mc_movie_timecode *tc);
+/* Timecode numbers in a day at this rate, 0 = no timecode possible. *drop = drop-frame (29.97, 59.94, 119.88). */
+int64_t mc_movie_timecode_day(int num, int den, int *drop);
+
 /* The same on a thread of its own, at most two files at a time; returns at once. The file may be renamed meanwhile. */
 void mc_movie_finish_later(const char *path);
 /* Waits up to `ms`, then gives up the rest (those files stay fragmented). Returns how many were given up. For quitting. */

@@ -205,7 +205,7 @@ def code_names():
         found |= set(re.findall(rf'fn == "({p}[a-z0-9]*)"', "\n".join(sub)))
         if p == "replay":
             mx = int(re.search(r"static let maxCameras = (\d+)", "\n".join(sub)).group(1))
-            for c in re.findall(r'cam\("([a-z]+)"\)', "\n".join(body)):
+            for c in re.findall(r'(?:cam)?\("(replay[ab]?camera)"', "\n".join(body)):
                 found |= {f"{c}{n}" for n in range(1, mx + 1)}
         names |= found
     # ME 2, Master Overlays, Master FTB (MixEffectsAPI.perform runs before the routed prefixes)

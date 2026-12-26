@@ -16,8 +16,9 @@ final class TitleUndo: ObservableObject {
     private var lastPush = Date.distantPast
     private var applying = false
 
-    func changed(from old: TitleDocument) {
-        if applying { return }
+    /// `live`: fields that data / the API / the Title Desk write (`TitleInput.liveFields`): a new score is no step.
+    func changed(from old: TitleDocument, to new: TitleDocument, live: Set<String>) {
+        if applying || (!live.isEmpty && old.keepingLive(live, from: new) == new) { return }
         let now = Date()
         if now.timeIntervalSince(lastPush) > 0.6 || undoStack.isEmpty {
             undoStack.append(old)
@@ -42,7 +43,7 @@ final class TitleUndo: ObservableObject {
 
     private func apply(_ d: TitleDocument, _ title: TitleInput) {
         applying = true
-        title.document = d
+        title.document = d.keepingLive(title.liveFields, from: title.document)      // never an old score back on air
         lastPush = .distantPast
         DispatchQueue.main.async { self.applying = false }
         publish()
@@ -373,20 +374,21 @@ struct TitleFieldTiming: View {
     var body: some View {
         if title.document.fields.indices.contains(index) {
             let f = title.document.fields[index]
+            let field = $title.document.fields.row(index)      // by id: a number field outlives its deleted row
             VStack(alignment: .leading, spacing: 8) {
                 if f.kind == .video || f.kind == .lottie { media(f) }
                 HStack(spacing: 10) {
-                    effectPicker(L("들어오기"), value: $title.document.fields[index].animIn)
-                    number(L("지연"), $title.document.fields[index].inDelay, 0...20)
-                    number(L("길이"), $title.document.fields[index].inDuration, 0...5, zeroText: L("문서 설정"))
+                    effectPicker(L("들어오기"), value: field.animIn)
+                    number(L("지연"), field.inDelay, 0...20)
+                    number(L("길이"), field.inDuration, 0...5, zeroText: L("문서 설정"))
                 }
                 HStack(spacing: 10) {
-                    effectPicker(L("나가기"), value: $title.document.fields[index].animOut)
-                    number(L("지연"), $title.document.fields[index].outDelay, 0...20)
-                    number(L("길이"), $title.document.fields[index].outDuration, 0...5, zeroText: L("문서 설정"))
+                    effectPicker(L("나가기"), value: field.animOut)
+                    number(L("지연"), field.outDelay, 0...20)
+                    number(L("길이"), field.outDuration, 0...5, zeroText: L("문서 설정"))
                 }
                 HStack(spacing: 10) {
-                    Picker(L("반복"), selection: $title.document.fields[index].animLoop) {
+                    Picker(L("반복"), selection: field.animLoop) {
                         Text(L("없음")).tag("")
                         Text(L("숨쉬기 (크기)")).tag("pulse")
                         Text(L("깜빡임 (밝기)")).tag("blink")
@@ -395,7 +397,7 @@ struct TitleFieldTiming: View {
                     .fixedSize()
                     .help(L("다 들어온 뒤 계속 부드럽게 움직입니다 (vMix GT의 Continuous)"))
                     if f.kind == .text {
-                        Picker(L("데이터 바뀔 때"), selection: $title.document.fields[index].animChange) {
+                        Picker(L("데이터 바뀔 때"), selection: field.animChange) {
                             Text(L("없음 (바로 바뀜)")).tag("")
                             Text(L("겹쳐 바뀌기")).tag("cross")
                             ForEach(TitleAnimation.allCases) { Text($0.label).tag($0.rawValue) }
@@ -405,15 +407,15 @@ struct TitleFieldTiming: View {
                     }
                 }
                 HStack(spacing: 10) {
-                    number(L("자동으로 나가기"), $title.document.fields[index].showUntil, 0...600, zeroText: L("안 함"))
+                    number(L("자동으로 나가기"), field.showUntil, 0...600, zeroText: L("안 함"))
                     Text(L("초 뒤 (TAKE부터)")).font(.caption).foregroundColor(.secondary)
                     Spacer()
                     Button(L("문서 설정으로 되돌리기")) {
-                        title.document.fields[index].animIn = ""; title.document.fields[index].animOut = ""
-                        title.document.fields[index].inDelay = 0; title.document.fields[index].inDuration = 0
-                        title.document.fields[index].outDelay = 0; title.document.fields[index].outDuration = 0
-                        title.document.fields[index].showUntil = 0
-                        title.document.fields[index].animLoop = ""; title.document.fields[index].animChange = ""
+                        field.wrappedValue.animIn = ""; field.wrappedValue.animOut = ""
+                        field.wrappedValue.inDelay = 0; field.wrappedValue.inDuration = 0
+                        field.wrappedValue.outDelay = 0; field.wrappedValue.outDuration = 0
+                        field.wrappedValue.showUntil = 0
+                        field.wrappedValue.animLoop = ""; field.wrappedValue.animChange = ""
                     }
                     .disabled(!f.hasOwnTiming || f.kind == .video || f.kind == .lottie)
                 }
@@ -426,22 +428,23 @@ struct TitleFieldTiming: View {
 
     @ViewBuilder private func media(_ f: TitleField) -> some View {
         let d = player.media.duration(f)
+        let field = $title.document.fields.row(index)
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(f.kind == .lottie ? L("애니메이션 (Lottie)") : L("영상")).font(.caption.bold())
                 Text(d > 0 ? String(format: L("%.2f초"), d) : L("파일을 열 수 없음"))
                     .font(.caption).foregroundColor(d > 0 ? .secondary : Theme.program)
                 Spacer()
-                Toggle(L("반복"), isOn: $title.document.fields[index].mediaLoop).toggleStyle(.checkbox)
+                Toggle(L("반복"), isOn: field.mediaLoop).toggleStyle(.checkbox)
             }
             if d > 0 { TitleSectionBar(duration: d, inEnd: f.mediaInEnd, outStart: f.mediaOutStart, loop: f.mediaLoop) }
             HStack(spacing: 10) {
-                number(L("멈춤 (들어오기 끝)"), $title.document.fields[index].mediaInEnd, 0...max(1, d), zeroText: L("끝까지"))
-                number(L("나가기 시작"), $title.document.fields[index].mediaOutStart, 0...max(1, d), zeroText: L("없음"))
+                number(L("멈춤 (들어오기 끝)"), field.mediaInEnd, 0...max(1, d), zeroText: L("끝까지"))
+                number(L("나가기 시작"), field.mediaOutStart, 0...max(1, d), zeroText: L("없음"))
             }
             if f.mediaInEnd > 0 {
                 // 3.0.1: AE-like hold (play the IN–OUT part, stop just before OUT) or the older freeze on the IN frame
-                Picker(L("송출 중 머무를 때"), selection: $title.document.fields[index].mediaHoldPlay) {
+                Picker(L("송출 중 머무를 때"), selection: field.mediaHoldPlay) {
                     Text(L("IN–OUT 사이 움직임 재생 (AE처럼)")).tag(true)
                     Text(L("IN 프레임에서 멈춤")).tag(false)
                 }
@@ -449,7 +452,7 @@ struct TitleFieldTiming: View {
                 .help(L("머무는 시간이 IN–OUT 구간보다 길면 OUT 바로 앞 프레임에서 멈춥니다."))
             }
             if f.kind == .video && !TitleMediaImport.videoExts.contains((f.imagePath as NSString).pathExtension.lowercased()) {
-                number(L("초당 장수"), $title.document.fields[index].mediaRate, 0...120, zeroText: "30")
+                number(L("초당 장수"), field.mediaRate, 0...120, zeroText: "30")
             }
             if f.kind == .video {
                 Button(scanning ? L("읽는 중…") : L("알파에서 멈춤·나가기 다시 찾기")) { rescan(f) }.disabled(scanning)

@@ -111,6 +111,7 @@ private struct CCUKeys: NSViewRepresentable {
                 guard let self, let w = self.window, ev.window === w, w.isKeyWindow, let o = self.owner else { return ev }
                 if w.firstResponder is NSText { return ev }
                 if !ev.modifierFlags.intersection([.command, .control, .option]).isEmpty { return ev }
+                if ShortcutManager.shared.claim(ev) != nil { return ev }     // the operator's shortcut
                 if let ch = ev.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) { o.selectCamera(n - 1); return nil }
                 switch ev.keyCode {
                 case 123: o.stepCamera(-1)

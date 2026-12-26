@@ -104,6 +104,8 @@ final class RecoveryWriter {
             if let id = e.overlayIDs[c] { s.overlays[c + 1] = id }
         }
         s.ftb = e.ftbOn
+        s.program = e.programID
+        s.me2Program = e.me2?.programID
         if let m = e.me2 {
             for c in 0..<MEPanel.overlayCount where m.overlayOn[c] { if let id = m.overlayIDs[c] { s.me2Overlays[c + 1] = id } }
             s.me2FTB = m.ftbOn
@@ -187,6 +189,7 @@ final class RecoveryModel: ObservableObject {
     private func apply(_ s: LiveState, _ e: SwitcherEngine) {
         var parts: [String] = []
         var failed: [String] = []
+        e.restoreProgram(me1: s.program, me2: s.me2Program)
         for (id, m) in s.media {
             guard let i = e.input(withID: id) else { continue }
             if m.position > 0.5 { i.seek(seconds: m.position) }
@@ -197,6 +200,7 @@ final class RecoveryModel: ObservableObject {
             e.overlayIn(ch, id)
             n += 1
         }
+        TitleDeskEngine.shared.recovered(s.overlays)
         // ME 2 (back on from the project) and the Master: overlays as they were
         if e.me2 != nil {
             for (ch, id) in s.me2Overlays.sorted(by: { $0.key < $1.key }) where e.input(withID: id) != nil {
@@ -223,9 +227,9 @@ final class RecoveryModel: ObservableObject {
             }
         }
         if s.multiCorder && !e.multiCorderOn {
-            e.startMultiCorder()
-            startedMultiCorder = true
-            parts.append("MultiCorder")
+            if let err = e.startMultiCorder() { failed.append(err) }
+            startedMultiCorder = e.multiCorderOn
+            if e.multiCorderOn { parts.append("MultiCorder") }
         }
         // 2.9.3: instant replay recording comes back too (it was left off after a crash)
         if s.replay && !ReplayEngine.shared.recording {
@@ -235,10 +239,26 @@ final class RecoveryModel: ObservableObject {
         pending = nil
         let text = parts.isEmpty ? L("되살릴 출력이 없습니다") : parts.joined(separator: " · ")
         AppLog.info("Recovery: restored \(text)" + (failed.isEmpty ? "" : " — failed: \(failed.joined(separator: "; "))"))
-        phase = failed.isEmpty ? .done(text) : .failed(text + " — " + failed.joined(separator: ", "))
+        show(text, failed)
+        // the recorders open their files after this: one that could not is said here too, not "restored"
+        let shown = phase
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak e] in
+            guard let self, let e, self.phase == shown else { return }
+            var late = failed
+            for id in self.started { if let o = e.outputs.first(where: { $0.id == id }), let f = o.fault { late.append("\(o.config.name): \(f)") } }
+            if self.startedMultiCorder, let f = e.multiCorderError, !late.contains(f) { late.append(f) }
+            if late != failed {
+                AppLog.info("Recovery: failed after the start: \(late.joined(separator: "; "))")
+                self.show(text, late)
+            }
+        }
+    }
+
+    private func show(_ text: String, _ failed: [String]) {
+        let p: Phase = failed.isEmpty ? .done(text) : .failed(text + " — " + failed.joined(separator: ", "))
+        phase = p
         DispatchQueue.main.asyncAfter(deadline: .now() + (failed.isEmpty ? 12 : 60)) { [weak self] in
-            if case .done = self?.phase { self?.phase = .idle }
-            if case .failed = self?.phase { self?.phase = .idle }
+            if self?.phase == p { self?.phase = .idle }
         }
     }
 
@@ -249,8 +269,10 @@ final class RecoveryModel: ObservableObject {
         for id in started {
             if let o = engine.outputs.first(where: { $0.id == id }), o.running { engine.stopOutput(o) }
         }
-        if startedMultiCorder && engine.multiCorderOn { engine.stopMultiCorder() }
-        if startedReplay && ReplayEngine.shared.recording { ReplayEngine.shared.stopRecording() }
+        // also those that only wait for their disk
+        for o in engine.outputs where o.waitsForDisk { engine.stopOutput(o) }
+        if startedMultiCorder || !engine.multiCorderOn { engine.stopMultiCorder() }
+        if startedReplay || !ReplayEngine.shared.recording { ReplayEngine.shared.stopRecording() }
         startedReplay = false
         started = []
         startedMultiCorder = false

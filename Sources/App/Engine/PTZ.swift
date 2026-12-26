@@ -404,6 +404,11 @@ final class VISCAClient: PTZBackend {
     /// round to the same whole VISCA step, and an identical packet up to 20× a second only fills the camera's
     /// command buffer ("command buffer full" on some models). Cleared by anything else sent and on (re)connect.
     private var lastMotion: [Int: [UInt8]] = [:]
+    /// Moves the camera may still be making, per kind: 0 = moving, else when its stop was written (a stop with no
+    /// reply since may never have arrived).
+    private var moving: [Int: UInt64] = [:]
+    /// Kinds to stop once the link is back (the link broke while they moved).
+    private var stopOnReconnect: Set<Int> = []
     /// CCU inquiries waiting for their answer: a camera that doesn't know one answers with an error, which only
     /// means "not supported" — not a camera fault for the PTZ panel.
     private var inquiriesOut = 0
@@ -436,6 +441,8 @@ final class VISCAClient: PTZBackend {
             self.ready = false
             self.pending.removeAll()
             self.lastMotion.removeAll()
+            self.moving.removeAll()
+            self.stopOnReconnect.removeAll()
             self.setState(.idle)
         }
     }
@@ -446,6 +453,7 @@ final class VISCAClient: PTZBackend {
         q.async {
             guard let kind else {
                 self.lastMotion.removeAll()   // home / preset / focus mode: the camera's motion changed under us
+                if self.ready, self.conn != nil { self.moving.removeAll() }
                 self.sendPayload(payload, queueIfNotReady: true)
                 return
             }
@@ -454,6 +462,7 @@ final class VISCAClient: PTZBackend {
             let live = self.ready && self.conn != nil
             self.sendPayload(payload, queueIfNotReady: false)
             self.lastMotion[kind] = live ? payload : nil
+            if live { self.moved(kind, stop: Self.isStop(cmd)) }
         }
     }
 
@@ -485,6 +494,17 @@ final class VISCAClient: PTZBackend {
         case let .focus(f): return f == 0
         default: return false
         }
+    }
+
+    private func moved(_ kind: Int, stop: Bool) {
+        if !stop { moving[kind] = 0; stopOnReconnect.remove(kind) }
+        else if moving[kind] != nil { moving[kind] = Self.now() }
+    }
+
+    /// Stop for one kind of motion (0 pan/tilt, 1 zoom, 2 focus).
+    private func stopPayload(_ kind: Int) -> [UInt8] {
+        let c: PTZCommand = kind == 0 ? .stop : kind == 1 ? .zoom(0) : .focus(0)
+        return c.visca(address: address)
     }
 
     /// Blocks until queued work on the client queue has run (tests).
@@ -535,6 +555,9 @@ final class VISCAClient: PTZBackend {
             if framing == .rawTCP { setState(.connected) }   // UDP: connected once the camera answers
             receive(c)
             if framing == .sonyIP { resetSequence() }
+            // it may still be moving from before the break: stop it, once
+            for k in stopOnReconnect.sorted() { sendPayload(stopPayload(k), queueIfNotReady: false) }
+            stopOnReconnect.removeAll()
             let p = pending
             pending.removeAll()
             for m in p { sendPayload(m, queueIfNotReady: false) }
@@ -555,6 +578,8 @@ final class VISCAClient: PTZBackend {
     }
 
     private func fail(_ message: String) {
+        for (k, stopped) in moving where stopped == 0 || lastRx <= stopped { stopOnReconnect.insert(k) }
+        moving.removeAll()
         conn?.cancel()
         conn = nil
         ready = false
@@ -670,6 +695,22 @@ final class VISCAClient: PTZBackend {
             guard let self, let err else { return }
             if self.framing == .rawTCP { self.fail(Lf("카메라 연결 실패: %@", Self.describe(err))) }
         })
+    }
+}
+
+// MARK: - Keyboard gate (PTZ Control window)
+
+/// What a key event does before the normal key handling.
+enum PTZKeyGate: Equatable {
+    case release    // a held key let go: always, wherever the focus is by now
+    case stop       // Command / Control / Option went down: their key-ups may never arrive
+    case pass       // typing, or a key with those modifiers: not ours
+    case handle
+
+    static func of(keyUp: Bool, held: Bool, flagsChanged: Bool, modified: Bool, typing: Bool) -> PTZKeyGate {
+        if keyUp && held { return .release }
+        if modified && flagsChanged { return .stop }
+        return modified || typing ? .pass : .handle
     }
 }
 
@@ -1018,6 +1059,8 @@ final class PTZController: ObservableObject {
     var isConnected: Bool { link.isConnected }
 
     private var backend: PTZBackend?
+    private var backendSource = ""      // NDI: the source the backend was made for
+    private var focusing = false        // Focus Near / Far is held
     private lazy var panTilt = PTZAxisDriver<PTZVelocity>(zero: .zero) { [weak self] v in
         self?.backend?.send(.panTilt(pan: v.pan, tilt: v.tilt))
     }
@@ -1064,6 +1107,7 @@ final class PTZController: ObservableObject {
         let b: PTZBackend
         if config.transport == .ndi {
             let src = engine?.input(withID: inputID)?.config.ndiSource ?? ""
+            backendSource = src
             b = NDIPTZBackend(source: src, presetSpeed: config.presetSpeed)
         } else if let v = VISCAClient(config: config) {
             b = v
@@ -1092,6 +1136,7 @@ final class PTZController: ObservableObject {
         zoomDriver.stop()
         panTilt.sync()
         zoomDriver.sync()
+        if focusing { focusing = false; backend?.send(.focus(0)) }
     }
 
     /// CCU: replies on this camera's VISCA link (main thread). Inquiry answers are completions on socket 0.
@@ -1112,6 +1157,13 @@ final class PTZController: ObservableObject {
         backend = nil
         link = .idle
         cameraError = nil
+    }
+
+    /// The input was given another NDI source: the link still drives the old camera.
+    func sourceChanged() {
+        guard backend != nil, config.transport == .ndi,
+              (engine?.input(withID: inputID)?.config.ndiSource ?? "") != backendSource else { return }
+        reconnect()
     }
 
     func reconnect() {
@@ -1288,9 +1340,9 @@ final class PTZController: ObservableObject {
 
     func focusAuto() { send(.focusAuto) }
     func focusManual() { send(.focusManual) }
-    func focusNear(speed: Double = 0.5) { send(.focus(-max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxFocusSpeed)).rounded())))) }
-    func focusFar(speed: Double = 0.5) { send(.focus(max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxFocusSpeed)).rounded())))) }
-    func focusStop() { send(.focus(0)) }
+    func focusNear(speed: Double = 0.5) { focusing = true; send(.focus(-max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxFocusSpeed)).rounded())))) }
+    func focusFar(speed: Double = 0.5) { focusing = true; send(.focus(max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxFocusSpeed)).rounded())))) }
+    func focusStop() { focusing = false; send(.focus(0)) }
 
     // MARK: presets
 
@@ -1374,6 +1426,7 @@ final class PTZManager {
                         c.disconnect()
                         self.controllers[id] = nil
                     }
+                    self.controllers.values.forEach { $0.sourceChanged() }
                 }
             }
             .store(in: &subs)
@@ -1391,7 +1444,8 @@ final class PTZManager {
     func isTracking(_ id: UUID) -> Bool { controllers[id]?.tracking != nil }
 
     private func previewChanged(_ id: UUID?) {
-        guard let e = engine, let id, e.previewID == id, let input = e.input(withID: id) else { return }
+        // before a stinger's cut, whatever is in Preview is the incoming picture
+        guard let e = engine, let id, e.previewID == id, !e.stingerBeforeCut, let input = e.input(withID: id) else { return }
         guard let cfg = input.config.ptz, cfg.recallOnPreview, let preset = cfg.effectivePreviewPreset else { return }
         guard e.programID != id, !e.isOnAir(id), !e.transitioning || e.stingerActive != nil else { return }   // never move a camera that is on air (overlay, layer, ME 2, coming in)
         controller(for: input).recallPreset(preset)

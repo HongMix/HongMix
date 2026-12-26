@@ -706,8 +706,9 @@ struct SystemLoadChips: View {
                     .help(L("맥 전체 GPU 사용률"))
             }
             StatusChip(label: "RAM", value: String(format: "%.1f/%.0f GB", load.ramUsed / gb, load.ramTotal / gb),
-                       warn: load.ramUsed / max(1, load.ramTotal) > 0.9)
-                .help(Lf("맥 전체 사용 메모리 · HongMix %@ GB", String(format: "%.1f", load.appRAM / gb)))
+                       warn: load.pressure >= 2 || load.ramUsed / max(1, load.ramTotal) > 0.9, critical: load.pressure >= 4)
+                .help(Lf("맥 전체 사용 메모리 · HongMix %@ GB", String(format: "%.1f", load.appRAM / gb))
+                      + (load.pressure >= 2 ? "\n" + L("맥의 메모리가 부족합니다. 프레임이 빠질 수 있으니 다른 앱을 닫거나 입력을 줄이세요.") : ""))
         }
     }
 }
@@ -716,11 +717,12 @@ struct StatusChip: View {
     let label: String
     let value: String
     var warn = false
+    var critical = false
 
     var body: some View {
         HStack(spacing: 4) {
             Text(label).foregroundColor(.secondary)
-            Text(value).foregroundColor(warn ? .orange : Theme.buttonText)
+            Text(value).foregroundColor(critical ? .red : warn ? .orange : Theme.buttonText)
         }
         .font(.system(size: 11).monospacedDigit())
     }
@@ -1162,7 +1164,7 @@ struct BottomBar: View {
 
             Menu {
                 Button(engine.multiCorderOn ? L("MultiCorder 녹화 중지") : L("MultiCorder 시작")) {
-                    if engine.multiCorderOn { engine.stopMultiCorder() } else { engine.clickStartMultiCorder() }
+                    if engine.multiCorderOn { OutputBarButton.confirmStopMultiCorder { engine.stopMultiCorder() } } else { engine.clickStartMultiCorder() }
                 }
                 Button(L("MultiCorder 설정…")) { utilitySheet = .multiCorder }
                 Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
@@ -1246,6 +1248,10 @@ struct OutputBarButton: View {
         cancel.keyEquivalent = "\r"
         stop.hasDestructiveAction = true
         NonModalAlert.show(a, id: "stopRecording", focus: true) { r in if r == .alertFirstButtonReturn { go() } }
+    }
+
+    static func confirmStopMultiCorder(_ go: @escaping () -> Void) {
+        LossConfirm.ask(L("MultiCorder가 녹화 중입니다. 정말 멈출까요?"), L("멈추면 입력별 녹화 파일이 모두 닫힙니다."), L("녹화 멈추기"), go: go)
     }
 
     /// "The stream is live — stop it?" Cancel is the default (Return / Esc).
@@ -1519,6 +1525,9 @@ struct MultiCorderSheet: View {
                     ForEach(engine.inputs) { i in
                         MultiCorderInputRow(input: i, number: engine.number(of: i))
                     }
+                    if let note = engine.isoDelayNote {
+                        Text(note).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -1552,6 +1561,7 @@ struct KeyboardShortcuts: View {
 
     /// 3.0.2: a key held down repeats: Space flipped Program back and forth.
     private func once(_ run: () -> Void) {
+        if TypingKeys.toField() { return }      // 3.0.5: a field has the cursor: Space / Return are typed there, no cut
         if let ev = NSApp.currentEvent, ev.type == .keyDown, ev.isARepeat { return }
         run()
     }
@@ -1560,7 +1570,7 @@ struct KeyboardShortcuts: View {
         ZStack {
             Button("Cut") { once { engine.cut() } }.keyboardShortcut(.space, modifiers: [])
             Button("Quick Play") { once { engine.transition(slot: 1) } }.keyboardShortcut(.return, modifiers: [])
-            Button("FTB") { once { engine.toggleFTB() } }.keyboardShortcut("b", modifiers: [.command, .shift])
+            Button("FTB") { once { AirKeyConfirm.run("FadeToBlack", [:], engine) { engine.toggleFTB() } } }.keyboardShortcut("b", modifiers: [.command, .shift])
             ForEach(1..<5) { n in
                 Button("Transition \(n)") { once { engine.transition(slot: n) } }
                     .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: [.option])
@@ -1571,6 +1581,7 @@ struct KeyboardShortcuts: View {
             }
             ForEach(1..<10) { n in
                 Button("Preview \(n)") {
+                    if TypingKeys.toField() { return }      // a digit typed into a field
                     if engine.inputs.count >= n { engine.setPreview(engine.inputs[n - 1].id) }
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: [])
@@ -1583,6 +1594,7 @@ struct KeyboardShortcuts: View {
         .frame(width: 0, height: 0)
         .opacity(0)
         .accessibilityHidden(true)
+        .onAppear { TypingKeys.install(windowID: ShortcutManager.windowID) }
     }
 }
 
@@ -1631,7 +1643,7 @@ struct DelayStatusChips: View {
     @Environment(SwitcherEngine.self) var engine
 
     var body: some View {
-        ForEach(engine.outputs.filter { $0.running && $0.config.delaySeconds > 0 }) { o in
+        ForEach(engine.outputs.filter { $0.running && $0.runOrStored.delaySeconds > 0 }) { o in
             DelayChip(output: o)
         }
     }

@@ -22,7 +22,12 @@ struct GeneralSettings: View {
     @AppStorage("onAirShowsConnection") private var onAirShowsConnection = false
     @AppStorage(SwitcherEngine.lightUnseenKey) private var lightUnseen = false
     @AppStorage(TallyRule.key) private var tallyOneRule = false
+    @AppStorage(SwitchSafety.previewWaitsKey) private var previewWaits = SwitchSafety.previewWaitsDefault
+    @AppStorage(SwitchSafety.emptyStaysKey) private var emptyPreviewStays = SwitchSafety.emptyStaysDefault
+    @AppStorage(SwitchSafety.asksAirKeysKey) private var asksAirKeys = SwitchSafety.asksAirKeysDefault
+    @AppStorage(SwitchSafety.asksDelaySourceKey) private var asksDelaySource = SwitchSafety.asksDelaySourceDefault
     @AppStorage(AudioDeviceClock.key) private var followDeviceClock = false
+    @AppStorage(DeviceFade.key) private var ftbDevices = false
     @AppStorage(MuteOnly.key) private var muteOnly = false
     @AppStorage("auPluginsExperimental") private var auPlugins = false
     @ObservedObject private var focus = FocusGuard.shared
@@ -185,8 +190,23 @@ struct GeneralSettings: View {
                     get: { tallyOneRule }, set: { tallyOneRule = $0; TallyRule.set($0) }))
                 Text(L("켜면 Program·오버레이에 보이는 레이어, MultiLayout 상자, 가상 입력의 원본도 방송 중(빨강)으로 알리고, 전환 중 들어오는 소스도 MultiView 테두리가 빨강이 됩니다. 끄면(기본) 이전 버전과 같습니다."))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("전환 중에 고른 Preview는 전환이 끝난 뒤 적용"), isOn: $previewWaits)
+                Text(L("켜면 AUTO, T-bar, 스팅어가 진행되는 동안 고른 Preview가 기다렸다가 전환이 끝나면 들어갑니다. 끄면 지금 들어오는 화면이 그 입력으로 바로 바뀝니다(이전 버전과 같음). ME 1에만 해당합니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("Preview가 비어 있으면 CUT과 T-bar를 무시"), isOn: $emptyPreviewStays)
+                Text(L("켜면 빈 Preview로 전환해 Program이 검은 화면이 되는 일을 막습니다. 끄면 검은 화면으로 전환합니다(이전 버전과 같음)."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("녹화·송출·검은 화면(FTB) 단축키는 먼저 묻기"), isOn: $asksAirKeys)
+                Text(L("켜면(기본) 키보드 단축키로 녹화나 송출을 시작하거나 멈출 때, NDI·DeckLink 출력을 멈출 때, 검은 화면으로 갈 때 먼저 묻습니다. Return과 Esc는 취소이고, 같은 단축키를 다시 눌러도 실행되지 않습니다. 질문에 답할 때까지 컷 키(Space, 숫자)는 동작하지 않습니다(Space도 취소). 검은 화면에서 돌아올 때와 화면의 버튼, API, Companion, MIDI, X-Touch, 매크로는 이 질문을 하지 않습니다. 매크로나 스크립트를 실행하는 단축키도 묻지 않습니다. 끄면 바로 실행합니다(이전 버전과 같음)."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("나가는 화면을 딜레이에서 다른 소스로 바꿀 때 먼저 묻기"), isOn: $asksDelaySource)
+                Text(L("켜면(기본) 켜져 있는 출력, Output 2–4, 모니터가 딜레이를 내보내는 동안 딜레이가 없는 소스를 고르면 먼저 묻습니다. API와 Companion 명령은 묻지 않습니다. 끄면 바로 바뀝니다(이전 버전과 같음)."))
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle(L("오디오 출력이 장치 클럭을 따라감"), isOn: $followDeviceClock)
                 Text(L("켜면 오디오 장치의 클럭에 맞춰 아주 조금(최대 ±0.5%) 리샘플해서, 긴 방송에서 소리가 밀리거나 끊기는 것을 막습니다. 출력 장치를 다시 시작할 때 적용됩니다. 끄면(기본) 이전 버전과 같습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("FTB가 오디오 장치 출력도 줄이기"), isOn: $ftbDevices)
+                Text(L("켜면 USB·Dante 같은 오디오 장치로 나가는 버스 소리도 FTB와 함께 사라집니다. 끄면(기본) 장치 소리는 FTB 중에도 계속 나갑니다. 헤드폰은 항상 그대로입니다. 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Audio Unit 플러그인 (실험적)"), isOn: Binding(get: { auPlugins }, set: { if !$0, auPlugins, FeatureCenter.refuseOff("auplugins") { return }; auPlugins = $0; AUHost.shared.setEnabled($0) }))
                 Text(L("켜면 오디오 채널·버스·Master에 Audio Unit 플러그인을 걸 수 있습니다. 플러그인은 HongMix 밖의 별도 프로세스에서 돌고, 너무 느리거나 멈춘 플러그인은 자동으로 건너뜁니다(소리는 원음으로 계속). 끄면(기본) 플러그인을 쓰지 않습니다."))

@@ -109,6 +109,14 @@ struct TitleField: Codable, Equatable, Identifiable {
             || showUntil > 0 || kind == .video || kind == .lottie || !animLoop.isEmpty || !animChange.isEmpty
     }
     var isLottieText: Bool { !lottieField.isEmpty }
+    /// What data, the API and the Title Desk write.
+    func sameContent(_ o: TitleField) -> Bool {
+        text == o.text && imagePath == o.imagePath && color == o.color && visible == o.visible
+    }
+    /// A one-line field shows a text with line breaks as one line, without the breaks.
+    var losesLineBreaks: Bool {
+        kind == .text && (mode == .ticker || (mode == .plain && !wrap && valign.isEmpty)) && text.contains(where: \.isNewline)
+    }
 
     init(id: String, kind: TitleFieldKind = .text, mode: TitleTextMode = .plain, text: String = "",
          color: String = "#FFFFFF", x: Double, y: Double, w: Double, h: Double, fontSize: Double = 0.05,
@@ -232,14 +240,23 @@ final class TitleInput: InputSource {
     @Published var document: TitleDocument {
         didSet {
             stateLock.lock()
-            docSnapshot = document
+            // on its way out on air the picture keeps what it shows; reads, saving and ⌘Z have the new document
+            picture.write(document, hold: onAir && (life.leaving || fading) && document.template != .liveCaptions)
+            let later = picture.waiting != nil
             stateLock.unlock()
             media.warm(document)
+            if later { for f in document.fields where f.visible && f.kind == .image && f.imagePath.hasPrefix("http") { _ = images.image(f.imagePath) } }
             invalidate()
         }
     }
     @Published private(set) var countdownRunning = false
     @Published private(set) var countdownPaused = false
+    /// It reached zero and stands at 00:00 (the editor's button says Start again).
+    @Published private(set) var countdownFinished = false
+    /// Fields that data, the API or the Title Desk wrote while the editor was open: ⌘Z leaves their content alone.
+    var liveFields: Set<String> = []
+    /// The document as `writeLive` left it last: one that differs was changed by the operator.
+    var lastLive: TitleDocument?
     @Published var renderPaused = false {
         didSet { if !renderPaused { invalidate() } }
     }
@@ -260,6 +277,29 @@ final class TitleInput: InputSource {
     /// so it is redrawn at 6 fps instead of 30 (stateLock). Changes, animations and clocks still draw at once.
     private var offAir = false
     private var lastTickerDraw: CFTimeInterval = 0
+    /// In a picture that is on air (the engine says so, stateLock).
+    private var onAir = false
+    private var fading = false                      // stateLock: its overlay goes out (with or without the title's own Out)
+    func setOnAir(_ v: Bool) {
+        stateLock.lock()
+        onAir = v
+        if !v { fading = false }
+        let changed = !v && picture.release()
+        if changed { dirty = true }
+        stateLock.unlock()
+        if changed { wake() }
+    }
+    /// Its overlay goes out: what is written from now on waits (`TitlePicture`).
+    func leaves() { stateLock.lock(); onAir = true; fading = true; stateLock.unlock() }
+    /// It stays in the picture after all.
+    func stays() {
+        stateLock.lock()
+        fading = false
+        let changed = !life.leaving && picture.release()
+        if changed { dirty = true }
+        stateLock.unlock()
+        if changed { wake() }
+    }
     func setOffAir(_ v: Bool) {
         stateLock.lock()
         let wasOff = offAir
@@ -268,19 +308,12 @@ final class TitleInput: InputSource {
         stateLock.unlock()
         if wasOff && !v { wake() }
     }
-    // countdown state (stateLock)
-    private var cdRemaining: Double = 300
-    private var cdEndTime: CFTimeInterval = 0
-    private var cdRunning = false
-    private var cdPaused = false
-    private var cdCompletedFired = false
-    // animation (stateLock): 0 = hidden ... 1 = fully in
-    private var animFrom: Double = 1
-    private var animTo: Double = 1
-    private var animStart: CFTimeInterval = 0
-    // 3.0.1 per-field timeline clock (stateLock): when the last In / Out started (0 = never)
-    private var takeAt: CFTimeInterval = 0
-    private var outAt: CFTimeInterval = 0
+    private var countdown = TitleCountdown()        // stateLock
+    private var life = TitleLife()                  // stateLock: In / Out, whole title and per field
+    private var takeCount = 0                       // stateLock: Ins so far
+    private let storeLock = NSLock()
+    private var shownTake = 0                       // storeLock: the In the shown picture belongs to
+    private var blank: CVPixelBuffer?               // an empty picture, made once
     private let media = TitleMediaCache(background: true)   // 3.0.1: files open off the render thread
     // 3.0.1 "when the data changes" animation (stateLock): last text seen per field, running changes
     private var seenText: [String: String] = [:]
@@ -288,8 +321,8 @@ final class TitleInput: InputSource {
 
     /// Caller holds stateLock.
     private func timelineClock(_ now: CFTimeInterval) -> TitleClock {
-        guard takeAt > 0 else { return .resting }
-        var c = TitleClock(t: now - takeAt, outT: outAt > 0 ? now - outAt : nil, rest: false)
+        guard life.taken else { return .resting }
+        var c = life.clock(now)
         for (id, ch) in changeAt { c.changes[id] = TitleChange(t: now - ch.at, old: ch.old) }
         return c
     }
@@ -297,7 +330,7 @@ final class TitleInput: InputSource {
     /// Caller holds stateLock. Starts a change animation for every taken field whose text changed.
     private func noteTextChanges(_ doc: TitleDocument, now: CFTimeInterval) {
         for f in doc.fields where !f.animChange.isEmpty && f.kind == .text {
-            if let old = seenText[f.id], old != f.text, takeAt > 0, outAt == 0 {
+            if let old = seenText[f.id], old != f.text, life.taken, !life.leaving {
                 changeAt[f.id] = (now, old)
             }
             seenText[f.id] = f.text
@@ -308,7 +341,12 @@ final class TitleInput: InputSource {
         }
     }
     private var tickerOrigin: CFTimeInterval = CACurrentMediaTime()
-    private var docSnapshot: TitleDocument          // render-thread copy (stateLock)
+    /// Any thread: it is on air and shows this media file.
+    private func airs(_ path: String) -> Bool {
+        stateLock.withLock { onAir && docSnapshot.fields.contains { $0.visible && $0.imagePath == path } }
+    }
+    private var picture: TitlePicture               // stateLock
+    private var docSnapshot: TitleDocument { picture.shown }        // render-thread copy (stateLock)
     // live captions (stateLock): rows + line scroll animation
     private var capFrame: CaptionFrame?
     private var capFromY: [Int: CGFloat] = [:]      // row id → y when the change started
@@ -337,24 +375,25 @@ final class TitleInput: InputSource {
             } else {
                 capExiting = []
             }
-            capStart = CACurrentMediaTime()
+            capStart = programGrid(CACurrentMediaTime())
         } else {
             capFromY = [:]; capExiting = []; capStart = 0
         }
         dirty = true
-        wake()
+        wake(atOnce: true)
     }
 
     override init(config: InputConfig) {
         let doc = config.title ?? TitleDocument(template: .lowerThird)
         self.document = doc
-        self.docSnapshot = doc
+        self.picture = TitlePicture(doc)
         super.init(config: config)
         images.onLoad = { [weak self] in self?.invalidate() }
-        cdRemaining = doc.countdownSeconds
+        countdown.reset(to: doc.countdownSeconds)
         audioFollowsVideo = false
         if doc.template == .liveCaptions { capFrame = CaptionEngine.latestFrame }
         media.onLoad = { [weak self] in self?.invalidate() }
+        media.airs = { [weak self] in self?.airs($0) == true }
         media.warm(doc)
     }
 
@@ -366,7 +405,13 @@ final class TitleInput: InputSource {
 
     override func start() {
         guard timer == nil else { return }
-        pool = PixelBufferFactory.makePool(width: width, height: height, minimumCount: 3)
+        pool = PixelBufferFactory.makePool(width: width, height: height, minimumCount: 4)
+        if blank == nil, let pool, let pb = PixelBufferFactory.makeBuffer(pool: pool) {
+            CVPixelBufferLockBaseAddress(pb, [])
+            if let base = CVPixelBufferGetBaseAddress(pb) { memset(base, 0, CVPixelBufferGetBytesPerRow(pb) * height) }
+            CVPixelBufferUnlockBaseAddress(pb, [])
+            blank = pb
+        }
         let t = DispatchSource.makeTimerSource(queue: renderQueue)
         t.schedule(deadline: .now(), repeating: .milliseconds(33))   // 30 Hz; tick() speeds up for an on-air ticker
         t.setEventHandler { [weak self] in self?.tick() }
@@ -388,9 +433,10 @@ final class TitleInput: InputSource {
     }
 
     /// #153: something changed while the timer is slow: tick now (it goes back to 30 Hz by itself).
-    private func wake() {
+    /// `atOnce`: an animation starts, its first frame does not wait for the 30 Hz timer either.
+    private func wake(atOnce: Bool = false) {
         renderQueue.async { [weak self] in
-            guard let self, self.idleTimer, self.timer != nil else { return }
+            guard let self, self.idleTimer || atOnce, self.timer != nil else { return }
             self.tick()
         }
     }
@@ -400,33 +446,41 @@ final class TitleInput: InputSource {
         let now = CACurrentMediaTime()
         stateLock.lock()
         let doc = docSnapshot
-        let animating = animStart > 0 && now - animStart < max(0.05, doc.animateSeconds) + 0.05
-        let capAnimating = capStart > 0 && now - capStart < (capFrame?.style.animationMs ?? 0) / 1000 + 0.05
+        // animations move one step per program frame (all start times and clocks lie on that grid), and end on a frame that shows their end
+        let grid = programGrid(now)
         if !docSnapshot.fields.isEmpty, docSnapshot.fields.contains(where: { !$0.animChange.isEmpty }) {
-            noteTextChanges(doc, now: now)
+            noteTextChanges(doc, now: grid)
         }
-        let clock = timelineClock(now)
-        var needs = dirty || animating || capAnimating
+        let clock = timelineClock(grid)
+        let animating = life.start > 0 || capStart > 0
+        let changedNow = dirty
         dirty = false
-        let throttled = offAir
-        let quiet = throttled && !needs && animStart == 0 && capStart == 0 && changeAt.isEmpty
+        let throttled = offAir, live = onAir
         stateLock.unlock()
         if renderPaused { return }
         // Tickers move every frame; clocks/countdowns only when the shown text changes (once a second) —
         // a full-frame CoreGraphics redraw 30×/s for a clock cost ~1 CPU core per title.
         let ticker = doc.fields.contains { $0.visible && $0.mode == .ticker }
         // 3.0.1: a moving per-field timeline / playing media layer redraws every program frame
-        let mediaMoving = TitleTimeline.isTimed(doc) && TitleTimeline.isMoving(doc, clock, durations: { media.duration($0) })
-        if mediaMoving { needs = true }
+        let timed = TitleTimeline.isTimed(doc)
+        let moving = animating || (timed && TitleTimeline.isMoving(doc, clock, durations: { media.duration($0) }))
+        if timed, !moving, now - lastMediaCheck > 5 {       // a disk plugged in late, a file that appeared
+            lastMediaCheck = now
+            media.warm(doc)
+        }
+        if now - lastFileCheck > 5 {                        // on air only a picture that was missing may appear
+            lastFileCheck = now
+            images.refresh(doc.fields.compactMap { $0.visible && $0.kind == .image ? $0.imagePath : nil }, onlyMissing: live)
+            if !live { media.refresh(doc) }                 // on air what plays stays
+        }
         var key = ""
         if doc.fields.contains(where: { $0.visible && $0.mode == .clock }) { key += TitleInput.clockString() }
         if doc.fields.contains(where: { $0.visible && $0.mode == .countdown }) {
             stateLock.lock()
-            key += TitleInput.formatCountdown(remaining(at: now))
-            let done = cdRunning && !cdPaused && cdEndTime <= now && !cdCompletedFired
-            if done { cdCompletedFired = true }
+            key += TitleInput.formatCountdown(countdown.left(now))
+            let done = countdown.completes(now)
             stateLock.unlock()
-            if done { emit(.countdownCompleted) }
+            if done { emit(.countdownCompleted); publishCountdown() }
         }
         for f in doc.fields where f.visible && f.kind == .table && f.tablePageSeconds > 0 {
             key += "p\(Int(min((now - tickerOrigin) / f.tablePageSeconds, 1e12)))"
@@ -435,34 +489,52 @@ final class TitleInput: InputSource {
         lastLiveKey = key
         // On air the ticker moves exactly one step per program frame (its clock is quantised to the frame
         // grid), so every frame shows an equal move — a free-running 30 Hz redraw against 25p judders.
-        let step = Int(((now - tickerOrigin) * max(1, VideoSlot.programFPS)).rounded(.down))
+        let frames = Self.programFrames(), step = frames.step(now)
         let tickerDue = ticker && (throttled ? now - lastTickerDraw >= 1.0 / Double(InputTileRate.fps) - 0.005
                                              : step != lastTickerStep)
-        // twice the program rate only while a ticker is on air (each frame then gets its step); else 30 Hz
-        let fast = (ticker && !throttled) || mediaMoving
+        // at the program rate only while a ticker is on air or something moves; else 30 Hz
+        let fast = (ticker && !throttled) || moving
         // #153: in no picture at full rate and nothing in it can move by itself (no ticker, clock, countdown, table
         // pages or timed fields; `key` is empty then): 5 Hz. Every change calls wake(), so the frame is never older.
-        let idle = quiet && !ticker && key.isEmpty && !TitleTimeline.isTimed(doc)
+        let idle = throttled && !changedNow && !moving && !ticker && key.isEmpty && !timed
         if fast != fastTimer || idle != idleTimer {
             fastTimer = fast
             idleTimer = idle
-            let ms = fast ? max(8, Int(500 / max(1, VideoSlot.programFPS))) : idle ? 200 : 33
-            timer?.schedule(deadline: .now() + .milliseconds(ms), repeating: .milliseconds(ms))
+            let ms = idle ? 200 : 33
+            if !fast { timer?.schedule(deadline: .now() + .milliseconds(ms), repeating: .milliseconds(ms)) }
         }
-        if needs || tickerDue || changed {
-            render(doc, now: now)
+        // each step at its own program frame (it was polled every 8 or 16 ms, beside the frames of 59.94 and 29.97)
+        defer {
+            if fast {
+                let wait = max(0, frames.next(after: now) - CACurrentMediaTime()) + 0.0001
+                timer?.schedule(deadline: .now() + .nanoseconds(Int(wait * 1e9)), repeating: .nanoseconds(Int(1e9 / frames.fps)))
+            }
+        }
+        let motionDue = moving ? step != lastTickerStep : wasMoving
+        wasMoving = moving
+        if changedNow || motionDue || tickerDue || changed {
+            render(now: now)
             lastTickerDraw = now
             lastTickerStep = step
         }
     }
     private var lastLiveKey = ""
     private var lastTickerStep = -1
+    private var wasMoving = false                   // render queue, as the ones around it
+    private var lastMediaCheck: CFTimeInterval = 0
+    private var lastFileCheck: CFTimeInterval = 0
     private var fastTimer = false
     private var idleTimer = false                   // render queue (#153)
     /// Ticker time on the program frame grid (equal steps per frame).
-    private func tickerClock(_ now: CFTimeInterval) -> Double {
-        let fps = max(1, VideoSlot.programFPS)
-        return ((now - tickerOrigin) * fps).rounded(.down) / fps
+    private func tickerClock(_ now: CFTimeInterval) -> Double { programGrid(now) - tickerOrigin }
+    private func programGrid(_ now: CFTimeInterval) -> CFTimeInterval { Self.programFrames().time(now) }
+    /// The same frames for every title, tied to the render tick.
+    private static let framesLock = NSLock()
+    nonisolated(unsafe) private static var frames = TitleFrames()
+    private static func programFrames() -> TitleFrames {
+        framesLock.lock(); defer { framesLock.unlock() }
+        frames.follow(tickAt: VideoSlot.renderTickAt, fps: max(1, VideoSlot.programFPS))
+        return frames
     }
 
     // MARK: Countdown (Title API: SetCountdown/StartCountdown/StopCountdown/PauseCountdown/AdjustCountdown/ChangeCountdown)
@@ -478,24 +550,17 @@ final class TitleInput: InputSource {
         }
     }
 
-    private func remaining(at now: CFTimeInterval) -> Double {
-        if cdRunning && !cdPaused { return max(0, cdEndTime - now) }
-        return cdRemaining
-    }
-
     /// Web remote: seconds left, running, paused.
     var countdownStatus: (remaining: Double, running: Bool, paused: Bool) {
         let now = CACurrentMediaTime()
         stateLock.lock()
         defer { stateLock.unlock() }
-        return (remaining(at: now), cdRunning, cdPaused)
+        return (countdown.left(now), countdown.running, countdown.paused)
     }
 
     func setCountdown(_ seconds: Double) {
         stateLock.lock()
-        cdRemaining = max(0, seconds)
-        cdRunning = false
-        cdPaused = false
+        countdown.reset(to: seconds)
         dirty = true
         stateLock.unlock()
         document.countdownSeconds = max(0, seconds)
@@ -503,14 +568,9 @@ final class TitleInput: InputSource {
     }
 
     func startCountdown() {
-        let now = CACurrentMediaTime()
+        let set = document.countdownSeconds
         stateLock.lock()
-        if !cdRunning || cdPaused {
-            cdEndTime = now + cdRemaining
-            cdRunning = true
-            cdPaused = false
-            cdCompletedFired = cdRemaining <= 0
-        }
+        countdown.start(CACurrentMediaTime(), set: set)
         stateLock.unlock()
         publishCountdown()
     }
@@ -523,10 +583,7 @@ final class TitleInput: InputSource {
     /// Restore the title's configured countdown duration and leave it stopped.
     func resetCountdown() {
         stateLock.lock()
-        cdRunning = false
-        cdPaused = false
-        cdRemaining = document.countdownSeconds
-        cdCompletedFired = false
+        countdown.reset(to: document.countdownSeconds)
         dirty = true
         stateLock.unlock()
         publishCountdown()
@@ -535,15 +592,7 @@ final class TitleInput: InputSource {
     func pauseCountdown() {
         let now = CACurrentMediaTime()
         stateLock.lock()
-        if cdRunning {
-            if cdPaused {
-                cdEndTime = now + cdRemaining
-                cdPaused = false
-            } else {
-                cdRemaining = max(0, cdEndTime - now)
-                cdPaused = true
-            }
-        }
+        if countdown.paused { countdown.resume(now) } else { countdown.pause(now) }
         stateLock.unlock()
         publishCountdown()
     }
@@ -552,67 +601,168 @@ final class TitleInput: InputSource {
     func suspendCountdown() {
         let now = CACurrentMediaTime()
         stateLock.lock()
-        if cdRunning && !cdPaused {
-            cdRemaining = max(0, cdEndTime - now)
-            cdPaused = true
-        }
+        countdown.pause(now)
         stateLock.unlock()
         publishCountdown()
     }
 
     func adjustCountdown(by seconds: Double) {
         stateLock.lock()
-        if cdRunning && !cdPaused { cdEndTime += seconds } else { cdRemaining = max(0, cdRemaining + seconds) }
+        countdown.adjust(seconds, CACurrentMediaTime())
         dirty = true
         stateLock.unlock()
+        publishCountdown()
     }
 
     /// Change the remaining time without stopping (ChangeCountdown).
     func changeCountdown(to seconds: Double) {
         let now = CACurrentMediaTime()
         stateLock.lock()
-        if cdRunning && !cdPaused { cdEndTime = now + seconds } else { cdRemaining = max(0, seconds) }
+        countdown.change(to: seconds, now)
         dirty = true
         stateLock.unlock()
+        publishCountdown()
     }
 
     private func publishCountdown() {
         stateLock.lock()
-        let r = cdRunning, p = cdPaused
+        let r = countdown.running, p = countdown.paused, f = countdown.finished(CACurrentMediaTime())
         stateLock.unlock()
         DispatchQueue.main.async {
             self.countdownRunning = r
             self.countdownPaused = p
+            if self.countdownFinished != f { self.countdownFinished = f }
         }
     }
 
     // MARK: Animation (TitleBeginAnimation)
 
+    /// Editor and API. In: from the beginning, or back from where it is while its Out runs.
     func beginAnimation(out: Bool = false) {
-        stateLock.lock()
-        animFrom = out ? 1 : 0
-        animTo = out ? 0 : 1
-        animStart = CACurrentMediaTime()
-        if out { outAt = animStart } else {
-            takeAt = animStart; outAt = 0
-            changeAt = [:]
-            seenText = Dictionary(docSnapshot.fields.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
-        }
-        stateLock.unlock()
-        wake()
+        if out { goOut() } else if !document.outWithOverlay || !turnRound() { take() }     // (setting off: from the beginning, as in 3.0.4)
     }
 
-    override func didGoLive() {
-        beginAnimation(out: false)
+    /// In from the beginning. The complete (or the last) title must not be seen first, so its first frame replaces the picture before
+    /// this returns: empty for nearly every title, else drawn now (40 ms at most, then empty).
+    private func take(until deadline: DispatchTime = .now() + 0.04) {
+        stateLock.lock()
+        fading = false
+        picture.release()
+        life.take(programGrid(CACurrentMediaTime()))
+        changeAt = [:]
+        seenText = Dictionary(docSnapshot.fields.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
+        takeCount += 1
+        dirty = true
+        let n = takeCount, doc = docSnapshot
+        stateLock.unlock()
+        guard timer != nil, !renderPaused, doc.template != .liveCaptions else { wake(atOnce: true); return }
+        if TitleTimeline.startsEmpty(doc) {
+            storeBlank(n)
+            wake(atOnce: true)
+            return
+        }
+        let drawn = DispatchSemaphore(value: 0)
+        renderQueue.async { [weak self] in self?.tick(); drawn.signal() }
+        if drawn.wait(timeout: deadline) == .timedOut { storeBlank(n) }
+    }
+
+    private func storeBlank(_ n: Int) {
+        storeLock.lock(); defer { storeLock.unlock() }
+        guard n > shownTake, let blank else { return }
+        shownTake = n
+        video.store(blank)
+    }
+
+    /// While its Out runs: back in from where it is. False = there is nothing to turn round (it is gone, or never left), or a movie's Out
+    /// part can't run backwards: then only an In from the beginning is right.
+    private func turnRound() -> Bool {
+        let left = outNow(starting: false)
+        stateLock.lock(); defer { stateLock.unlock() }
+        guard life.leaving, left.seconds > 0, picture.waiting == nil,
+              !docSnapshot.fields.contains(where: { $0.visible && ($0.kind == .video || $0.kind == .lottie) && $0.mediaOutStart > 0 })
+        else { return false }
+        life.turnRound(programGrid(CACurrentMediaTime()), seconds: docSnapshot.animateSeconds)
+        wake(atOnce: true)
+        return true
+    }
+
+    /// IN on a title that is in the picture already: one that is going out (or gone) comes back, one that is in stays as it is.
+    /// False = it must come in from the beginning (`didGoLive`): a movie's Out part, or new text was written meanwhile.
+    func comeBack() -> Bool {
+        stateLock.lock()
+        let leaving = life.leaving, waiting = picture.waiting != nil
+        stateLock.unlock()
+        return !waiting && (!leaving || turnRound())
+    }
+
+    /// Its overlay goes out. Starts the title's own Out and tells how long that needs and whether nothing is left then.
+    /// 0 = it has none, or shows nothing any more: the overlay leaves with its own effect.
+    func playOut() -> (seconds: Double, clears: Bool) {
+        guard document.template != .liveCaptions, !renderPaused, timer != nil else { return (0, false) }
+        let left = outNow(starting: true)
+        if left.seconds > 0 || left.empty { goOut() }       // nothing in yet: then nothing comes in any more
+        return (left.seconds, left.clears)
+    }
+
+    private func goOut() {
+        stateLock.lock()
+        life.out(programGrid(CACurrentMediaTime()), seconds: docSnapshot.animateSeconds, settled: TitleTimeline.settled(docSnapshot))
+        stateLock.unlock()
+        wake(atOnce: true)
+    }
+
+    /// Seconds the running Out still needs (`starting`: as if it began now).
+    private func outNow(starting: Bool) -> (seconds: Double, clears: Bool, empty: Bool) {
+        let now = programGrid(CACurrentMediaTime())
+        stateLock.lock()
+        var l = life
+        let doc = docSnapshot
+        stateLock.unlock()
+        if starting { l.out(now, seconds: doc.animateSeconds, settled: TitleTimeline.settled(doc)) }
+        guard l.leaving else { return (0, false, false) }
+        if !TitleTimeline.isTimed(doc) {
+            let s = l.amount(now, seconds: doc.animateSeconds) * max(0.05, doc.animateSeconds)
+            return (s, true, s <= 0)
+        }
+        let c = l.clock(now), left = TitleTimeline.outLeft(doc, c, durations: { media.duration($0) })
+        return (left.seconds, left.clears, TitleTimeline.showsNothing(doc, c, durations: { media.duration($0) }))
+    }
+
+    /// Off every picture (engine): a title that went out, or whose fields left by themselves, shows itself complete again in Preview.
+    func rest() {
+        stateLock.lock()
+        let needed = life.leaving || (life.taken && docSnapshot.fields.contains { $0.showUntil > 0 })
+        if needed { life = TitleLife(); changeAt = [:] }
+        fading = false
+        let changed = picture.release() || needed
+        if changed { dirty = true }
+        stateLock.unlock()
+        if changed { wake() }
+    }
+
+    override func didGoLive() { goLive(until: .now() + 0.04) }
+
+    /// Any thread: how many Ins it has had. With `goLiveAlone` a stinger's cut gets its In even while the main thread is busy.
+    var ins: Int { stateLock.withLock { takeCount } }
+    /// Off the main thread, right before the cut: starts the In unless it had one since `ins`, or is in a picture already.
+    func goLiveAlone(since ins: Int, until deadline: DispatchTime) -> Bool {
+        guard stateLock.withLock({ takeCount == ins && !onAir }) else { return false }
+        setOffAir(false)
+        take(until: deadline)
+        setOnAir(true)
+        return true
+    }
+    /// The rest of that In, for the main thread.
+    func wentLiveAlone() {
+        if document.autoStartCountdown, document.fields.contains(where: { $0.visible && $0.mode == .countdown }) { startCountdown() }
+    }
+
+    /// `deadline`: for its first picture (one for all titles of a switch).
+    func goLive(until deadline: DispatchTime) {
+        take(until: deadline)
         // countdown title: start counting as soon as it is on air (vMix-style); a finished one starts over
         if document.autoStartCountdown, document.fields.contains(where: { $0.visible && $0.mode == .countdown }) {
-            let now = CACurrentMediaTime()
-            stateLock.lock()
-            let finished = cdRunning && !cdPaused && cdEndTime <= now
-            let idle = !cdRunning || cdPaused
-            stateLock.unlock()
-            if finished { stopCountdown() }
-            if finished || idle { startCountdown() }
+            startCountdown()
         }
     }
 
@@ -641,6 +791,21 @@ final class TitleInput: InputSource {
         return images.indices.contains(i) ? images[i] : nil
     }
 
+    /// A document from data, the API or the Title Desk (not the editor): notes what it wrote, see `liveFields`.
+    func writeLive(_ doc: TitleDocument) {
+        for (a, b) in zip(document.fields, doc.fields) where a.id == b.id && !a.sameContent(b) { liveFields.insert(a.id) }
+        document = doc
+        lastLive = document
+    }
+
+    /// A clock written as text (scoreboard): it runs on while the title goes out.
+    func writeRunning(_ id: String, _ text: String) {
+        guard let i = document.fields.firstIndex(where: { $0.id == id }), document.fields[i].text != text else { return }
+        stateLock.lock(); picture.run(id, text); stateLock.unlock()
+        document.fields[i].text = text
+        liveFields.insert(id); lastLive = document
+    }
+
     func applyPreset(_ index: Int) {
         guard document.presets.indices.contains(index) else { return }
         var doc = document
@@ -665,7 +830,7 @@ final class TitleInput: InputSource {
         case .clock: return TitleInput.clockString()
         case .countdown:
             stateLock.lock()
-            let r = remaining(at: CACurrentMediaTime())
+            let r = countdown.left(CACurrentMediaTime())
             stateLock.unlock()
             return TitleInput.formatCountdown(r)
         }
@@ -689,18 +854,18 @@ final class TitleInput: InputSource {
 
     // MARK: Rendering
 
-    private func render(_ doc: TitleDocument, now: CFTimeInterval) {
+    private func render(now: CFTimeInterval) {
         guard let pool = pool, let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
         stateLock.lock()
-        let cdText = TitleInput.formatCountdown(remaining(at: now))
-        let clock = timelineClock(now)
-        var anim = animTo
-        if animStart > 0 {
-            let p = min(1, (now - animStart) / max(0.05, doc.animateSeconds))
-            anim = animFrom + (animTo - animFrom) * p
-            if p >= 1 { animStart = 0 }
-        }
+        let doc = docSnapshot           // together with takeCount: an In since tick() began has the new text
+        let cdText = TitleInput.formatCountdown(countdown.left(now))
+        let grid = programGrid(now)
+        let clock = timelineClock(grid), take = takeCount
+        let anim = life.amount(grid, seconds: doc.animateSeconds)
+        if life.arrived(grid, seconds: doc.animateSeconds) { life.stand() }
+        tickers.onAir(onAir, takes: take)
         stateLock.unlock()
+        tickers.atOnce = doc.tickerAtOnce
         CVPixelBufferLockBaseAddress(pb, [])
         defer { CVPixelBufferUnlockBaseAddress(pb, []) }
         guard let base = CVPixelBufferGetBaseAddress(pb) else { return }
@@ -710,16 +875,20 @@ final class TitleInput: InputSource {
                                  bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return }
         if doc.template == .liveCaptions {
-            drawCaptions(in: cg, now: now)
+            drawCaptions(in: cg, now: grid)
         } else {
             TitleRenderer.draw(doc, in: cg, width: CGFloat(width), height: CGFloat(height), anim: anim,
                                countdown: cdText, tickerTime: tickerClock(now), images: images,
-                               time: clock, media: media)
+                               time: clock, media: media, tickers: tickers)
         }
-        video.store(pb)
+        // a picture begun before the last In belongs to the time before it
+        storeLock.lock()
+        if take >= shownTake { shownTake = take; video.store(pb) }
+        storeLock.unlock()
     }
 
     private let images = TitleImageCache()
+    private let tickers = TitleTickers()            // render queue
 
     /// Render thread.
     private func drawCaptions(in cg: CGContext, now: CFTimeInterval) {
@@ -774,6 +943,8 @@ final class TitleImageCache {
     private var cache: [String: CGImage] = [:]
     private var loading: Set<String> = []
     private var failed: [String: Date] = [:]
+    private var dates: [String: Date] = [:]         // local files: as they were when read (missing: distantPast)
+    private var checking: Set<String> = []
     private let lock = NSLock()
     var onLoad: (() -> Void)?
     /// Thumbnails / one-off renders: wait for web images instead of drawing without them.
@@ -797,6 +968,9 @@ final class TitleImageCache {
                     if let img { self.store(path, img) } else { self.failed[path] = Date() }
                     self.lock.unlock()
                     if img != nil { self.onLoad?() }
+                    else {      // nothing else draws a title that stands still: ask again when it may be tried again
+                        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 31) { [weak self] in self?.onLoad?() }
+                    }
                 }.resume()
                 return nil
             }
@@ -804,11 +978,41 @@ final class TitleImageCache {
             return nil
         }
         lock.unlock()
+        if !isWeb { noteDate(path) }
         let image: NSImage? = isWeb ? URL(string: path).flatMap { NSImage(contentsOf: $0) }
                                     : NSImage(contentsOfFile: (path as NSString).expandingTildeInPath)
         guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         lock.lock(); store(path, cg); lock.unlock()
         return cg
+    }
+
+    private static func fileDate(_ path: String) -> Date {
+        let full = (path as NSString).expandingTildeInPath
+        return (try? FileManager.default.attributesOfItem(atPath: full))?[.modificationDate] as? Date ?? .distantPast
+    }
+    /// Before reading, so a save during it counts as newer.
+    private func noteDate(_ path: String) {
+        let d = Self.fileDate(path)
+        lock.lock(); if dates.count >= 256 { dates.removeAll() }; dates[path] = d; lock.unlock()
+    }
+
+    /// Files saved again under the same name, or that were missing: read them again (in the background).
+    func refresh(_ paths: [String], onlyMissing: Bool) {
+        let local = paths.filter { !$0.isEmpty && !$0.hasPrefix("http://") && !$0.hasPrefix("https://") }
+        for p in Set(local) {
+            guard lock.withLock({ checking.insert(p).inserted }) else { continue }       // its disk has not answered yet
+            VolumeQueues.looks.async(p) { [weak self] in
+                guard let self else { return }
+                defer { self.lock.withLock { _ = self.checking.remove(p) } }
+                self.lock.lock(); let was = self.dates[p]; self.lock.unlock()
+                // gone for the moment: the picture it has stays
+                guard let was, !onlyMissing || was == .distantPast, case let d = Self.fileDate(p), d != .distantPast, d != was else { return }
+                self.lock.lock()
+                self.cache[p] = nil; self.vectors[p] = nil; self.pdfDocs[p] = nil; self.dates[p] = nil
+                self.lock.unlock()
+                self.onLoad?()
+            }
+        }
     }
 
     // 3.0.1: AI / PDF art stays vector. It is rasterised at the pixel size it is drawn at (one image per
@@ -851,6 +1055,7 @@ final class TitleImageCache {
     /// Caller holds the lock.
     private func pdfPage(_ path: String) -> CGPDFPage? {
         if let d = pdfDocs[path] { return d.page(at: 1) }
+        if dates[path] == nil { dates[path] = Self.fileDate(path) }
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         guard let d = CGPDFDocument(url as CFURL) else { return nil }
         if pdfDocs.count >= 32 { pdfDocs.removeAll(keepingCapacity: true) }
@@ -870,12 +1075,12 @@ enum TitleRenderer {
     /// `anim`: 0 = fully out … 1 = fully in (linear progress; eased here).
     static func draw(_ doc: TitleDocument, in cg: CGContext, width W: CGFloat, height H: CGFloat, anim: Double,
                      countdown: String, tickerTime: Double, images: TitleImageCache,
-                     time: TitleClock? = nil, media: TitleMediaCache? = nil) {
+                     time: TitleClock? = nil, media: TitleMediaCache? = nil, tickers: TitleTickers? = nil) {
         let clock = TitleInput.clockString()
         // 3.0.1: titles with per-field timing / media layers take their own path; every other title is unchanged
         if TitleTimeline.isTimed(doc) {
             drawTimed(doc, in: cg, width: W, height: H, clock: clock, countdown: countdown, tickerTime: tickerTime,
-                      images: images, time: time ?? .resting, media: media ?? TitleMediaCache.shared)
+                      images: images, time: time ?? .resting, media: media ?? TitleMediaCache.shared, tickers: tickers)
             return
         }
         let a = max(0, min(1, anim))
@@ -902,10 +1107,16 @@ enum TitleRenderer {
             cg.setAlpha(min(1, e * 2.5)); baseAlpha = min(1, e * 2.5)
             let dist = box.isNull ? H * 0.3 : H - box.minY + H * 0.02
             cg.translateBy(x: 0, y: (1 - e) * dist)
-        case .wipe:
-            if !box.isNull {
-                cg.clip(to: CGRect(x: box.minX, y: box.minY - H, width: box.width * e, height: box.height + 2 * H))
-            }
+        case .slideRight:
+            cg.setAlpha(min(1, e * 2.5)); baseAlpha = min(1, e * 2.5)
+            let dist = box.isNull ? W * 0.5 : W - box.minX + W * 0.02
+            cg.translateBy(x: (1 - e) * dist, y: 0)
+        case .slideDown:
+            cg.setAlpha(min(1, e * 2.5)); baseAlpha = min(1, e * 2.5)
+            let dist = box.isNull ? H * 0.3 : box.maxY + H * 0.02
+            cg.translateBy(x: 0, y: -(1 - e) * dist)
+        case .wipe, .wipeFromRight, .wipeFromBottom, .wipeFromTop:
+            if !box.isNull, let c = doc.inOutEffect.wipeClip(box, shown: e, H: H) { cg.clip(to: c) }
         case .pop:
             let s = 0.6 + 0.4 * e + 0.06 * sin(e * .pi)     // slight overshoot
             cg.setAlpha(min(1, e * 1.8)); baseAlpha = min(1, e * 1.8)
@@ -931,7 +1142,7 @@ enum TitleRenderer {
                 }
             }
             drawContent(f, rect: rect, W: W, H: H, in: cg, doc: doc, countdown: countdown, clock: clock,
-                        tickerTime: tickerTime, images: images)
+                        tickerTime: tickerTime, images: images, tickers: tickers)
             if wrapped { cg.restoreGState() }
         }
         cg.restoreGState()
@@ -940,7 +1151,7 @@ enum TitleRenderer {
     /// One field's content in `rect` (top-left-origin context).
     static func drawContent(_ f: TitleField, rect: CGRect, W: CGFloat, H: CGFloat, in cg: CGContext, doc: TitleDocument,
                             countdown: String, clock: String, tickerTime: Double, images: TitleImageCache,
-                            time: TitleClock = .resting, media: TitleMediaCache? = nil) {
+                            time: TitleClock = .resting, media: TitleMediaCache? = nil, tickers: TitleTickers? = nil) {
         switch f.kind {
         case .shape:
             cg.saveGState()
@@ -970,7 +1181,7 @@ enum TitleRenderer {
             } else {
                 cg.setFillColor(HexColor.cgColor(f.color))
                 cg.addPath(path)
-                cg.fillPath()
+                TitleInk.paint { cg.fillPath() }
             }
             cg.restoreGState()
             if f.borderWidth > 0, HexColor.parse(f.borderColor) != nil {       // 3.0.0: outline
@@ -978,7 +1189,7 @@ enum TitleRenderer {
                 cg.setStrokeColor(HexColor.cgColor(f.borderColor))
                 cg.setLineWidth(max(0.5, CGFloat(f.borderWidth) * H))
                 cg.addPath(path)
-                cg.strokePath()
+                TitleInk.paint { cg.strokePath() }
                 cg.restoreGState()
             }
         case .image where TitleImageCache.isVector(f.imagePath):
@@ -1029,7 +1240,7 @@ enum TitleRenderer {
             case .clock: text = clock
             }
             drawText(f.uppercase ? text.uppercased() : text, field: f, rect: rect, frameH: H, in: cg,
-                     ticker: f.mode == .ticker ? doc.tickerSpeed : nil, tickerTime: tickerTime)
+                     ticker: f.mode == .ticker ? doc.tickerSpeed : nil, tickerTime: tickerTime, tickers: tickers)
         case .table:
             drawTable(f, rect: rect, frameH: H, in: cg, time: tickerTime)
         case .video, .lottie:
@@ -1039,7 +1250,8 @@ enum TitleRenderer {
 
     /// 3.0.1: per-field In/Out (delay, own effect, auto-out) and media layers (movie, Lottie).
     static func drawTimed(_ doc: TitleDocument, in cg: CGContext, width W: CGFloat, height H: CGFloat, clock: String,
-                          countdown: String, tickerTime: Double, images: TitleImageCache, time: TitleClock, media: TitleMediaCache) {
+                          countdown: String, tickerTime: Double, images: TitleImageCache, time: TitleClock, media: TitleMediaCache,
+                          tickers: TitleTickers? = nil) {
         cg.saveGState()
         cg.translateBy(x: 0, y: H)
         cg.scaleBy(x: 1, y: -1)
@@ -1061,8 +1273,8 @@ enum TitleRenderer {
                 alpha = TitleTimeline.apply(effect, amount: amount, rect: rect, W: W, H: H, in: cg)
             }
             if alpha <= 0.001 { cg.restoreGState(); continue }
-            if amount >= 0.999, changeAmount == nil, !f.animLoop.isEmpty {
-                alpha *= TitleTimeline.applyLoop(f.animLoop, t: time.rest ? 0 : time.t, rect: rect, H: H, in: cg)
+            if changeAmount == nil, !f.animLoop.isEmpty {
+                alpha *= TitleTimeline.applyLoop(f.animLoop, t: time.rest ? 0 : time.t, amount: min(1, amount), rect: rect, H: H, in: cg)
             }
             cg.setAlpha(alpha * CGFloat(max(0, min(1, f.opacity))))
             if f.rotation != 0 {
@@ -1071,7 +1283,8 @@ enum TitleRenderer {
                 cg.translateBy(x: -rect.midX, y: -rect.midY)
             }
             drawContent(f, rect: rect, W: W, H: H, in: cg, doc: doc, countdown: countdown, clock: clock,
-                        tickerTime: tickerTime, images: images, time: time, media: media)
+                        tickerTime: tickerTime, images: images, time: time, media: media,
+                        tickers: f.animChange.isEmpty ? tickers : nil)       // a "data changed" animation brings the new text itself
             cg.restoreGState()
           }
         }
@@ -1146,7 +1359,7 @@ enum TitleRenderer {
             cg.setFillColor(HexColor.cgColor(hex))
             cg.addPath(radius > 0 ? CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
                                   : CGPath(rect: r, transform: nil))
-            cg.fillPath()
+            TitleInk.paint { cg.fillPath() }
         }
         func cells(_ row: [String], _ y: CGFloat, color: String, bold: Bool) {
             for (k, c) in m.columns.enumerated() {
@@ -1220,15 +1433,19 @@ enum TitleRenderer {
         return CTFontCreateWithName(f.fontName as CFString, size, nil)
     }
 
-    static func drawText(_ text: String, field f: TitleField, rect: CGRect, frameH: CGFloat, in cg: CGContext,
-                         ticker: Double?, tickerTime: Double) {
+    static func drawText(_ words: String, field f: TitleField, rect: CGRect, frameH: CGFloat, in cg: CGContext,
+                         ticker: Double?, tickerTime: Double, tickers: TitleTickers? = nil) {
+        var text = words
+        if text.isEmpty, let ticker, let tickers {
+            _ = tickers.pieces(f.id, text, time: tickerTime, speed: ticker, width: rect.width, gap: 0) { _ in 0 }
+        }
         guard !text.isEmpty else { return }
         if ticker == nil && (f.wrap || !f.valign.isEmpty) {     // 3.0.0: box layout (imported GT titles)
             drawTextBlock(text, field: f, rect: rect, frameH: frameH, in: cg)
             return
         }
         var size = CGFloat(f.fontSize) * frameH
-        func makeLine(_ s: CGFloat, stroke: Bool) -> CTLine {
+        func makeLine(_ s: CGFloat, stroke: Bool, _ words: String? = nil) -> CTLine {
             var attrs: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): font(f, size: s),
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): HexColor.cgColor(f.color),
@@ -1237,56 +1454,79 @@ enum TitleRenderer {
                 attrs[NSAttributedString.Key(kCTStrokeColorAttributeName as String)] = HexColor.cgColor(f.strokeColor)
                 attrs[NSAttributedString.Key(kCTStrokeWidthAttributeName as String)] = max(1, f.strokeWidth) * 2
             }
-            return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+            return CTLineCreateWithAttributedString(NSAttributedString(string: words ?? text, attributes: attrs))
         }
-        var line = makeLine(size, stroke: false)
-        var bounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
-        if ticker == nil {
-            while bounds.width > rect.width && size > 8 {      // shrink to fit
-                size *= 0.92
-                line = makeLine(size, stroke: false)
-                bounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
+        let running = ticker == nil ? nil : tickers
+        func laid(_ s: String, stroke: Bool = false) -> (line: CTLine, width: CGFloat) {        // a ticker's
+            guard let running else { let l = makeLine(size, stroke: stroke, s); return (l, CTLineGetBoundsWithOptions(l, .useOpticalBounds).width) }
+            return running.line(s, .init(font: font(f, size: size), color: f.color, stroke: stroke ? f.strokeColor : nil, strokeWidth: stroke ? f.strokeWidth : 0)) {
+                makeLine(size, stroke: stroke, s)
             }
         }
-        var x = rect.minX
-        if let speed = ticker {
-            let travel = rect.width + bounds.width
+        var (line, width) = laid(text)
+        if ticker == nil {
+            while width > rect.width && size > 8 {      // shrink to fit
+                size *= 0.92
+                (line, width) = laid(text)
+            }
+        }
+        var x = rect.minX, before: [(line: CTLine, x: CGFloat, text: String)] = []       // before: ticker texts that are on their way out
+        if let speed = ticker, let tickers {
+            let runs = tickers.pieces(f.id, text, time: tickerTime, speed: speed, width: rect.width, gap: size * 1.5) {
+                laid($0).width
+            }
+            for r in runs { before.append((laid(r.text).line, rect.maxX - r.moved, r.text)) }
+            guard let last = before.popLast() else { return }
+            line = last.line; x = last.x
+            text = last.text
+        } else if let speed = ticker {
+            let travel = rect.width + width
             let offset = CGFloat(tickerTime * speed) * rect.width
             x = rect.maxX - offset.truncatingRemainder(dividingBy: max(1, travel))
         } else if f.align == "center" {
-            x = rect.midX - bounds.width / 2
+            x = rect.midX - width / 2
         } else if f.align == "right" {
-            x = rect.maxX - bounds.width
+            x = rect.maxX - width
         }
         let ascent = CTFontGetAscent(font(f, size: size))
         let baseline = rect.midY + ascent * 0.35
         cg.saveGState()
         cg.clip(to: rect.insetBy(dx: ticker == nil ? -size : 0, dy: -size * 0.3))
-        cg.translateBy(x: x, y: baseline)
-        cg.scaleBy(x: 1, y: -1)
-        drawGlow(line, field: f, size: size, in: cg)
-        if f.shadow {
-            cg.setShadow(offset: CGSize(width: size * 0.04, height: -size * 0.06), blur: size * 0.18,
-                         color: CGColor(gray: 0, alpha: 0.75))
+        let stroked = !f.strokeColor.isEmpty && f.strokeWidth > 0 && HexColor.parse(f.strokeColor) != nil
+        for r in before + [(line, x, text)] {
+            cg.saveGState()
+            cg.translateBy(x: r.x, y: baseline)
+            cg.scaleBy(x: 1, y: -1)
+            drawGlow(r.line, field: f, size: size, in: cg)
+            drawLine(r.line, outline: stroked ? laid(r.text, stroke: true).line : nil, field: f, size: size, in: cg)
+            cg.restoreGState()
         }
-        cg.textPosition = .zero
-        if !f.strokeColor.isEmpty && f.strokeWidth > 0 && HexColor.parse(f.strokeColor) != nil {
-            CTLineDraw(makeLine(size, stroke: true), cg)        // outline under the fill
-            cg.setShadow(offset: .zero, blur: 0, color: nil)
-            cg.textPosition = .zero
-        }
-        CTLineDraw(line, cg)
         cg.restoreGState()
+    }
+
+    /// The letters at the origin, with the field's outline under them and its drop shadow (under the lowest of the two).
+    private static func drawLine(_ line: CTLine, outline: CTLine?, field f: TitleField, size: CGFloat, in cg: CGContext) {
+        let lowest = outline ?? line
+        cg.textPosition = .zero
+        if f.shadow {
+            TitleInk.line(lowest, cg, shadow: .init(offset: CGSize(width: size * 0.04, height: -size * 0.06), blur: size * 0.18,
+                                                    color: CGColor(gray: 0, alpha: 0.75)), outline: outline != nil)
+        } else {
+            TitleInk.line(lowest, cg)
+        }
+        if outline != nil {
+            cg.textPosition = .zero
+            TitleInk.line(line, cg)
+        }
     }
 
     /// 3.0.1: a soft glow (two blurred passes of the glyphs in the glow colour) under the text. Nothing when off.
     static func drawGlow(_ line: CTLine, field f: TitleField, size: CGFloat, in cg: CGContext) {
         guard !f.glowColor.isEmpty, HexColor.parse(f.glowColor) != nil else { return }
         let c = HexColor.cgColor(f.glowColor)
-        cg.saveGState()
-        cg.setShadow(offset: .zero, blur: max(1, size * CGFloat(max(0.05, f.glowSize))), color: c)
-        for _ in 0..<2 { cg.textPosition = .zero; CTLineDraw(line, cg) }
-        cg.restoreGState()
+        cg.textPosition = .zero
+        TitleInk.line(line, cg, shadow: .init(offset: .zero, blur: max(1, size * CGFloat(min(1, max(0.05, f.glowSize)))), color: c),
+                      outline: false, times: 2)
         cg.textPosition = .zero
     }
 
@@ -1366,17 +1606,7 @@ enum TitleRenderer {
             cg.translateBy(x: x, y: y + r.ascent)
             cg.scaleBy(x: 1, y: -1)
             drawGlow(r.line, field: f, size: size, in: cg)
-            if f.shadow {
-                cg.setShadow(offset: CGSize(width: size * 0.04, height: -size * 0.06), blur: size * 0.18,
-                             color: CGColor(gray: 0, alpha: 0.75))
-            }
-            cg.textPosition = .zero
-            if let sl = r.strokeLine {
-                CTLineDraw(sl, cg)
-                cg.setShadow(offset: .zero, blur: 0, color: nil)
-                cg.textPosition = .zero
-            }
-            CTLineDraw(r.line, cg)
+            drawLine(r.line, outline: r.strokeLine, field: f, size: size, in: cg)
             cg.restoreGState()
             y += r.pitch
         }
@@ -1392,7 +1622,7 @@ enum TitleRenderer {
         for yy in 0..<13 {
             for xx in 0..<Int(CGFloat(width) / cell) + 1 {
                 cg.setFillColor(CGColor(gray: (xx + yy) % 2 == 0 ? 0.22 : 0.27, alpha: 1))
-                cg.fill(CGRect(x: CGFloat(xx) * cell, y: CGFloat(yy) * cell, width: cell, height: cell))
+                TitleInk.paint { cg.fill(CGRect(x: CGFloat(xx) * cell, y: CGFloat(yy) * cell, width: cell, height: cell)) }
             }
         }
         draw(doc, in: cg, width: CGFloat(width), height: CGFloat(height), anim: 1,

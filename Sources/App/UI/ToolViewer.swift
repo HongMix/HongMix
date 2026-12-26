@@ -129,6 +129,7 @@ struct ToolViewer: View {
     @Environment(SwitcherEngine.self) var engine
     @AppStorage(ToolViewerAPI.toolsKey) private var stored = "videoCue,talentCue,audioMixer,videoCall"
     @ViewState private var focus: ToolKind? = nil
+    @ObservedObject private var keys = ToolKeys.shared
     /// Tiles built so far on first open: one heavy tool per main-thread turn instead of all four in one ~1 s block.
     @ViewState private var staged: Int
     /// `staged: 4` builds every tile at once (offscreen snapshots, where no task runs).
@@ -176,7 +177,9 @@ struct ToolViewer: View {
                 }
             }
         }
-        .onDisappear { ToolViewerAPI.remote = nil }
+        .onChange(of: tools, initial: true) { _, t in keys.update(shown: t, large: focus) }
+        .onChange(of: focus) { _, f in keys.update(shown: tools, large: f) }
+        .onDisappear { ToolViewerAPI.remote = nil; keys.update(shown: [], large: nil) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { window?.toggleFullScreen(nil) } label: {
@@ -238,6 +241,12 @@ struct ToolViewer: View {
             HStack(spacing: 6) {
                 Image(systemName: t.symbol)
                 Text(t.title).font(.system(size: 12, weight: .bold))
+                if tools.count > 1 && keys.owner == t {
+                    // which tool Space, the digits and the arrows go to
+                    Label(L("키 입력"), systemImage: "keyboard").font(.system(size: 10, weight: .bold))
+                        .foregroundColor(Theme.accent).fixedSize()
+                        .help(L("Space, 숫자, 화살표 키는 마지막으로 누른 도구가 받습니다"))
+                }
                 Spacer()
                 Menu {
                     Section(L("이 자리에 보여줄 도구")) {
@@ -266,13 +275,15 @@ struct ToolViewer: View {
                 // 2.9.6 (246): each tool in its own hosting view. In one view graph, building the next tool and every
                 // meter tick laid out all the tools again: opening the ToolViewer held the main thread 450–650 ms
                 // under load (UI stall gate 500 ms). Isolated, a stage costs only its own tool.
-                IsolatedHost(id: t) { ScaledTool(kind: t).environment(engine) }
+                IsolatedHost(id: t) { ScaledTool(kind: t).environment(engine).environment(\.viewerTool, t) }
             } else {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 3)
+            .stroke(tools.count > 1 && keys.owner == t ? Theme.accent : Color.white.opacity(0.12), lineWidth: 1))
+        .background(ToolClickProbe(tool: t))
     }
 
     @ViewBuilder private var addMenuItems: some View {

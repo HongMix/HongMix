@@ -146,8 +146,10 @@ final class VirtualPTZEngine: ObservableObject {
         for v in vs {
             guard let src = v.originalID, let c = v.vptz, let live = v.ptz else { continue }
             if c.following {
+                let m = live.peek
+                if v.followWidth == nil { v.followWidth = m.resting.w }   // kept: going wide must not replace it
                 need[src, default: []].append(VPTZDetector.Follower(live: live, settings: c.follow, slot: c.followSlot,
-                                                                     width: v.followWidth ?? live.peek.box.w))
+                                                                     width: v.followWidth ?? m.resting.w, token: m.followToken))
             } else if need[src] == nil {
                 need[src] = []
             }
@@ -177,7 +179,10 @@ final class VirtualPTZEngine: ObservableObject {
     func settingsChanged(_ v: VirtualInput) {
         guard let live = v.ptz, let c = v.vptz else { return }
         live.with { $0.followSettings = c.follow }
-        if !c.following { live.with { $0.setFollow(nil) } }
+        if !c.following {
+            live.with { $0.release() }
+            v.followWidth = nil
+        }
         refreshDetectors()
     }
 
@@ -467,6 +472,8 @@ final class VPTZDetector {
         var slot: Int
         /// The box size the operator chose (back to it after "go wide when person lost").
         var width: Double
+        /// `VPTZMotion.followToken` when this follower was made.
+        var token: Int
     }
 
     /// One-shot searches (create sheet, API): one at a time, low priority.
@@ -577,21 +584,8 @@ final class VPTZDetector {
             let back = wide.remove(key) != nil
             let acquire = locked.insert(key).inserted
             f.live.with { m in
-                let base = m.follow ?? m.box
-                let t = VPTZFollow.target(person: p.box, current: VPTZBox(cx: base.cx, cy: base.cy, w: f.width),
-                                          geo: m.geo, settings: f.settings)
-                m.followSettings = f.settings
-                if acquire, m.ease == nil, VPTZFollow.far(m.box, t, f.settings) {
-                    // first sight (or found again): one eased move onto the person instead of the slow spring
-                    // crawl (real footage: 2.4–4.4 s to settle with the spring alone)
-                    m.setFollow(t)
-                    m.move(to: t, duration: VPTZFollow.acquireSeconds(f.settings), now: now)
-                } else if back || (m.ease == nil && abs(m.box.w - t.w) > 0.002) {
-                    m.setFollow(t)
-                    m.move(to: t, duration: 1.5, now: now)   // size back to the operator's box, gently
-                } else {
-                    m.setFollow(t)
-                }
+                _ = m.steerFound(person: p.box, width: f.width, settings: f.settings, acquire: acquire, back: back,
+                                 token: f.token, now: now)
             }
             return
         }
@@ -601,11 +595,7 @@ final class VPTZDetector {
         lostSince[key] = since
         if f.settings.wideWhenLost, now - since > 2, !wide.contains(key) {
             wide.insert(key)
-            f.live.with { m in
-                let full = m.geo.full
-                m.setFollow(full)
-                m.move(to: full, duration: 1.5, now: now)
-            }
+            f.live.with { m in _ = m.steerWide(token: f.token, now: now) }
         }
     }
 }

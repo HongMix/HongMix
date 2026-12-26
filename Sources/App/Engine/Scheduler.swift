@@ -80,6 +80,9 @@ final class Scheduler: ObservableObject {
         for id in actions.map(\.id) {
             guard let a = actions.first(where: { $0.id == id }),
                   let t = a.nextFire(after: lastCheck), t <= now else { continue }
+            // the Mac clock was set back a little: it ran at this time already. (Not after a big change: a clock that was a
+            // day or a year ahead must not silence the schedule until then.)
+            if let last = a.lastFired, t <= last, last.timeIntervalSince(t) < 3600 { continue }
             run(id, now: now, manual: false, perform: perform, report: report)
         }
     }

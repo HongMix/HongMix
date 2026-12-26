@@ -721,6 +721,7 @@ struct InputEditorSheet: View {
                     if cfg.cameraID != d.uniqueID { cfg.cameraFormat = "" }
                     cameraSelection = "av:" + d.uniqueID
                     cfg.cameraID = d.uniqueID
+                    cfg.cameraSerial = USBSpeed.serial(cameraID: d.uniqueID)
                     cfg.audioDeviceID = CameraInput.matchedAudioDevice(for: d)?.uniqueID ?? ""
                     if !nameEdited { cfg.name = d.localizedName }
                 }
@@ -728,7 +729,8 @@ struct InputEditorSheet: View {
             ForEach(Array(deckLinkDevices.enumerated()), id: \.offset) { item in
                 sourceRow(item.element + " (DeckLink)", selected: cameraSelection == "dl:\(item.offset)") {
                     cameraSelection = "dl:\(item.offset)"
-                    cfg.deckLinkIndex = item.offset
+                    let dev = DeckLinkDevice.locate(index: item.offset)
+                    (cfg.deckLinkIndex, cfg.deckLinkName, cfg.deckLinkID) = (item.offset, dev?.name ?? "", dev?.id ?? 0)
                     if !nameEdited { cfg.name = item.element }
                 }
             }
@@ -740,6 +742,10 @@ struct InputEditorSheet: View {
                 var buf = [CChar](repeating: 0, count: 4096)
                 _ = mc_decklink_list(&buf, Int32(buf.count))
                 deckLinkDevices = String(cString: buf).split(separator: "\n").map(String.init)
+                if cameraSelection.hasPrefix("dl:") { selectDeckLink() }
+            }
+            if cameraSelection == "dl:" {
+                Text(DeckLinkDevice.missing(cfg.deckLinkName)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
         if !cameraSelection.hasPrefix("dl:") {
@@ -816,6 +822,9 @@ struct InputEditorSheet: View {
             }
             Toggle(L("하드웨어 디코더 사용"), isOn: $cfg.hardwareDecode)
             Toggle(L("저지연 모드"), isOn: $cfg.lowLatency)
+            Toggle(L("지연 최소 (리턴 피드)"), isOn: $cfg.shortestDelay)
+            Text(L("영상과 소리를 120ms 대신 소리가 끊기지 않을 만큼만 (50ms부터) 늦춥니다. 네트워크가 흔들리면 영상이 고르지 않을 수 있습니다."))
+                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -995,11 +1004,17 @@ struct InputEditorSheet: View {
         }
     }
 
+    /// The row of the device it was saved with; "dl:" = not connected.
+    private func selectDeckLink() {
+        let dev = DeckLinkDevice.locate(name: cfg.deckLinkName, id: cfg.deckLinkID, index: cfg.deckLinkIndex)
+        cameraSelection = "dl:" + (dev.map { "\($0.index)" } ?? "")
+    }
+
     private func prepare() {
         if editing != nil {
             switch cfg.kind {
             case .camera: cameraSelection = "av:" + cfg.cameraID
-            case .decklink: cameraSelection = "dl:\(cfg.deckLinkIndex)"
+            case .decklink: selectDeckLink()
             case .stream: parseStreamURL(cfg.url)
             default: break
             }
@@ -1027,6 +1042,7 @@ struct InputEditorSheet: View {
             if cameraSelection.isEmpty, let first = CameraInput.videoDevices().first {
                 cameraSelection = "av:" + first.uniqueID
                 cfg.cameraID = first.uniqueID
+                cfg.cameraSerial = USBSpeed.serial(cameraID: first.uniqueID)
                 if cfg.audioDeviceID.isEmpty {
                     cfg.audioDeviceID = CameraInput.matchedAudioDevice(for: first)?.uniqueID ?? ""
                 }

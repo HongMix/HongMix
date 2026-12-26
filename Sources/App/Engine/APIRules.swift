@@ -212,11 +212,16 @@ enum APIRules {
         return String(s[s.index(after: colon)...])
     }
 
+    /// How old a shared state document may be. What a command starts (an output, a fade) can show a moment later: for that long
+    /// reads are not answered from before it.
+    static func stateMaxAge(sinceCommand s: Double) -> Double { s < 0.3 ? 0.03 : 0.1 }
+
     static func safeHostHeader(_ host: String) -> Bool {
         var h = host.lowercased()
         if h.hasPrefix("[") { return h.contains("]") }                      // [IPv6]:port
         if let c = h.lastIndex(of: ":") { h = String(h[..<c]) }
         if h == "localhost" || h.hasSuffix(".local") { return true }
+        if h == "0.0.0.0" { return false }                                  // reaches this Mac, but names no address: only a trick uses it
         let parts = h.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts.allSatisfy { UInt8($0) != nil }
     }

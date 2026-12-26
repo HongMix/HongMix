@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 import CoreText
 
-/// Lays a teleprompter script out for one view (width, text size) and draws a frame of it: CoreText only, so
+/// Lays a teleprompter script out for one view (width, text size) and draws a frame of it: CoreText and TitleInk only, so
 /// tests/prompter compiles it. The view puts the synced place in the text (PrompterPos) on its reading line;
 /// inside a line the place moves on evenly, so scrolling is smooth even though it follows characters.
 struct PrompterLayout {
@@ -121,7 +121,7 @@ enum PrompterPainter {
         let fg = color(p.fg, CGColor(gray: 1, alpha: 1))
         // Black is black on the glass too (as in the browser views), whatever the profile's background
         ctx.setFillColor(black && !operatorView ? CGColor(gray: 0, alpha: 1) : color(p.bg, CGColor(gray: 0, alpha: 1)))
-        ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        TitleInk.paint { ctx.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
         if black && !operatorView { return }
         ctx.saveGState()
         defer { ctx.restoreGState() }
@@ -147,14 +147,14 @@ enum PrompterPainter {
                 if y > H { break }
                 if y + layout.advance < 0 { continue }
                 ctx.textPosition = CGPoint(x: x0, y: y + (l.header ? layout.ascent * 0.45 : layout.ascent))
-                CTLineDraw(l.line, ctx)
+                TitleInk.line(l.line, ctx)
             }
             ctx.restoreGState()
         }
         let mark = fg.copy(alpha: 0.55) ?? fg
         if p.showLine {
             ctx.setFillColor(fg.copy(alpha: 0.25) ?? fg)
-            ctx.fill(CGRect(x: 0, y: readY - 1.5, width: W, height: 3))
+            TitleInk.paint { ctx.fill(CGRect(x: 0, y: readY - 1.5, width: W, height: 3)) }
         }
         if p.showMarks {
             // a triangle on each side, pointing at the reading line
@@ -163,21 +163,21 @@ enum PrompterPainter {
             for (x, d) in [(CGFloat(4), CGFloat(1)), (W - 4, CGFloat(-1))] {
                 ctx.beginPath()
                 ctx.move(to: CGPoint(x: x, y: mid - s)); ctx.addLine(to: CGPoint(x: x + d * s * 1.4, y: mid)); ctx.addLine(to: CGPoint(x: x, y: mid + s))
-                ctx.closePath(); ctx.fillPath()
+                ctx.closePath(); TitleInk.paint { ctx.fillPath() }
             }
         }
         if black {      // operator view while black: the place stays visible, dimmed
             ctx.setFillColor(CGColor(gray: 0, alpha: 0.55))
-            ctx.fill(CGRect(x: -W, y: -H, width: 3 * W, height: 3 * H))
+            TitleInk.paint { ctx.fill(CGRect(x: -W, y: -H, width: 3 * W, height: 3 * H)) }
         }
     }
 
     /// LEFT / RIGHT with arrows and a centre cross: shows at a glance whether the glass reads the right way round.
     private static func testPattern(_ ctx: CGContext, W: CGFloat, H: CGFloat, fg: CGColor, labels: (left: String, right: String)) {
         ctx.setStrokeColor(fg); ctx.setLineWidth(4)
-        ctx.stroke(CGRect(x: 8, y: 8, width: W - 16, height: H - 16))
+        TitleInk.paint { ctx.stroke(CGRect(x: 8, y: 8, width: W - 16, height: H - 16)) }
         ctx.move(to: CGPoint(x: W / 2, y: H * 0.4)); ctx.addLine(to: CGPoint(x: W / 2, y: H * 0.6))
-        ctx.move(to: CGPoint(x: W * 0.45, y: H / 2)); ctx.addLine(to: CGPoint(x: W * 0.55, y: H / 2)); ctx.strokePath()
+        ctx.move(to: CGPoint(x: W * 0.45, y: H / 2)); ctx.addLine(to: CGPoint(x: W * 0.55, y: H / 2)); TitleInk.paint { ctx.strokePath() }
         let font = CTFontCreateUIFontForLanguage(.system, H * 0.12, nil) ?? CTFontCreateWithName("Helvetica" as CFString, H * 0.12, nil)
         for (text, right) in [("← " + labels.left, false), (labels.right + " →", true)] {
             let a = NSAttributedString(string: text, attributes: [kCTFontAttributeName as NSAttributedString.Key: font,
@@ -185,7 +185,7 @@ enum PrompterPainter {
             let line = CTLineCreateWithAttributedString(a)
             let w = CTLineGetTypographicBounds(line, nil, nil, nil)
             ctx.textPosition = CGPoint(x: right ? W * 0.95 - CGFloat(w) : W * 0.05, y: H / 2 + H * 0.04)
-            CTLineDraw(line, ctx)
+            TitleInk.line(line, ctx)
         }
     }
 }

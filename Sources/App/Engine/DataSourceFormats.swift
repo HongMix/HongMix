@@ -137,6 +137,15 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
         return i
     }
 
+    /// Shows one row (not a ticker or a table of all rows).
+    var ofOneRow: Bool { target != .allRows && target != .table }
+
+    /// Every column the link shows: its own and those its template names.
+    func columnsRead(headers: [String]) -> [Int] {
+        let named = target == .text ? DataBinding.templateColumns(format) : []
+        return [resolvedColumn(headers: headers)] + named.compactMap { n in headers.firstIndex { DataBinding.key($0) == DataBinding.key(n) } }
+    }
+
     private static func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
     /// Fills a format: {0} → value, {Name} → that column of `row`; unknown placeholders stay as written.
@@ -219,6 +228,52 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
     }
 }
 
+/// The row each link last wrote, to tell a row that vanished from the data (a title on air keeps what it shows) from a
+/// selection moved past the end (shows nothing).
+struct DataShownRows {
+    private var at: [UUID: (source: UUID, row: Int)] = [:]
+
+    /// A project was opened: its titles show the rows saved with it.
+    init(_ bindings: [DataBinding] = [], selected: (UUID) -> Int? = { _ in nil }) {
+        for b in bindings { if let s = selected(b.sourceID) { at[b.id] = (b.sourceID, b.rowIndex(selected: s)) } }
+    }
+
+    /// Before a link writes: true = its row is gone from the data and the title is on air, leave the title alone. Only for a
+    /// title that clearly shows one person of one source. In a list, or with one title per player, the rows below have moved
+    /// up and the kept name would be on air twice; with a second source it would stand beside another person's values.
+    mutating func keeps(_ b: DataBinding, among all: [DataBinding], headers: [String], count: Int, selected: Int, airs: (UUID) -> Bool, onDesk: () -> Bool) -> Bool {
+        guard b.ofOneRow else { return count == 0 && airs(b.inputID) }
+        guard count > 0 else { return false }           // no rows at all: nothing is written anyway
+        let r = b.rowIndex(selected: selected)
+        if r >= 0, r < count { at[b.id] = (b.sourceID, r); return false }
+        if let last = at[b.id], last.source == b.sourceID, last.row == r, airs(b.inputID),
+           onlyOne(b, all, headers, count, selected, airs), !onDesk() { return true }
+        at[b.id] = nil
+        return false
+    }
+
+    /// The link whose text says who it is, of a title's links whose row is gone: the leftmost column with words in it.
+    /// (Two people may share a city or a country.)
+    static func who(_ gone: [DataBinding], headers: [String], text: (String) -> String) -> String? {
+        gone.filter { $0.target == .text }.map { ($0.resolvedColumn(headers: headers), name(text($0.fieldID))) }
+            .filter { $0.1.contains(where: \.isLetter) }.min { $0.0 < $1.0 }?.1
+    }
+    static func name(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+    /// No other line of this title, and no other title on air, shows a row in a column that this link's line reads (the whole
+    /// line counts: chips never stay without their name), and the title reads rows of this source only.
+    private func onlyOne(_ b: DataBinding, _ all: [DataBinding], _ headers: [String], _ count: Int, _ selected: Int, _ airs: (UUID) -> Bool) -> Bool {
+        let rows = all.filter(\.ofOneRow), mine = rows.filter { $0.inputID == b.inputID }
+        guard mine.allSatisfy({ $0.sourceID == b.sourceID }) else { return false }
+        let r = b.rowIndex(selected: selected)
+        let line = Set(mine.filter { $0.rowIndex(selected: selected) == r }.flatMap { $0.columnsRead(headers: headers) })
+        return !rows.contains {
+            $0.sourceID == b.sourceID && (0..<count).contains($0.rowIndex(selected: selected))
+                && !line.isDisjoint(with: $0.columnsRead(headers: headers)) && ($0.inputID == b.inputID || airs($0.inputID))
+        }
+    }
+}
+
 /// Parsed data: column names (nil = the data has none; the caller numbers the columns) and rows.
 struct DataTable: Equatable {
     var headers: [String]?
@@ -226,7 +281,7 @@ struct DataTable: Equatable {
 }
 
 enum DataFormatError: Error, Equatable {
-    case notExcel, noSheet(String), badJSON, pathNotFound(String), badXML, noRows
+    case notExcel, noSheet(String), badJSON, pathNotFound(String), badXML, noRows, notText
 }
 
 /// How fresh a source is (3.0.0): the green / amber light in the title editor and the Title Desk.
@@ -308,18 +363,80 @@ enum DataFormats {
                       hasHeader: Bool = true) throws -> DataTable {
         let f = format == .auto ? detect(data, name: name) : format
         switch f {
-        case .auto, .csv: return withHeader(parseCSV(text(data)), hasHeader)
-        case .text: return withHeader(parseText(text(data)), hasHeader)
+        case .auto, .csv: return withHeader(parseCSV(try readableText(data)), hasHeader)
+        case .text: return withHeader(parseText(try readableText(data)), hasHeader)
         case .excel: return withHeader(try parseXLSX(data, sheet: path), hasHeader)
         case .json: return try parseJSON(data, path: path, hasHeader: hasHeader)
         case .xml: return try parseXML(data, path: path)
         }
     }
 
+    /// The text of a CSV / text file. A picture, a zip or a damaged file is refused (the title keeps its last values): a zero
+    /// character inside, or 1 in 50 characters a control character that text files don't have. Zeros after the text are padding.
+    static func readableText(_ d: Data) throws -> String {
+        var s = text(d)
+        while s.unicodeScalars.last?.value == 0 { s.unicodeScalars.removeLast() }
+        if s.isEmpty && !d.isEmpty && d.contains(0) { throw DataFormatError.notText }        // only zeros: written during a power cut
+        var odd = 0, n = 0
+        for u in s.unicodeScalars {
+            n += 1
+            switch u.value {
+            case 0: throw DataFormatError.notText
+            case 0x05...0x08, 0x0E...0x19: odd += 1        // 01-04 (serial scoreboards), tab, line ends, Ctrl-Z, 1C-1F do occur
+            default: break
+            }
+        }
+        if odd * 50 > n { throw DataFormatError.notText }
+        return s
+    }
+
+    /// UTF-16 without a byte order mark: its zero bytes (from commas, digits, line ends) are all on one side of the pairs.
+    private static func bareUTF16(_ d: Data) -> String? {
+        guard d.count % 2 == 0, d.contains(0) else { return nil }
+        var side = [0, 0]
+        for (i, b) in d.enumerated() where b == 0 { side[i % 2] += 1 }
+        guard side[0] == 0 || side[1] == 0, side[0] + side[1] > 1, let s = String(data: d, encoding: side[0] == 0 ? .utf16LittleEndian : .utf16BigEndian),
+              !s.unicodeScalars.contains(where: { $0.value < 0x09 }) else { return nil }
+        return max(side[0], side[1]) * 10 >= d.count / 2 ? s : nil        // at least 1 in 10 characters
+    }
+
+    /// BOM (UTF-8, UTF-16), then UTF-8, then Korean Excel's CP949 when it really reads as Korean, else CP1252.
     static func text(_ d: Data) -> String {
-        var s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .windowsCP1252) ?? String(decoding: d, as: UTF8.self)
+        let bom = [UInt8](d.prefix(2))
+        var s = (bom == [0xFF, 0xFE] || bom == [0xFE, 0xFF] ? String(data: d, encoding: .utf16) : nil)
+            ?? bareUTF16(d) ?? String(data: d, encoding: .utf8) ?? korean(d)
+            ?? String(data: d, encoding: .windowsCP1252) ?? String(decoding: d, as: UTF8.self)
         if s.first == "\u{FEFF}" { s.removeFirst() }
         return s
+    }
+
+    /// CP949 text, or nil when the bytes are more likely Western (accented CP1252 often decodes as odd Hangul).
+    private static func korean(_ d: Data) -> String? {
+        let cp949 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosKorean.rawValue)))
+        // Everyday Hangul is two high bytes with a lead of B0…C8. "25°C" or "Är" give a low second byte instead,
+        // and "¿Án…" gives Hangul glued to a small Latin letter: those count against.
+        let b = [UInt8](d)
+        var good = 0, bad = 0, i = 0
+        while i < b.count {
+            if b[i] < 0x80 { i += 1; continue }
+            if i + 1 >= b.count || b[i] < 0xA1 || b[i + 1] < 0xA1 { bad += 1 }
+            else if (0xB0...0xC8).contains(b[i]) {
+                good += 1
+                if i + 2 < b.count && (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(b[i + 2]) { bad += 1 }
+            }
+            i += 2
+        }
+        guard good > 0, good > bad, let s = String(data: d, encoding: cp949) else { return nil }
+        var hangul = false
+        for u in s.unicodeScalars {
+            switch u.value {
+            case 0xAC00...0xD7A3, 0x3131...0x318E: hangul = true
+            // what Korean text also holds: Latin-1 signs, Greek / Cyrillic, punctuation and symbols, hanja, full width
+            case 0..<0x80, 0xA1...0x0451, 0x2010...0x33FF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF01...0xFFE6: break
+            default: return nil
+            }
+        }
+        return hangul ? s : nil
     }
 
     static func withHeader(_ rows: [[String]], _ hasHeader: Bool) -> DataTable {
@@ -368,7 +485,7 @@ enum DataFormats {
         for c in text {
             if c == "\"" { quoted.toggle(); continue }
             if quoted { continue }
-            if c == "\n" || c == "\r" { break }
+            if c == "\n" || c == "\r" || c == "\r\n" { break }   // "\r\n" is one Character
             if counts[c] != nil { counts[c]! += 1 }
         }
         let best = counts.max { a, b in a.value != b.value ? a.value < b.value : a.key == "," }!
@@ -447,6 +564,7 @@ enum DataFormats {
         let shared: [String] = zip.file("xl/sharedStrings.xml").flatMap { XMLNode.parse($0) }?
             .all("si").map { $0.all("t").map(\.text).joined() } ?? []
         let dateStyles = xlsxDateStyles(zip)
+        let timeStyles = xlsxTimeStyles(zip)
 
         var rows: [[String]] = []
         var cells = 0
@@ -462,7 +580,7 @@ enum DataFormats {
                 case "str", "e": break
                 default:
                     if let s = c.attrs["s"].flatMap(Int.init), let kind = dateStyles[s], let d = Double(v) {
-                        v = excelDate(d, kind)
+                        v = excelDate(d, kind, time: timeStyles[s] ?? "HH:mm")
                     } else {
                         v = number(v)
                     }
@@ -534,22 +652,71 @@ enum DataFormats {
         return out
     }
 
-    static func dateKind(code: String) -> DateKind? {
-        // drop quoted text, escaped characters and [colour] / [$-locale] parts
-        var plain = ""
-        var inQuote = false, inBracket = false, skip = false
+    /// Style index → how its time part is written ("HH:mm", "HH:mm:ss", "mm:ss.S", "[h]:mm:ss" …).
+    static func xlsxTimeStyles(_ zip: Zip) -> [Int: String] {
+        guard let st = zip.file("xl/styles.xml").flatMap({ XMLNode.parse($0) }) else { return [:] }
+        var codes = [18: "h:mm am/pm", 19: "h:mm:ss am/pm", 20: "h:mm", 21: "h:mm:ss", 22: "h:mm",
+                     45: "mm:ss", 46: "[h]:mm:ss", 47: "mm:ss.0"]
+        for f in st.all("numFmt") {
+            if let id = f.attrs["numFmtId"].flatMap(Int.init), let code = f.attrs["formatCode"] { codes[id] = code }
+        }
+        var out: [Int: String] = [:]
+        if let xfs = st.first("cellXfs") {
+            for (i, xf) in xfs.children.filter({ $0.name == "xf" }).enumerated() {
+                if let code = xf.attrs["numFmtId"].flatMap(Int.init).flatMap({ codes[$0] }) { out[i] = timeFormat(code: code) }
+            }
+        }
+        return out
+    }
+
+    /// Seconds, fractions and elapsed [h] / [m] / [s] as the cell asks; AM/PM stays on the 24-hour clock as before.
+    static func timeFormat(code: String) -> String {
+        var plain = "", inQuote = false, skip = false
         for ch in code.lowercased() {
             if skip { skip = false; continue }
             if ch == "\\" { skip = true; continue }
             if ch == "\"" { inQuote.toggle(); continue }
             if inQuote { continue }
-            if ch == "[" { inBracket = true; continue }
-            if ch == "]" { inBracket = false; continue }
-            if inBracket { continue }
+            if ch == ";" { break }
+            plain.append(ch)
+        }
+        var elapsed = ""
+        for e in ["[hh]", "[h]", "[mm]", "[m]", "[ss]", "[s]"] where plain.contains(e) { elapsed = e; break }
+        plain = plain.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
+        let seconds = plain.contains("s") || elapsed.hasPrefix("[s")
+        var fraction = ""
+        if seconds, let r = plain.range(of: #"\.0{1,3}"#, options: .regularExpression) {
+            fraction = "." + String(repeating: "S", count: plain[r].count - 1)
+        }
+        let tail = seconds ? ":ss" + fraction : ""
+        if elapsed.hasPrefix("[h") { return elapsed + (plain.contains("m") ? ":mm" : "") + tail }
+        if elapsed.hasPrefix("[m") { return elapsed + tail }
+        if elapsed.hasPrefix("[s") { return elapsed + fraction }
+        if seconds && !plain.contains("h") { return (plain.contains("m") ? "mm:" : "") + "ss" + fraction }
+        return "HH:mm" + tail
+    }
+
+    static func dateKind(code: String) -> DateKind? {
+        // drop quoted text, escaped characters and [colour] / [$-locale] parts
+        var plain = ""
+        var inQuote = false, inBracket = false, skip = false
+        var bracket = "", elapsed = false
+        for ch in code.lowercased() {
+            if skip { skip = false; continue }
+            if ch == "\\" { skip = true; continue }
+            if ch == "\"" { inQuote.toggle(); continue }
+            if inQuote { continue }
+            if ch == "[" { inBracket = true; bracket = ""; continue }
+            if ch == "]" {
+                inBracket = false
+                if let f = bracket.first, "hms".contains(f), bracket.allSatisfy({ $0 == f }) { elapsed = true }   // [h] / [mm] / [s]
+                continue
+            }
+            if inBracket { bracket.append(ch); continue }
             plain.append(ch)
         }
         let hasDate = plain.contains("d") || plain.contains("y")
-        let hasTime = plain.contains("h") || plain.contains("s")
+        let hasTime = plain.contains("h") || plain.contains("s") || elapsed
         switch (hasDate, hasTime) {
         case (true, true): return .dateTime
         case (true, false): return .date
@@ -559,19 +726,39 @@ enum DataFormats {
     }
 
     /// Excel serial day number (1900 system) → "dd-MM-yyyy" / "HH:mm" / both.
-    static func excelDate(_ serial: Double, _ kind: DateKind) -> String {
+    static func excelDate(_ serial: Double, _ kind: DateKind, time: String = "HH:mm") -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
         let base = cal.date(from: DateComponents(year: 1899, month: 12, day: 30))!
         guard serial.isFinite, abs(serial) < 3_000_000 else { return String(serial) }   // 2.9.3: year ≤ ~10 000
-        let date = base.addingTimeInterval((serial * 86400).rounded())
+        let digits = time.filter { $0 == "S" }.count
+        let scale = [1.0, 10, 100, 1000][min(3, digits)]
+        let ticks = (serial * 86400 * scale).rounded()                     // rounded to what is shown
+        if kind == .time && time.hasPrefix("[") && ticks >= 0 {            // elapsed: hours / minutes don't wrap
+            let all = Int(ticks), per = Int(scale), s = all / per
+            let frac = digits > 0 ? String(format: ".%0*d", digits, all % per) : ""
+            let width = time.prefix { $0 != "]" }.count - 1                // [h] → 1, [hh] → 2
+            switch time.dropFirst().first {
+            case "h":
+                var out = String(format: "%0*d", width, s / 3600)
+                if time.contains(":mm") { out += String(format: ":%02d", s / 60 % 60) }
+                if time.contains(":ss") { out += String(format: ":%02d", s % 60) + frac }
+                return out
+            case "m":
+                return String(format: "%0*d", width, s / 60) + (time.contains(":ss") ? String(format: ":%02d", s % 60) + frac : "")
+            default:
+                return String(format: "%0*d", width, s) + frac
+            }
+        }
+        let clock = time.hasPrefix("[") ? "HH:mm" : time
+        let date = base.addingTimeInterval(ticks / scale + (digits > 0 ? 0.0001 : 0))
         let f = DateFormatter()
         f.timeZone = cal.timeZone
         f.locale = Locale(identifier: "en_US_POSIX")
         switch kind {
         case .date: f.dateFormat = "dd-MM-yyyy"
-        case .time: f.dateFormat = "HH:mm"
-        case .dateTime: f.dateFormat = "dd-MM-yyyy HH:mm"
+        case .time: f.dateFormat = clock
+        case .dateTime: f.dateFormat = "dd-MM-yyyy " + clock
         }
         return f.string(from: date)
     }

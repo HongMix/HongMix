@@ -32,15 +32,22 @@ enum USBSpeed {
     /// The USB version the device itself supports (bcdUSB, e.g. 0x0200 / 0x0320).
     static func usbVersion(cameraID: String) -> Int? { property("bcdUSB", cameraID: cameraID) }
 
-    private static func property(_ key: String, cameraID: String) -> Int? {
+    /// The device's own serial number, "" = none or only a placeholder (CameraMatch.realSerial). From IOKit's list: the device is not asked.
+    static func serial(cameraID: String) -> String {
+        CameraMatch.realSerial(value("USB Serial Number", cameraID: cameraID) as? String ?? "")
+    }
+
+    private static func property(_ key: String, cameraID: String) -> Int? { (value(key, cameraID: cameraID) as? NSNumber)?.intValue }
+
+    private static func value(_ key: String, cameraID: String) -> Any? {
         guard let loc = location(cameraID: cameraID) else { return nil }
         var it: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) == KERN_SUCCESS else { return nil }
         defer { IOObjectRelease(it) }
         while case let s = IOIteratorNext(it), s != 0 {
             defer { IOObjectRelease(s) }
-            func prop(_ k: String) -> NSNumber? { IORegistryEntryCreateCFProperty(s, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber }
-            if prop("locationID")?.uint32Value == loc { return prop(key)?.intValue }
+            func prop(_ k: String) -> Any? { IORegistryEntryCreateCFProperty(s, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
+            if (prop("locationID") as? NSNumber)?.uint32Value == loc { return prop(key) }
         }
         return nil
     }

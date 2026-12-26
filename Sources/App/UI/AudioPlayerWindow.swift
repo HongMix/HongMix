@@ -155,9 +155,19 @@ struct AudioPlaylistTabs: View {
         .contextMenu {
             Button(L("이름 바꾸기…")) { name = player.doc.lists[k].name; renaming = k }
             Button(L("파일로 저장…")) { save(k) }
-            Button(L("재생목록 삭제"), role: .destructive) { player.removeList(k) }.disabled(player.doc.lists.count < 2)
+            Button(L("재생목록 삭제"), role: .destructive) { delete(k) }.disabled(player.doc.lists.count < 2)
         }
         .help(L("재생목록 — 클릭: 보기 (▶는 이 목록에서 재생) · 우클릭: 이름 · 저장 · 삭제 (재생 중인 곡은 계속)"))
+    }
+
+    /// An empty playlist goes at once; one with tracks asks (it cannot be brought back).
+    private func delete(_ k: Int) {
+        let list = player.doc.lists[k]
+        guard UIRules.holdsWork(items: list.tracks.count) else { player.removeList(k); return }
+        LossConfirm.ask(Lf("재생목록 '%@'을(를) 삭제할까요?", list.displayName),
+                        Lf("곡 %@개의 목록이 지워지고 되돌릴 수 없습니다. 음악 파일은 그대로입니다.", "\(list.tracks.count)"), L("삭제")) {
+            if let i = player.doc.lists.firstIndex(where: { $0.id == list.id }) { player.removeList(i) }
+        }
     }
 
     private func small(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
@@ -320,7 +330,7 @@ struct AudioPlayerKeys: View {
     }
 
     private func playKey(height: CGFloat, size: CGFloat) -> some View {
-        Button { player.togglePlay() } label: {
+        Button { if !TypingKeys.toField() { player.togglePlay() } } label: {      // Space in a playlist name
             Image(systemName: player.playing ? "pause.fill" : "play.fill")
                 .font(.system(size: size, weight: .heavy)).foregroundColor(.white)
                 .frame(maxWidth: .infinity, minHeight: height)

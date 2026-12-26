@@ -21,7 +21,12 @@ final class EncodeWarning: ObservableObject {
     func start(_ what: EncodeStart, at place: Place, _ e: SwitcherEngine, text: String, go: @escaping (Bool) -> Void) {
         if let ev = NSApp.currentEvent, ev.type == .keyDown || ev.type == .keyUp,
            ProcessInfo.processInfo.systemUptime - ev.timestamp < 0.5 { ask = nil; return go(false) }
-        guard let load = e.encodeLoad(adding: what), load > EncodeLoad.limit else { ask = nil; return go(false) }
+        guard let load = e.encodeLoad(adding: what), load > EncodeLoad.limit else {
+            ask = nil
+            go(false)
+            if e.isRunning(what), let m = e.sharedEncodeRisk(settings: false) { e.lastMessage = "⚠︎ " + m }
+            return
+        }
         // clicked again while it asks: the same question stays. A new one would never count as shown (the callout is drawn
         // once per place), so it would start by itself after 0.5 s.
         if let a = ask, a.place == place, a.text == text { return }
@@ -67,6 +72,22 @@ extension SwitcherEngine {
         else { size = OutputScaler.size(program: c.orientation.size(format.width, format.height), height: c.outHeight) }
         return .init(codec: codec ?? c.videoCodec, pixels: size.0 * size.1, fps: format.fps / Double(OutputScaler.divisor(c.fpsDivisor, programFPS: format.fps)))
     }
+    /// Shared encode: outputs with the same key have one encoder together and count once.
+    private func once(_ all: [(key: String?, job: EncodeLoad.Job?)], _ seen: inout Set<String>) -> [EncodeLoad.Job] {
+        var jobs: [EncodeLoad.Job] = []
+        for x in all {
+            guard let j = x.job else { continue }
+            if let k = x.key, !seen.insert(k).inserted { continue }
+            jobs.append(j)
+        }
+        return jobs
+    }
+    /// An output that would be started now.
+    private func planned(_ c: OutputConfig, codec: String? = nil) -> (key: String?, job: EncodeLoad.Job?) {
+        var c = c
+        if let codec { c.videoCodec = codec }
+        return (OutputChannel.shareKey(c, format: format), job(c))
+    }
     private func multiCorderJobs(_ codec: String?) -> [EncodeLoad.Job] {
         let n = inputs.filter { $0.multiCorder }.count
         return Array(repeating: .init(codec: codec ?? multiCorderSettings.videoCodec, pixels: format.width * format.height, fps: format.fps), count: n)
@@ -88,14 +109,15 @@ extension SwitcherEngine {
         }
     }
 
-    /// What runs now plus `what`.
-    func encodeLoad(adding what: EncodeStart?, hevc: Bool = false) -> Double? {
-        var jobs = outputs.filter(\.running).compactMap { job($0.config, codec: $0.codecOnce) }
+    /// What runs now plus `what`. apart: as after the shared encoder failed, one for each output.
+    func encodeLoad(adding what: EncodeStart?, hevc: Bool = false, apart: Bool = false) -> Double? {
+        var seen = Set<String>()
+        var jobs = once(outputs.filter(\.running).map { (key: apart ? nil : $0.sharedEncoderKey, job: job($0.config, codec: $0.codecOnce)) }, &seen)
         if multiCorderOn { jobs += multiCorderJobs(multiCorderCodecOnce) }
         if ReplayEngine.shared.recording { jobs += replayJobs() }
         if let what, !isRunning(what) {
             switch what {
-            case .outputs(let o): jobs += o.filter { !$0.running }.compactMap { job($0.config, codec: hevc && $0.config.videoCodec == "h264" ? "hevc" : nil) }
+            case .outputs(let o): jobs += once(o.filter { !$0.running }.map { planned($0.config, codec: hevc && $0.config.videoCodec == "h264" ? "hevc" : nil) }, &seen)
             case .multiCorder: jobs += multiCorderJobs(hevc ? "hevc" : nil)
             case .replay: jobs += replayJobs()
             }
@@ -103,7 +125,18 @@ extension SwitcherEngine {
         return estimate(jobs)
     }
 
-    private var jobsOfSettings: [EncodeLoad.Job] { outputs.compactMap { job($0.config) } + multiCorderJobs(nil) + replayJobs() }
+    private var jobsOfSettings: [EncodeLoad.Job] { settingsJobs(apart: false) }
+    private func settingsJobs(apart: Bool) -> [EncodeLoad.Job] {
+        var seen = Set<String>()
+        let all: [(key: String?, job: EncodeLoad.Job?)] = outputs.map { apart ? (key: nil, job: job($0.config)) : planned($0.config) }
+        return once(all, &seen) + multiCorderJobs(nil) + replayJobs()
+    }
+    /// Shared encode fits, but the same outputs would not with an encoder each, which they get when the shared one fails.
+    func sharedEncodeRisk(settings: Bool) -> String? {
+        guard let l = settings ? encodeLoadOfSettings() : encodeLoad(adding: nil), l <= EncodeLoad.limit,
+              let a = settings ? estimate(settingsJobs(apart: true)) : encodeLoad(adding: nil, apart: true), a > EncodeLoad.limit else { return nil }
+        return Lf("함께 쓰는 인코더에 문제가 생기면 출력마다 따로 인코딩합니다. 그때는 예상 사용량이 %@여서 프레임이 빠질 수 있습니다.", EncodeLoadMeter.percent(a))
+    }
     /// Everything in the settings at once.
     func encodeLoadOfSettings() -> Double? { estimate(jobsOfSettings) }
     /// ProRes is set somewhere, and this Mac (a base M1) has no hardware for it.
@@ -291,6 +324,7 @@ struct EncodeLoadSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let m = engine.sharedEncodeRisk(settings: true) { Text("⚠︎ " + m).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
             if SideScreen.shared.pixels > 0 { Text("⚠︎ " + SideScreen.says).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
             if engine.proResOnCPU {
                 Text("⚠︎ " + L("이 맥에는 ProRes 하드웨어가 없어 CPU로 압축합니다. 위 예상에 들어 있지 않고, 여러 개를 켜면 프레임이 빠질 수 있습니다."))

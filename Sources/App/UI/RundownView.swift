@@ -115,35 +115,37 @@ struct RundownView: View {
 
     @ViewBuilder private var editor: some View {
         if let id = selected, let i = rundown.items.firstIndex(where: { $0.id == id }) {
+            let item = $rundown.items.row(i)      // by id: a field with the cursor outlives its deleted row
             Form {
-                TextField(L("제목"), text: $rundown.items[i].title)
+                TextField(L("제목"), text: item.title)
                 LabeledContent {
-                    TextField("", value: $rundown.items[i].durationSec, format: .number.grouping(.never))
+                    TextField("", value: item.durationSec, format: .number.grouping(.never))
                         .frame(width: 80).textFieldStyle(.roundedBorder)
                 } label: {
                     Text(L("길이 (초, 0 = 정하지 않음)")).fixedSize(horizontal: false, vertical: true)
                 }
-                Toggle(isOn: $rundown.items[i].autoNext) {
+                Toggle(isOn: item.autoNext) {
                     Text(L("시간이 되면 자동으로 다음 항목")).fixedSize(horizontal: false, vertical: true)
                 }
-                TextField(L("메모 (진행 큐, 멘트 등)"), text: $rundown.items[i].notes, axis: .vertical)
+                TextField(L("메모 (진행 큐, 멘트 등)"), text: item.notes, axis: .vertical)
                     .lineLimit(2...5)
                 Section(L("실행할 기능 (위에서부터 차례로)")) {
-                    ForEach($rundown.items[i].actions) { $a in
+                    ForEach(item.wrappedValue.actions) { action in
+                        let a = item.actions.row(keeping: action)
                         HStack {
-                            TextField(L("기능"), text: $a.function)
+                            TextField(L("기능"), text: a.function)
                                 .frame(minWidth: 80, idealWidth: 150, maxWidth: 170)
-                            Picker("", selection: $a.input) {
+                            Picker("", selection: a.input) {
                                 Text(L("입력 없음")).tag("")
                                 ForEach(engine.inputs) { inp in Text("\(engine.number(of: inp)). \(inp.name)").tag(inp.id.uuidString) }
-                                if !a.input.isEmpty && !engine.inputs.contains(where: { $0.id.uuidString == a.input }) {
-                                    Text(a.input).tag(a.input)
+                                if !action.input.isEmpty && !engine.inputs.contains(where: { $0.id.uuidString == action.input }) {
+                                    Text(action.input).tag(action.input)
                                 }
                             }
                             .labelsHidden().frame(minWidth: 90, idealWidth: 150, maxWidth: 190)
-                            TextField(L("값"), text: $a.value)
+                            TextField(L("값"), text: a.value)
                                 .frame(minWidth: 50, idealWidth: 80, maxWidth: 120)
-                            Button(role: .destructive) { rundown.items[i].actions.removeAll { $0.id == a.id } } label: {
+                            Button(role: .destructive) { item.wrappedValue.actions.removeAll { $0.id == action.id } } label: {
                                 Image(systemName: "minus.circle")
                             }.buttonStyle(.borderless)
                         }
@@ -151,11 +153,11 @@ struct RundownView: View {
                     HStack {
                         Menu(L("기능 추가")) {
                             ForEach(RundownView.common, id: \.self) { f in
-                                Button(f) { rundown.items[i].actions.append(RundownAction(function: f)) }
+                                Button(f) { item.wrappedValue.actions.append(RundownAction(function: f)) }
                             }
                         }
                         .fixedSize()
-                        Button(L("지금 화면을 기능으로")) { rundown.items[i].actions = Rundown.captureActions(engine) }
+                        Button(L("지금 화면을 기능으로")) { item.wrappedValue.actions = Rundown.captureActions(engine) }
                             .lineLimit(1)
                         Spacer(minLength: 0)
                     }

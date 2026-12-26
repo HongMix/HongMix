@@ -78,6 +78,11 @@ for d in "$APP/Contents/Frameworks/"*.dylib; do
     install_name_tool -change "$dep" "@loader_path/${dep#@executable_path/../Frameworks/}" "$d" 2>/dev/null
   done
 done
+# 기능 안전장치: DeckLink 헤더 없이 빌드하면 경고만 나고 DeckLink가 빠진 앱이 만들어짐 (3.0.1~3.0.4가 그랬음) → 배포 중단
+if ! nm "$APP/Contents/MacOS/HongMix" 2>/dev/null | grep -c 'CreateDeckLinkIteratorInstance' >/dev/null; then
+  echo "배포 중단: 이 앱에는 DeckLink 기능이 없습니다. ThirdParty/DeckLinkSDK/include 에 Blackmagic DeckLink SDK 헤더를 넣고 다시 빌드하세요."; exit 1
+fi
+echo "  DeckLink 기능 확인"
 # 라이선스 안전장치: 배포 앱에 GPL/nonfree FFmpeg나 GPL 코덱이 들어가면 중단
 if strings "$APP/Contents/Frameworks/"libavcodec*.dylib 2>/dev/null | grep -qE -- "--enable-(gpl|nonfree)"; then
   echo "배포 중단: GPL/nonfree로 빌드된 FFmpeg입니다. scripts/build-ffmpeg-lgpl.sh 로 LGPL FFmpeg를 먼저 빌드하세요."; exit 1

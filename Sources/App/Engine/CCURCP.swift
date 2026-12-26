@@ -385,7 +385,7 @@ extension CCUEngine {
 
     /// Blackmagic: read one value at a time (the selected camera ≈5 / s, the others 1 / s), the camera's lists once.
     func pollNet(_ i: InputSource, _ now: Date) {
-        guard brand(i) == .blackmagic, let t = netTarget(i) else { return }
+        guard brand(i) == .blackmagic, let t = netTarget(i), !CCUNetLink.shared.isReading(i.id) else { return }
         let id = i.id
         var st = net[id] ?? CCUNetState()
         guard now >= st.nextRead else { return }

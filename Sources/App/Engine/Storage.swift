@@ -56,7 +56,8 @@ final class StorageManager: ObservableObject {
         if let e = engine {
             for o in e.outputs where o.config.kind == .record {
                 f.append((o.config.recordFolder as NSString).expandingTildeInPath)
-                if !o.config.backupFolder.isEmpty { f.append((o.config.backupFolder as NSString).expandingTildeInPath) }
+                // the running one too: SetRecordBackup may have stored another for the next start
+                for b in [o.config.backupFolder, o.runOrStored.backupFolder] where !b.isEmpty { f.append((b as NSString).expandingTildeInPath) }
             }
             f.append((e.multiCorderSettings.folder as NSString).expandingTildeInPath)
         }
@@ -150,8 +151,9 @@ final class StorageManager: ObservableObject {
             if r.hasStore { r.clearAll() }       // the open buffer: through the replay engine (closes it first)
             let folder = replayFolder, cutoff = Date()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                let busy = Self.replayFoldersInUse()
                 self?.queue.async {
-                    Self.removeStaleReplay(folder, olderThan: cutoff)
+                    Self.removeStaleReplay(folder, olderThan: cutoff, busy: busy)
                     DispatchQueue.main.async { self?.note(L("리플레이 버퍼를 비웠습니다")); self?.scan(); done?() }
                 }
             }
@@ -198,14 +200,22 @@ final class StorageManager: ObservableObject {
 
     /// Replay buffer files no open buffer uses (left by a HongMix that didn't close them). Only files from before
     /// `cutoff`, checked file by file: a replay recording started meanwhile keeps every segment it writes.
-    static func removeStaleReplay(_ folder: String, olderThan cutoff: Date) {
+    /// `busy`: this HongMix's own buffer folders. nil = another HongMix runs too, and a folder with a time in its name may be its.
+    static func removeStaleReplay(_ folder: String, olderThan cutoff: Date, busy: Set<String>?) {
         let fm = FileManager.default
         func old(_ p: String) -> Bool {
             ((try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date ?? Date()) < cutoff
         }
-        for n in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where n == "session" || n == "session-ai" {
+        for n in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] {
             let dir = (folder as NSString).appendingPathComponent(n)
-            if n == "session" {
+            // made while "session" was being deleted, left by a crash: hundreds of GB stayed for good
+            let timed = StorageRules.isOldReplayFolder(n, before: cutoff)
+            guard n == "session" || n == "session-ai" || timed else { continue }
+            if timed {
+                guard let busy, !busy.contains(dir),
+                      (try? fm.attributesOfItem(atPath: dir))?[.type] as? FileAttributeType == .typeDirectory else { continue }
+            }
+            if n != "session-ai" {
                 for f in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where StorageRules.isReplaySegment(f) {
                     if ReplayEngine.shared.hasStore { return }
                     let p = (dir as NSString).appendingPathComponent(f)
@@ -221,6 +231,12 @@ final class StorageManager: ObservableObject {
             }
             if !ReplayEngine.shared.hasStore { rmdir(dir) }   // only an empty folder goes (rmdir never removes contents)
         }
+    }
+
+    /// Main thread: see removeStaleReplay.
+    private static func replayFoldersInUse() -> Set<String>? {
+        if let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { return nil }
+        return ReplayEngine.shared.foldersInUse
     }
 
     /// Automatic: logs past the age / total size limits.
@@ -261,7 +277,8 @@ final class StorageManager: ObservableObject {
         // after a crash the last buffer's files are still there (unindexed, unusable): off the main thread
         if Self.replayOnQuit {
             let folder = replayFolder, cutoff = Date()
-            queue.async { Self.removeStaleReplay(folder, olderThan: cutoff) }
+            let busy = Self.replayFoldersInUse()
+            queue.async { Self.removeStaleReplay(folder, olderThan: cutoff, busy: busy) }
         }
         timer?.invalidate()
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.autoClean() }

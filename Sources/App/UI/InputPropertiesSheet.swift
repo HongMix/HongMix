@@ -133,6 +133,10 @@ struct InputPropertiesSheet: View {
                 Toggle(L("디인터레이스 (블렌드)"), isOn: $input.adjust.deinterlace)
                 Toggle(L("샤픈"), isOn: $input.adjust.sharpen)
                 Toggle(L("좌우 반전"), isOn: $input.adjust.mirror)
+                if let file = input as? FFmpegInput, file.kind == .media {
+                    Toggle(L("파일에 적힌 방향·화면 비율대로 표시"), isOn: Binding(get: { file.upright }, set: { file.upright = $0 }))
+                        .help(L("휴대폰 세로 영상을 바로 세우고, 픽셀이 정사각형이 아닌 영상을 맞는 비율로 보여 줍니다. 바꾸면 파일을 다시 엽니다"))
+                }
             }
             Section(L("오디오 / 전환")) {
                 Toggle(L("오디오 자동 믹스 (Audio Auto)"), isOn: $input.audioFollowsVideo)
@@ -764,8 +768,8 @@ struct TitleEditorSheet: View {
                             Button(L("설정")) {
                                 if let s = TitleInput.parseTime(countdownText) { title.setCountdown(s) }
                             }
-                            Button(title.countdownRunning && !title.countdownPaused ? L("일시정지") : L("시작")) {
-                                if title.countdownRunning { title.pauseCountdown() } else { title.startCountdown() }
+                            Button(title.countdownRunning && !title.countdownPaused && !title.countdownFinished ? L("일시정지") : L("시작")) {
+                                if title.countdownRunning && !title.countdownFinished { title.pauseCountdown() } else { title.startCountdown() }
                             }
                             Button(L("정지 + 처음 값으로 리셋")) { title.resetCountdown() }
                                 .help(L("카운트다운을 멈추고 설정된 시작 시간으로 되돌립니다. Output/오버레이의 타이틀은 그대로 유지됩니다."))
@@ -780,6 +784,12 @@ struct TitleEditorSheet: View {
                         HStack {
                             Text(L("속도"))
                             Slider(value: $title.document.tickerSpeed, in: 0.02...0.5)
+                        }
+                        Toggle(L("방송 중 새 글을 바로 바꾸기"), isOn: $title.document.tickerAtOnce)
+                            .help(L("끄면 방송 중에 바뀐 글이 지금 흐르는 글 뒤에 이어서 들어옵니다. 켜면 바로 바뀌고, 흐르던 글의 위치가 튈 수 있습니다."))
+                        if !title.document.tickerAtOnce {
+                            Text(L("방송 중 새 글은 흐르던 글이 지나간 뒤에 나옵니다.")).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -819,6 +829,10 @@ struct TitleEditorSheet: View {
                         Button(L("In 재생")) { title.beginAnimation() }
                         Button(L("Out 재생")) { title.beginAnimation(out: true) }
                     }
+                    if title.document.template != .liveCaptions {
+                        Toggle(L("오버레이가 나갈 때 타이틀의 Out 움직임 재생"), isOn: $title.document.outWithOverlay)
+                            .help(L("켜면 오버레이를 끌 때 타이틀이 자기 Out 움직임으로 나간 뒤 오버레이가 꺼집니다. 끄면 오버레이 효과(Fade, Cut …)로만 나갑니다."))
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -834,9 +848,16 @@ struct TitleEditorSheet: View {
         }
         .frame(width: 1120, height: snapshotTall ? 980 : 760)   // ≤ 780 main window / 13" screen; the Form below scrolls
         .onAppear {
+            title.liveFields = []; title.lastLive = nil
             countdownText = TitleInput.formatCountdown(title.document.countdownSeconds)
         }
-        .onChange(of: title.document) { old, _ in undo.changed(from: old) }
+        .onChange(of: title.document) { old, new in
+            // typed into a field that data had written: the operator's own edit is a step
+            if !title.liveFields.isEmpty, new != title.lastLive {
+                for (a, b) in zip(old.fields, new.fields) where a.id == b.id && !a.sameContent(b) { title.liveFields.remove(a.id) }
+            }
+            undo.changed(from: old, to: new, live: title.liveFields)
+        }
         .onDisappear { player.stop() }
         .sheet(item: $pendingImport) { p in
             TitleImportReportSheet(pending: p, confirm: { picked in insertImported(picked); pendingImport = nil }, cancel: { pendingImport = nil })
@@ -906,9 +927,14 @@ struct TitleEditorSheet: View {
                                         }
                                     }
                                 } else {
-                                    TextField("", text: $title.document.fields[i].text, axis: .vertical)
+                                    TextField("", text: $title.document.fields.row(i).text, axis: .vertical)
                                         .textFieldStyle(.roundedBorder).font(.system(size: 15))
                                         .lineLimit(1...3)
+                                    if f.losesLineBreaks {
+                                        Text(L("한 줄 칸입니다. 줄바꿈은 화면에 나오지 않고 글자가 한 줄로 이어집니다."))
+                                            .font(.caption).foregroundColor(.orange)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
                                 }
                             }
                         }
@@ -954,7 +980,7 @@ struct TitleEditorSheet: View {
                 .help(L("필드 하나를 맞출 때 화면 끝 대신 안전 영역(5 %) 안쪽에 맞춥니다"))
             Spacer()
             Toggle(L("타임라인"), isOn: $showTimeline).toggleStyle(.checkbox)
-            Button { player.playIn(title.document) } label: { Label(L("In 미리보기"), systemImage: "play.fill") }
+            Button { if !TypingKeys.toField() { player.playIn(title.document) } } label: { Label(L("In 미리보기"), systemImage: "play.fill") }
                 .help(L("편집기 미리보기에서만 재생합니다 — 송출 화면은 그대로"))
                 .keyboardShortcut(.space, modifiers: [])
             Button { player.playOut(title.document) } label: { Label(L("Out 미리보기"), systemImage: "play") }
@@ -1053,31 +1079,32 @@ struct TitleEditorSheet: View {
         d.presets = []; d.selectedPreset = -1
         if d.name.isEmpty { d.name = url.deletingPathExtension().lastPathComponent }
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? enc.encode(d).write(to: url)
+        try? SafeJSON.encode(d, enc).write(to: url)
     }
 
     @ViewBuilder private func fieldRow(_ i: Int) -> some View {
-        let f = title.document.fields[i]
+        let field = $title.document.fields.row(i)       // by id: a field with the cursor outlives its deleted row
+        let f = field.wrappedValue
         VStack(alignment: .leading, spacing: 4) {
             if selectedField == f.id {
                 HStack(spacing: 8) {
                     Text(L("선택됨")).font(.caption.bold()).foregroundColor(.yellow)
                     if f.kind == .shape {
                         Text(L("그라데이션 끝 색")).font(.caption)
-                        TextField("", text: $title.document.fields[i].color2, prompt: Text(L("#RRGGBB(AA) — 비우면 단색"))).labelsHidden().frame(width: 170)
+                        TextField("", text: field.color2, prompt: Text(L("#RRGGBB(AA) — 비우면 단색"))).labelsHidden().frame(width: 170)
                         ColorSwatch(hex: f.color2.isEmpty ? f.color : f.color2)
                         Text(L("둥글게")).font(.caption)
-                        Slider(value: $title.document.fields[i].cornerRadius, in: 0...0.08).frame(width: 90)
+                        Slider(value: field.cornerRadius, in: 0...0.08).frame(width: 90)
                     }
                     if f.kind == .text {
-                        Toggle(L("그림자"), isOn: $title.document.fields[i].shadow).toggleStyle(.checkbox)
+                        Toggle(L("그림자"), isOn: field.shadow).toggleStyle(.checkbox)
                         Text(L("외곽선")).font(.caption)
-                        TextField("", text: $title.document.fields[i].strokeColor, prompt: Text("#000000")).labelsHidden().frame(width: 80)
-                        Slider(value: $title.document.fields[i].strokeWidth, in: 0...8).frame(width: 80)
+                        TextField("", text: field.strokeColor, prompt: Text("#000000")).labelsHidden().frame(width: 80)
+                        Slider(value: field.strokeWidth, in: 0...8).frame(width: 80)
                         Text(L("글로우")).font(.caption)
-                        TextField("", text: $title.document.fields[i].glowColor, prompt: Text(L("없음"))).labelsHidden().frame(width: 80)
+                        TextField("", text: field.glowColor, prompt: Text(L("없음"))).labelsHidden().frame(width: 80)
                             .help(L("글자 둘레에 부드러운 빛 (#RRGGBB) — 비우면 없음"))
-                        Slider(value: $title.document.fields[i].glowSize, in: 0.05...0.8).frame(width: 70)
+                        Slider(value: field.glowSize, in: 0.05...0.8).frame(width: 70)
                             .disabled(f.glowColor.isEmpty)
                     }
                     Text(String(format: "X %.3f Y %.3f W %.3f H %.3f", f.x, f.y, f.w, f.h))
@@ -1087,7 +1114,7 @@ struct TitleEditorSheet: View {
                 if f.kind == .table { tableSettings(i) }
             }
             HStack {
-                Toggle("", isOn: $title.document.fields[i].visible)
+                Toggle("", isOn: field.visible)
                     .labelsHidden()
                     .help(L("보이기 (SetTextVisible)"))
                 Button { selectedField = f.id } label: { Text(f.id).lineLimit(1).truncationMode(.middle) }
@@ -1098,7 +1125,7 @@ struct TitleEditorSheet: View {
                 switch f.kind {
                 case .text:
                     if f.mode == .plain || f.mode == .ticker {
-                        TextField("", text: $title.document.fields[i].text, prompt: Text(L("텍스트"))).labelsHidden()
+                        TextField("", text: field.text, prompt: Text(L("텍스트"))).labelsHidden()
                             .disabled(engine.dataSources.link(input: title.id, field: f.id, kind: .text) != nil)
                             .help(L("데이터에 연결된 칸입니다. 🔗로 '직접 입력'을 고르면 직접 쓸 수 있습니다"))
                     } else {
@@ -1107,19 +1134,19 @@ struct TitleEditorSheet: View {
                         Spacer()
                     }
                 case .image:
-                    TextField("", text: $title.document.fields[i].imagePath, prompt: Text(L("이미지 경로 또는 URL"))).labelsHidden()
+                    TextField("", text: field.imagePath, prompt: Text(L("이미지 경로 또는 URL"))).labelsHidden()
                     Button(L("찾기…")) {
                         let p = NSOpenPanel()
                         p.allowedContentTypes = [.image]
-                        if p.runModal() == .OK, let u = p.url { title.document.fields[i].imagePath = u.path }
+                        if p.runModal() == .OK, let u = p.url { field.wrappedValue.imagePath = u.path }
                     }
                 case .shape:
                     Text(L("도형 (SetColor)")).foregroundColor(.secondary)
                     Spacer()
                 case .video, .lottie:
-                    TextField("", text: $title.document.fields[i].imagePath, prompt: Text(L("파일 경로"))).labelsHidden()
+                    TextField("", text: field.imagePath, prompt: Text(L("파일 경로"))).labelsHidden()
                     Button(L("찾기…")) {
-                        if let u = TitleMediaImport.chooseMedia(kind: f.kind) { title.document.fields[i].imagePath = u.path }
+                        if let u = TitleMediaImport.chooseMedia(kind: f.kind) { field.wrappedValue.imagePath = u.path }
                     }
                 case .table:
                     let m = TitleTableModel(text: f.text, header: f.tableHeader, columns: f.tableColumns)
@@ -1127,7 +1154,7 @@ struct TitleEditorSheet: View {
                         .foregroundColor(.secondary)
                     Spacer()
                 }
-                TextField("", text: $title.document.fields[i].color, prompt: Text("#RRGGBB(AA)"))
+                TextField("", text: field.color, prompt: Text("#RRGGBB(AA)"))
                     .labelsHidden()
                     .frame(width: 100)
                     .font(.system(size: 11).monospaced())
@@ -1137,10 +1164,10 @@ struct TitleEditorSheet: View {
             if f.kind == .text || f.kind == .table {
                 HStack {
                     Text(L("크기")).font(.caption)
-                    Slider(value: $title.document.fields[i].fontSize, in: 0.015...0.2)
+                    Slider(value: field.fontSize, in: 0.015...0.2)
                         .frame(width: 140)
                     if f.kind == .text {
-                        Picker("", selection: $title.document.fields[i].align) {
+                        Picker("", selection: field.align) {
                             Text(L("왼쪽")).tag("left")
                             Text(L("가운데")).tag("center")
                             Text(L("오른쪽")).tag("right")
@@ -1148,10 +1175,10 @@ struct TitleEditorSheet: View {
                         .labelsHidden()
                         .frame(width: 110)
                     }
-                    Toggle(L("굵게"), isOn: $title.document.fields[i].bold)
+                    Toggle(L("굵게"), isOn: field.bold)
                         .toggleStyle(.checkbox)
                     Text(L("폰트")).font(.caption)
-                    TextField("", text: $title.document.fields[i].fontName, prompt: Text("Helvetica Neue"))
+                    TextField("", text: field.fontName, prompt: Text("Helvetica Neue"))
                         .labelsHidden()
                         .frame(width: 140)
                     Spacer()
@@ -1163,23 +1190,24 @@ struct TitleEditorSheet: View {
 
     /// Table field (selected): data, header, columns, rows per page, pages, colours.
     @ViewBuilder private func tableSettings(_ i: Int) -> some View {
-        let f = title.document.fields[i]
+        let field = $title.document.fields.row(i)
+        let f = field.wrappedValue
         let m = TitleTableModel(text: f.text, header: f.tableHeader, columns: f.tableColumns)
         VStack(alignment: .leading, spacing: 6) {
             Text(L("표 데이터 (CSV — 쉼표/세미콜론/탭, 첫 행은 머리글). Data 창에서 데이터 소스를 '표'로 연결하면 자동으로 채워집니다."))
                 .font(.caption).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            TextEditor(text: $title.document.fields[i].text)
+            TextEditor(text: field.text)
                 .font(.system(size: 11).monospaced())
                 .frame(height: 90)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.2)))
             HStack(spacing: 12) {
-                Toggle(L("첫 행은 머리글"), isOn: $title.document.fields[i].tableHeader).toggleStyle(.checkbox)
+                Toggle(L("첫 행은 머리글"), isOn: field.tableHeader).toggleStyle(.checkbox)
                 Text(L("열")).font(.caption)
-                TextField("", text: $title.document.fields[i].tableColumns, prompt: Text(L("전체 (예: 1,3-4,점수)")))
+                TextField("", text: field.tableColumns, prompt: Text(L("전체 (예: 1,3-4,점수)")))
                     .labelsHidden().frame(width: 170)
                     .help(L("보일 열: 번호(1부터), 범위, 또는 머리글 이름. 비우면 모든 열"))
-                NumberField(L("페이지당 행"), value: $title.document.fields[i].tableRows, in: 0...100, width: 50)
+                NumberField(L("페이지당 행"), value: field.tableRows, in: 0...100, width: 50)
                     .help(L("0 = 글자 크기에 맞게 들어가는 만큼"))
                     .fixedSize()
             }
@@ -1187,29 +1215,29 @@ struct TitleEditorSheet: View {
                 let geo = TitleRenderer.tableGeometry(f, model: m, rect: CGRect(x: 0, y: 0, width: f.w * 1920, height: f.h * 1080),
                                                       frameH: 1080)
                 let pages = m.pageCount(perPage: geo.perPage)
-                Button { title.document.fields[i].tablePage -= 1; title.document.fields[i].tableFollow = false } label: {
+                Button { field.wrappedValue.tablePage -= 1; field.wrappedValue.tableFollow = false } label: {
                     Image(systemName: "chevron.left")
                 }
                 Text(Lf("페이지 %@ / %@", "\(m.page(perPage: geo.perPage, chosen: f.tablePage, seconds: 0, time: 0, highlight: f.tableFollow ? f.tableHighlight : -1) + 1)", "\(pages)"))
                     .monospacedDigit()
-                Button { title.document.fields[i].tablePage += 1; title.document.fields[i].tableFollow = false } label: {
+                Button { field.wrappedValue.tablePage += 1; field.wrappedValue.tableFollow = false } label: {
                     Image(systemName: "chevron.right")
                 }
-                Toggle(L("선택 행 따라가기"), isOn: $title.document.fields[i].tableFollow).toggleStyle(.checkbox)
+                Toggle(L("선택 행 따라가기"), isOn: field.tableFollow).toggleStyle(.checkbox)
                     .help(L("데이터 소스의 선택 행이 있는 페이지를 보여주고 그 행을 강조합니다"))
                 NumberField(L("자동 넘김"), value: Binding(get: { Int(f.tablePageSeconds) },
-                                                       set: { title.document.fields[i].tablePageSeconds = Double($0) }),
+                                                       set: { field.wrappedValue.tablePageSeconds = Double($0) }),
                             in: 0...600, unit: L("초"), width: 50)
                     .help(L("0 = 끔. 페이지를 n초마다 넘깁니다 (SetTablePage로 직접 넘길 수도 있음)"))
                     .fixedSize()
             }
             HStack(spacing: 8) {
-                tableColor(L("머리글"), $title.document.fields[i].tableHeaderFill)
-                tableColor(L("머리글 글자"), $title.document.fields[i].tableHeaderColor)
-                tableColor(L("행"), $title.document.fields[i].tableRowFill)
-                tableColor(L("교대 행"), $title.document.fields[i].tableAltFill)
-                tableColor(L("강조 행"), $title.document.fields[i].tableHighlightFill)
-                tableColor(L("강조 글자"), $title.document.fields[i].tableHighlightColor)
+                tableColor(L("머리글"), field.tableHeaderFill)
+                tableColor(L("머리글 글자"), field.tableHeaderColor)
+                tableColor(L("행"), field.tableRowFill)
+                tableColor(L("교대 행"), field.tableAltFill)
+                tableColor(L("강조 행"), field.tableHighlightFill)
+                tableColor(L("강조 글자"), field.tableHighlightColor)
             }
         }
         .controlSize(.small)

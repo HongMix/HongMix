@@ -21,16 +21,35 @@ enum APIState {
     private static var cache: [String: (rev: Int, at: CFTimeInterval, value: String)] = [:]
     private static var revisionSub: AnyCancellable?
 
+    /// After every API command (main thread): the next read builds fresh, polls in between still share it.
+    static func invalidate() { revision &+= 1; asked = CACurrentMediaTime() }
+    private static var asked: CFTimeInterval = 0
+    private static var kept: (rev: Int, at: CFTimeInterval, value: [String: Any])?
+
+    /// Read now, and kept a moment for `recentState`.
+    static func freshState(_ e: SwitcherEngine) -> [String: Any] {
+        let v = state(e)
+        kept = (revision, CACurrentMediaTime(), v)
+        return v
+    }
+    /// For the Macro Panel: what Companion's push just read is good enough, it is not all read twice.
+    static func recentState(_ e: SwitcherEngine) -> [String: Any] {
+        watch(e)
+        let now = CACurrentMediaTime()
+        if let k = kept, k.rev == revision, now - k.at < APIRules.stateMaxAge(sinceCommand: now - asked) { return k.value }
+        return freshState(e)
+    }
+
     fileprivate static func watch(_ e: SwitcherEngine) {
         guard revisionSub == nil else { return }
         revisionSub = e.switchEvents.receive(on: DispatchQueue.main).sink { _ in revision &+= 1; StatePush.shared.wake() }
     }
 
-    private static func cached(_ key: String, _ e: SwitcherEngine, maxAge: CFTimeInterval = 0.1, _ build: () -> String) -> String {
+    private static func cached(_ key: String, _ e: SwitcherEngine, _ build: () -> String) -> String {
         dispatchPrecondition(condition: .onQueue(.main))
         watch(e)
         let now = CACurrentMediaTime()
-        if let c = cache[key], c.rev == revision, now - c.at < maxAge { return c.value }
+        if let c = cache[key], c.rev == revision, now - c.at < APIRules.stateMaxAge(sinceCommand: now - asked) { return c.value }
         let v = build()
         cache[key] = (revision, now, v)
         return v
@@ -163,9 +182,15 @@ final class StatePush {
     private let work = DispatchQueue(label: "HongMix.statepush", qos: .utility)
     private var busy = false                                       // main: a tick is still on `work`
     private var quiet = 0, beat = 0                                // main: looks in a row without a change (#153)
+    private var lastLook: CFTimeInterval = 0                       // main: when the state was last read
 
-    /// Main: a cut, or a command came in: full rate at once.
-    func wake() { guard quiet > 0 else { return }; quiet = 0; tick() }
+    /// Main: a cut, or a command came in: full rate at once. Never more than 15 reads a second for it (commands
+    /// that change nothing, a MIDI fader at rest): right after a read, the timer takes the next one.
+    func wake() {
+        guard quiet > 0 else { return }
+        quiet = 0
+        if CACurrentMediaTime() - lastLook >= 1.0 / 15 { tick() }
+    }
     private var resetBase = false                                  // main → work: the subscriber set emptied
 
     /// Main: the state is read here (engine objects are main-thread); flattening, the diff and JSON run on `work`
@@ -175,7 +200,8 @@ final class StatePush {
         beat &+= 1
         if quiet >= 30, beat % 3 != 0 { return }   // #153: nothing changed for 2 s: 5 looks a second until something does
         busy = true
-        let doc = APIState.state(e)
+        lastLook = CACurrentMediaTime()
+        let doc = APIState.freshState(e)
         var full: [Sub] = [], patch: [Sub] = []
         for s in subs.values {
             if s.needsFull { s.needsFull = false; full.append(s) } else { patch.append(s) }

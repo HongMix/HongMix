@@ -130,15 +130,19 @@ final class RecentProjectsModel: ObservableObject {
     private let queue = DispatchQueue(label: "hongmix.recentprojects", qos: .utility)
 
     func load(_ paths: [String]) {
+        // each file on its own disk's queue: with one on a network disk that hangs, no project at all could be opened from the list
+        for p in Set(paths) {
+            VolumeQueues.projects.async(p) { [weak self] in
+                let i = RecentProjectInfo.read(p)
+                DispatchQueue.main.async { if let self, self.info[p] != i { self.info[p] = i } }
+            }
+        }
         queue.async { [weak self] in
-            var m: [String: RecentProjectInfo] = [:]
-            for p in paths { m[p] = RecentProjectInfo.read(p) }
             let last = RecentProjectInfo.read(ProjectFile.autosaveURL.path)
             let b = (1...3).map { ProjectIO.backupURL($0).path }
                 .map { RecentProjectsModel.BackupEntry(path: $0, info: RecentProjectInfo.read($0)) }.filter(\.info.exists)
             DispatchQueue.main.async {
                 guard let self else { return }
-                if self.info != m { self.info = m }
                 if self.lastSession != last { self.lastSession = last }
                 if self.backups != b { self.backups = b }
             }
@@ -412,7 +416,7 @@ struct RecentProjectsPanel: View {
     // MARK: actions
 
     private func open(_ path: String) {
-        guard FileManager.default.fileExists(atPath: path) else {      // gone since the list was read: mark it, no error dialog
+        if SlowDisk.exists(path, timeout: 1) == false {      // gone since the list was read: mark it, no error dialog
             model.load(RecentProjects.paths(recentRaw) + RecentProjects.paths(pinnedRaw)); return
         }
         ProjectIO.open(URL(fileURLWithPath: path), into: engine, then: onOpened)

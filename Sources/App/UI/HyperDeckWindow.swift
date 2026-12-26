@@ -69,12 +69,13 @@ struct HyperDeckPanel: View {
     }
 
     private var statusPill: some View {
-        let (text, color): (String, Color) = switch deck.status {
+        var (text, color): (String, Color) = switch deck.status {
         case .off: (L("꺼짐"), .gray)
         case .connecting: (L("연결 중…"), .orange)
         case .connected: (s.model.isEmpty ? "HyperDeck" : s.model, .green)
         case .failed(let why): (Lf("연결 안 됨: %@", why), .red)
         }
+        if deck.addressNotApplied { (text, color) = (L("새 주소 미적용 · Return 키"), .orange) }
         return HStack(spacing: 6) {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(text).font(.system(size: 12, weight: .semibold)).lineLimit(1)

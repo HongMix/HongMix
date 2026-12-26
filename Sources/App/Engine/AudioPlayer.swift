@@ -5,7 +5,7 @@ import AVFoundation
 /// Audio Player: a music player whose sound is one mixer strip (input "Audio Player"). Plays the track list on two
 /// private decks (plain FFmpeg inputs, not in the input list, as Video Cue does) so the next track can crossfade in.
 /// Play order rules: AudioPlayerLogic.swift. Main thread, except `pumpAudio` (render thread or, with
-/// `audioOwnClock`, the audio clock thread; under `lock`). Files open on `openQueue`, never on the main thread
+/// `audioOwnClock`, the audio clock thread; under `lock`). Files open on a queue per disk, never on the main thread
 /// (a NAS file must not stall the UI), and the next track is opened a few seconds before its crossfade.
 /// Nothing starts by itself: loading a project or adding files never plays.
 /// 2.9.6: PR #133 by otiumvisuals; open off main, own-clock path, one input only.
@@ -138,6 +138,11 @@ final class AudioPlayerEngine: ObservableObject {
             closing[o] = CACurrentMediaTime() + 0.05
             pendingOld = nil
         }
+        // in the middle of a crossfade: the track that is fading out stops too (it went on for the rest of the crossfade)
+        if let end = closing[1 - d], decks[1 - d] != nil {
+            setFade(1 - d, to: 0, seconds: 0.05)
+            closing[1 - d] = min(end, CACurrentMediaTime() + 0.05)
+        }
         setFade(d, to: 0, seconds: 0.05)
         pauseAt = CACurrentMediaTime() + 0.05
         paused = true
@@ -202,11 +207,7 @@ final class AudioPlayerEngine: ObservableObject {
         if doc.lists.indices.contains(k), !n.isEmpty { doc.lists[k].name = n }
     }
     /// The last playlist stays; removing the one that plays stops it (fade).
-    func removeList(_ k: Int) {
-        guard doc.lists.count > 1, doc.lists.indices.contains(k) else { return }
-        doc.lists.remove(at: k)
-        doc.shown = min(doc.shown, doc.lists.count - 1)
-    }
+    func removeList(_ k: Int) { doc.removeList(k) }
     func saveList(_ k: Int, to url: URL) throws {
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try enc.encode(doc.lists[k]).write(to: url, options: .atomic)
@@ -321,8 +322,6 @@ final class AudioPlayerEngine: ObservableObject {
     private var order: [UUID] = []
     private var timer: Timer?
     private let closeQueue = DispatchQueue(label: "audioplayer.close", qos: .userInitiated)
-    /// 2.9.6: files open here (FFmpeg open + probe can block for seconds on a NAS), never on the main thread
-    private let openQueue = DispatchQueue(label: "audioplayer.open", qos: .userInitiated)
     /// bumped by every play / stop: an open that finishes after a newer request is closed again
     private var openGen: UInt64 = 0
     private var pendingOpen = false
@@ -383,14 +382,14 @@ final class AudioPlayerEngine: ObservableObject {
         lock.unlock()
     }
 
-    /// Opens `path` paused on `openQueue`; `done` runs on the main thread with the opened deck.
+    /// Opens `path` paused off the main thread (FFmpeg open + probe can block for seconds on a NAS), one after another per disk; `done` runs on the main thread with the opened deck.
     private func open(_ path: String, deck d: Int, _ done: @escaping (FFmpegInput) -> Void) {
         var cfg = InputConfig(kind: .media, name: "Audio Player \(d + 1)")
         cfg.url = path
         cfg.loop = false             // a track ends (InputConfig loops by default); repeat is the player's job
         let deck = FFmpegInput(config: cfg)
         deck.playing = false
-        openQueue.async {
+        VolumeQueues.tracks.async(path) {
             deck.start()
             DispatchQueue.main.async { done(deck) }
         }

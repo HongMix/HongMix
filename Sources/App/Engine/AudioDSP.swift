@@ -16,31 +16,47 @@ enum EQSpectrumTap {
     static let ring = RealtimeAudioRing(seconds: 0.5)
 }
 
-/// Render-thread processing state for one input (channel mode, gate, EQ, compressor).
-final class InputDSPState {
+/// What the strip's plugins do to the sound: only settings that are heard (a plugin that is off counts as absent).
+struct DSPSettings: Equatable {
+    var channelMode = 0
+    var denoise: Float = 0            // dB, 0 = off
+    var gate: Float? = nil            // threshold, dBFS
+    var eq: ParametricEQ? = nil
+    var compThreshold: Float = 0
+    var compRatio: Float = 1          // 1 = off
+
+    init() {}
+    init(_ fx: AudioFX, denoise allowed: Bool) {
+        channelMode = (1...3).contains(fx.channelMode) ? fx.channelMode : 0
+        if fx.denoiseOn && allowed { denoise = max(0, fx.denoiseAmount) }
+        if fx.gateOn { gate = fx.gateThreshold }
+        if fx.eqOn && fx.eq.hasEffect { eq = fx.eq }     // flat settings run nothing (old 3-band settings: the same sound, bit for bit)
+        if fx.compOn && fx.compRatio > 1 { compThreshold = fx.compThreshold; compRatio = fx.compRatio }
+    }
+}
+
+/// Channel mode, noise reduction, gate, EQ and compressor of one strip, with their memory. Render thread.
+final class DSPChain {
     private let eq = ParametricEQProcessor()
     private var compEnv: Float = 0
     private var gateEnv: Float = 0
     private var gateGain: Float = 1
     private let denoiser = Denoiser()
-    /// Buses and Master never run NR: on a mix, music or a held note would be learned as noise.
-    var allowsDenoise = true
-    /// Identifies this strip to the detailed EQ window's spectrum (EQSpectrumTap.watched); never 0.
-    var tapID: Int { Int(bitPattern: ObjectIdentifier(self)) }
 
     private static let rate: Float = 48000
-    private let compAttack = expf(-1 / (0.005 * InputDSPState.rate))
-    private let compRelease = expf(-1 / (0.120 * InputDSPState.rate))
-    private let gateRelease = expf(-1 / (0.050 * InputDSPState.rate))
-    private let gateStep: Float = 1 / (0.010 * InputDSPState.rate)   // 10 ms gain ramp
+    private let compAttack = expf(-1 / (0.005 * DSPChain.rate))
+    private let compRelease = expf(-1 / (0.120 * DSPChain.rate))
+    private let gateRelease = expf(-1 / (0.050 * DSPChain.rate))
+    private let gateStep: Float = 1 / (0.010 * DSPChain.rate)   // 10 ms gain ramp
 
-    /// A bus without plugins (process() is not called): still feeds the detailed EQ window's spectrum.
-    @inline(__always) func tapOnly(_ buf: UnsafeMutablePointer<Float>, frames n: Int) {
-        if EQSpectrumTap.watched == tapID { EQSpectrumTap.ring.write(buf, frames: n) }
+    func copyState(from o: DSPChain) {
+        eq.copyState(from: o.eq)
+        denoiser.copyState(from: o.denoiser)
+        compEnv = o.compEnv; gateEnv = o.gateEnv; gateGain = o.gateGain
     }
 
-    /// Processes interleaved stereo in place.
-    func process(_ fx: AudioFX, _ buf: UnsafeMutablePointer<Float>, frames n: Int) {
+    /// Interleaved stereo in place. `tap`: this strip's sound goes to the detailed EQ window's spectrum.
+    func run(_ fx: DSPSettings, _ buf: UnsafeMutablePointer<Float>, frames n: Int, tap: Bool) {
         // channel selection
         switch fx.channelMode {
         case 1: for i in 0..<n { buf[i * 2 + 1] = buf[i * 2] }
@@ -49,9 +65,9 @@ final class InputDSPState {
         default: break
         }
         // noise reduction first: the gate, EQ and compressor then work on the cleaner sound
-        if fx.denoiseOn && allowsDenoise { denoiser.process(buf, frames: n, amountDB: fx.denoiseAmount) }
-        if fx.gateOn {
-            let thr = powf(10, fx.gateThreshold / 20)
+        if fx.denoise > 0 { denoiser.process(buf, frames: n, amountDB: fx.denoise) }
+        if let threshold = fx.gate {
+            let thr = powf(10, threshold / 20)
             for i in 0..<n {
                 let level = max(abs(buf[i * 2]), abs(buf[i * 2 + 1]))
                 gateEnv = max(level, gateEnv * gateRelease)
@@ -63,16 +79,11 @@ final class InputDSPState {
             }
         }
         // the detailed EQ window's spectrum: a copy of this strip's sound, only while the window watches it
-        let tap = EQSpectrumTap.watched == tapID
         let tapPre = tap && EQSpectrumTap.preEQ
         if tapPre { EQSpectrumTap.ring.write(buf, frames: n) }
-        // EQ: bands switched off never run; flat settings run nothing (old 3-band settings: the same sound, bit for bit)
-        if fx.eqOn {
-            let settings = fx.eq
-            if settings.hasEffect { eq.process(settings, buf, frames: n) }
-        }
+        if let settings = fx.eq { eq.process(settings, buf, frames: n) }     // bands switched off never run
         if tap && !tapPre { EQSpectrumTap.ring.write(buf, frames: n) }
-        if fx.compOn && fx.compRatio > 1 {
+        if fx.compRatio > 1 {
             let thr = fx.compThreshold
             let ratio = fx.compRatio
             for i in 0..<n {
@@ -86,6 +97,58 @@ final class InputDSPState {
                     buf[i * 2 + 1] *= g
                 }
             }
+        }
+    }
+}
+
+/// Render-thread processing state for one input or bus. A plugin switched on or off, or a setting moved, took effect between two
+/// blocks: a step in the sound, a click. Now both settings run for that one block and it fades from the old sound to the new.
+final class InputDSPState {
+    private var chain = DSPChain(), spare = DSPChain()
+    private var last: DSPSettings? = nil              // of the last block, nil = none yet
+    private static let part = 256
+    private let old = UnsafeMutablePointer<Float>.allocate(capacity: InputDSPState.part * 2)
+    /// Buses and Master never run NR: on a mix, music or a held note would be learned as noise.
+    var allowsDenoise = true
+    /// Identifies this strip to the detailed EQ window's spectrum (EQSpectrumTap.watched); never 0.
+    var tapID: Int { Int(bitPattern: ObjectIdentifier(self)) }
+    /// The last block was changed by a plugin: one more has to go through process(), also when all are off now.
+    var running: Bool { last.map { $0 != DSPSettings() } ?? false }
+
+    deinit { old.deallocate() }
+
+    /// A bus without plugins (process() is not called): still feeds the detailed EQ window's spectrum.
+    @inline(__always) func tapOnly(_ buf: UnsafeMutablePointer<Float>, frames n: Int) {
+        if last == nil { last = DSPSettings() }
+        if EQSpectrumTap.watched == tapID { EQSpectrumTap.ring.write(buf, frames: n) }
+    }
+
+    /// Processes interleaved stereo in place. `goesOn` false: the strip was silent before this block, there is nothing to fade from.
+    func process(_ fx: AudioFX, _ buf: UnsafeMutablePointer<Float>, frames n: Int, goesOn: Bool = true) {
+        let now = DSPSettings(fx, denoise: allowsDenoise), tap = EQSpectrumTap.watched == tapID
+        guard let was = last, was != now, goesOn, n > 0 else {
+            last = now
+            chain.run(now, buf, frames: n, tap: tap)
+            return
+        }
+        last = now
+        let from = chain, to = spare
+        to.copyState(from: from)
+        chain = to
+        spare = from
+        let step = 1 / Float(n)
+        var at = 0
+        while at < n {
+            let k = min(Self.part, n - at), p = buf + at * 2
+            old.update(from: p, count: k * 2)
+            from.run(was, old, frames: k, tap: false)
+            to.run(now, p, frames: k, tap: tap)
+            for i in 0..<k {
+                let t = Float(at + i + 1) * step
+                p[i * 2] = old[i * 2] + (p[i * 2] - old[i * 2]) * t
+                p[i * 2 + 1] = old[i * 2 + 1] + (p[i * 2 + 1] - old[i * 2 + 1]) * t
+            }
+            at += k
         }
     }
 }

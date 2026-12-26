@@ -13,6 +13,7 @@ final class MultiLayoutInput: InputSource {
     @Published var multiLayout: MultiLayoutSettings {
         didSet {
             guard multiLayout != oldValue else { return }
+            entering(multiLayout)
             mlLock.lock(); player.edit(multiLayout, at: CACurrentMediaTime()); mlLock.unlock()
             if multiLayout.background != oldValue.background || multiLayout.foregroundPath != oldValue.foregroundPath {
                 loadImages()
@@ -96,10 +97,23 @@ final class MultiLayoutInput: InputSource {
 
     // MARK: control (main thread)
 
+    /// Before the render thread gets `s`: titles in boxes that are not in the picture yet start their In (engine).
+    private func entering(_ s: MultiLayoutSettings) {
+        guard let enter = InputSource.layersEnter, s.scenes.indices.contains(s.scene) else { return }
+        var ids = s.scenes[s.scene].boxes.indices.compactMap { s.scenes[s.scene].boxes[$0].visible ? s.shownInput(box: $0) : nil }
+        if s.background.kind == .input, let b = s.background.inputID { ids.append(b) }
+        let now = Set(layersSnapshot.compactMap(\.inputID))
+        ids.removeAll { now.contains($0) || $0 == id }
+        if !ids.isEmpty { enter(self, ids) }
+    }
+
     /// Take a scene: the boxes animate to it (its own length and way in / out).
     func take(scene index: Int) {
         guard multiLayout.scenes.indices.contains(index) else { return }
         MultiLayoutInput.cancelExit?()
+        var next = multiLayout
+        next.scene = index
+        entering(next)
         mlLock.lock(); player.take(scene: index, at: CACurrentMediaTime()); let s = player.settings; mlLock.unlock()
         multiLayout = s                        // didSet: edit() sees the live scene unchanged — no jump
     }
@@ -126,6 +140,7 @@ final class MultiLayoutInput: InputSource {
 
     /// Replace the settings in one go; `animateLive` takes the (new) live scene with its animation.
     func apply(_ m: MultiLayoutSettings, animateLive: Bool) {
+        entering(m)
         mlLock.lock()
         if animateLive { player.settings = m; player.take(scene: m.scene, at: CACurrentMediaTime()) }   // from where the boxes are
         else { player.edit(m, at: CACurrentMediaTime()) }
@@ -175,6 +190,7 @@ final class MultiLayoutInput: InputSource {
         var s = multiLayout
         guard s.scenes[s.scene].boxes[k].visible != visible else { return }
         s.scenes[s.scene].boxes[k].visible = visible
+        entering(s)
         mlLock.lock(); player.settings = s; player.take(scene: s.scene, at: CACurrentMediaTime()); mlLock.unlock()
         multiLayout = s
     }

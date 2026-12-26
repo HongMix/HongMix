@@ -21,7 +21,11 @@ final class HyperDeckDevice: ObservableObject, Identifiable {
     /// tiles: true when what input tiles show changed (link, on/off); typing a name doesn't redraw every tile.
     fileprivate var onChange: ((_ tiles: Bool) -> Void)?
     private let client = HyperDeckClient()
+    private var linkedHost: String?      // the address the link was opened with
+    /// The screen shows one address, commands go to another.
+    var addressNotApplied: Bool { status != .off && HyperDeckLogic.notApplied(typed: host, connected: linkedHost) }
     private var startedEarly = false
+    private var justPlayed = false       // a CUT reports the new Program first and goingLive right after it: one play
     private var poll: Timer?
 
     init(_ c: HyperDeckDeviceConfig) {
@@ -57,12 +61,12 @@ final class HyperDeckDevice: ObservableObject, Identifiable {
     func start() {
         guard HyperDeckEngine.enabled, enabled else { return }
         let (h, p) = HyperDeckLogic.address(host)
-        if !h.isEmpty { client.connect(host: h, port: p) }
+        if !h.isEmpty { linkedHost = host; client.connect(host: h, port: p) }
     }
     /// The Connect button: a switched-off deck is switched on first (so it is linked and on its tile, too).
     func connect() {
         if !enabled { enabled = true }
-        let (h, p) = HyperDeckLogic.address(host); client.connect(host: h, port: p)
+        let (h, p) = HyperDeckLogic.address(host); linkedHost = host; client.connect(host: h, port: p)
     }
     func disconnect() { client.disconnect(); poll?.invalidate(); poll = nil }
 
@@ -101,11 +105,13 @@ final class HyperDeckDevice: ObservableObject, Identifiable {
         startedEarly = false
         if recording { return }                      // a deck that records goes on recording
         for c in HyperDeckLogic.commands(onAir: now, off: offAction) { client.send(c) }
+        if now { justPlayed = true; DispatchQueue.main.async { [weak self] in self?.justPlayed = false } }
     }
 
     /// A transition (or cut) to `id` begins. Play now, so the mix shows the deck moving, not a still.
     fileprivate func goingLive(_ id: UUID?) {
         guard enabled, connected, !recording, let l = linkedInput, id == l else { return }
+        if justPlayed { return }
         startedEarly = true
         for c in HyperDeckLogic.commands(onAir: true, off: offAction) { client.send(c) }
     }
@@ -213,13 +219,13 @@ final class HyperDeckEngine: ObservableObject {
         for d in devices { d.goingLive(id) }
     }
 
-    /// `Device=` (number or name); else the deck linked to `Input=`; else deck 1.
+    /// `Device=` (number or name); else the deck linked to `Input=` (no deck there: none); else deck 1.
     func pick(_ device: String?, input: UUID?) -> HyperDeckDevice? {
         if let v = device?.trimmingCharacters(in: .whitespaces), !v.isEmpty {
             if let n = apiInt(v) { return devices.indices.contains(n - 1) ? devices[n - 1] : nil }
             return devices.first { $0.displayName.caseInsensitiveCompare(v) == .orderedSame }
         }
-        if let i = input, let d = devices.first(where: { $0.linkedInput == i }) { return d }   // even switched off: never another deck
+        if let i = input { return devices.first { $0.linkedInput == i } }   // even switched off: never another deck
         return devices.first
     }
 
@@ -231,7 +237,7 @@ final class HyperDeckEngine: ObservableObject {
         case "hyperdeckstopall": stopAll(); return nil
         default: break
         }
-        guard let d = pick(device, input: input) else { return "No HyperDeck \(device ?? "")" }
+        guard let d = pick(device, input: input) else { return (device ?? "").isEmpty ? "No HyperDeck is linked to this input" : "No HyperDeck \(device ?? "")" }
         guard d.enabled else { return "HyperDeck \(d.number) is switched off" }
         guard d.connected else { return "HyperDeck \(d.number) not connected" }
         switch fn {

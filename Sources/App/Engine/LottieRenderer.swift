@@ -100,7 +100,7 @@ enum LottieRenderer {
             }
         case 1:
             cg.setFillColor(color(hex: l.solidColor))
-            cg.fill(CGRect(x: 0, y: 0, width: l.solidW, height: l.solidH))
+            TitleInk.paint { cg.fill(CGRect(x: 0, y: 0, width: l.solidW, height: l.solidH)) }
         case 2:
             if let ref = l.refId, let img = comp.images[ref] {
                 let r = CGRect(x: 0, y: 0, width: img.width, height: img.height)
@@ -297,13 +297,13 @@ enum LottieRenderer {
         for op in ops.reversed() {
             switch op {
             case .fill(let p, let c, let eo):
-                cg.addPath(p); cg.setFillColor(c); cg.fillPath(using: eo ? .evenOdd : .winding)
+                cg.addPath(p); cg.setFillColor(c); TitleInk.paint { cg.fillPath(using: eo ? .evenOdd : .winding) }
             case .stroke(let p, let c, let w, let cap, let join, let ml, let dash, let phase):
                 guard w > 0 else { continue }
                 cg.saveGState()
                 cg.addPath(p); cg.setStrokeColor(c); cg.setLineWidth(w); cg.setLineCap(cap); cg.setLineJoin(join); cg.setMiterLimit(ml)
                 if !dash.isEmpty { cg.setLineDash(phase: phase, lengths: dash) }
-                cg.strokePath()
+                TitleInk.paint { cg.strokePath() }
                 cg.restoreGState()
             case .gradient(let p, let g, let type, let a, let b, let eo, let strokeW, let alpha):
                 cg.saveGState()
@@ -311,8 +311,10 @@ enum LottieRenderer {
                 cg.addPath(p)
                 if let strokeW { cg.setLineWidth(strokeW); cg.replacePathWithStrokedPath(); cg.clip() } else { cg.clip(using: eo ? .evenOdd : .winding) }
                 if type == 2 {
-                    cg.drawRadialGradient(g, startCenter: a, startRadius: 0, endCenter: a, endRadius: hypot(b.x - a.x, b.y - a.y),
-                                          options: [.drawsAfterEndLocation])
+                    TitleInk.paint {
+                        cg.drawRadialGradient(g, startCenter: a, startRadius: 0, endCenter: a, endRadius: hypot(b.x - a.x, b.y - a.y),
+                                              options: [.drawsAfterEndLocation])
+                    }
                 } else {
                     cg.drawLinearGradient(g, start: a, end: b, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
                 }
@@ -459,11 +461,11 @@ enum LottieRenderer {
                     NSAttributedString.Key(kCTStrokeColorAttributeName as String): color(sc, alpha: 1),
                     NSAttributedString.Key(kCTStrokeWidthAttributeName as String): CGFloat(doc.strokeWidth / doc.size * 100 * 2)]
                 let sl = CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: strokeAttrs))
-                if !doc.strokeOver { CTLineDraw(sl, cg); cg.textPosition = .zero }
-                if fill != nil { CTLineDraw(ct, cg) }
-                if doc.strokeOver { cg.textPosition = .zero; CTLineDraw(sl, cg) }
+                if !doc.strokeOver { TitleInk.line(sl, cg); cg.textPosition = .zero }
+                if fill != nil { TitleInk.line(ct, cg) }
+                if doc.strokeOver { cg.textPosition = .zero; TitleInk.line(sl, cg) }
             } else if fill != nil {
-                CTLineDraw(ct, cg)
+                TitleInk.line(ct, cg)
             }
             cg.restoreGState()
             y += CGFloat(doc.lineHeight)

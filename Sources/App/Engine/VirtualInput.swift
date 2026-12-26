@@ -30,10 +30,14 @@ final class VirtualInput: InputSource {
         originalID = UUID(uuidString: config.virtualOf)
         ptz = config.vptz.map { VirtualPTZLive($0) }
         _vptz = Published(initialValue: config.vptz)
+        followWidth = config.vptz?.startFollowWidth
         super.init(config: config)
     }
 
     override var alphaPremultiplied: Bool { source?.alphaPremultiplied ?? false }
+
+    /// A still screen or NDI source sends nothing new and is still there: so is its virtual input.
+    override var linkAlive: Bool { source.map { $0.linkAlive && $0.state != Int32(MC_STATE_ERROR) } ?? false }
 
     // Virtual PTZ: the box decides zoom and pan wherever the input is drawn (Program, Preview, MultiView, tiles,
     // outputs). A value copy and one short lock: safe on the render thread.
@@ -52,7 +56,11 @@ final class VirtualInput: InputSource {
 
     override func currentConfig() -> InputConfig {
         var c = super.currentConfig()
-        if var v = vptz, let p = ptz { v.box = p.peek.resting; c.vptz = v }
+        if var v = vptz, let p = ptz {
+            v.box = p.peek.resting
+            v.followWidth = v.following ? followWidth : nil
+            c.vptz = v
+        }
         return c
     }
 

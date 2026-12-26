@@ -88,30 +88,23 @@ static inline int mc_dl_sched_resync(mc_dl_sched *s, int64_t stream_frame) {
     return 1;
 }
 
-/* Index (0-based) of the device called `name` in a newline-separated list as mc_decklink_list writes it
-   ("1: Name\n2: Name\n"). Several with the same name: `prev_index` if it is one of them, else the first.
-   -1 = not present. */
-static inline int mc_dl_match_device(const char *list, const char *name, int prev_index) {
-    if (!list || !name || !name[0]) return -1;
-    int idx = 0, first = -1;
-    const char *p = list;
-    size_t nlen = strlen(name);
-    while (*p) {
-        const char *eol = strchr(p, '\n');
-        size_t len = eol ? (size_t)(eol - p) : strlen(p);
-        const char *n = p;
-        const char *colon = (const char *)memchr(p, ':', len);
-        if (colon && colon + 1 < p + len && colon[1] == ' ') n = colon + 2;   /* skip "N: " */
-        size_t l = len - (size_t)(n - p);
-        if (l == nlen && memcmp(n, name, nlen) == 0) {
-            if (idx == prev_index) return idx;
-            if (first < 0) first = idx;
+/* Where the device a project was saved with is now (0-based), among `n` devices with these names and ids (0 = the card has none).
+   Its id decides (two cards of one model have the same name), else its name; several left: the one at `index`.
+   -1 = not present, or not certain which one: never another connector. */
+static inline int mc_dl_pick(const char *const *names, const int64_t *ids, int n, const char *name, int64_t id, int index) {
+    int by_id = 0;
+    for (int i = 0; id && i < n; i++) by_id += ids[i] == id;
+    for (int strict = 0; strict < 2; strict++) {     /* parts of one card may share an id: then the name too */
+        int hits = 0, at = -1;
+        for (int i = 0; i < n; i++) {
+            int same = name && name[0] && names[i] && strcmp(names[i], name) == 0;
+            int hit = by_id ? ids[i] == id && (!strict || same) : same && (!id || !ids[i]);
+            if (hit && (hits++ == 0 || i == index)) at = i;
         }
-        idx++;
-        if (!eol) break;
-        p = eol + 1;
+        if (hits == 1) return at;
+        if (hits > 1 && strict) return at == index ? at : -1;
     }
-    return first;
+    return -1;
 }
 
 #endif

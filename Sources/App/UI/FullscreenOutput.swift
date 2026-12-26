@@ -115,6 +115,9 @@ final class FullscreenOutput: NSObject, ObservableObject {
     /// The output is showing on the chosen monitor itself — not on a stand-in because that monitor was not
     /// connected when it opened. Only then does "the chosen monitor is gone" close it.
     private var onChosenDisplay = false
+    /// Automatic: the monitor it opened on. It stays there while that one is connected (a new monitor, or the switcher window
+    /// hidden or moved, made "a screen that is not the switcher's" another one).
+    private var openedOn: CGDirectDisplayID = 0
     private var reconnectObserver: NSObjectProtocol?
 
     static func displayID(of s: NSScreen) -> CGDirectDisplayID {
@@ -151,6 +154,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
             }
             if let s = screens.first(where: { FullscreenOutput.displayID(of: $0) == displayID }) { return s }
         }
+        if displayID == 0, openedOn != 0, let s = screens.first(where: { FullscreenOutput.displayID(of: $0) == openedOn }) { return s }
         // automatic: any screen that is not the switcher's
         let appScreen = FullscreenOutput.switcherWindow?.screen
         return screens.first(where: { $0 != appScreen }) ?? screens[0]
@@ -217,6 +221,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
         coversAppScreen = mode == .fullscreen && (screen == appScreen || NSScreen.screens.count == 1)
         fillDisplayID = fill.map { FullscreenOutput.displayID(of: $0) }
         onChosenDisplay = chosenScreen().map { $0 == screen } ?? false
+        openedOn = mode == .fullscreen ? FullscreenOutput.displayID(of: screen) : 0
 
         let initial = mode == .window
             ? (windowFrame ?? NSRect(x: screen.visibleFrame.midX - 480, y: screen.visibleFrame.midY - 270, width: 960, height: 540))
@@ -339,6 +344,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
         if displayID != 0, chosen == nil, fillDisplayID == nil { return }   // on a stand-in screen: leave it there
         if let s = targetScreen(), activeMode == .fullscreen, fillDisplayID == nil, s != w.screen {
             w.setFrame(s.frame, display: true)
+            openedOn = FullscreenOutput.displayID(of: s)       // its monitor is gone: it stays on the new one
         }
         if let chosen, w.screen == chosen { onChosenDisplay = true }
         let fillScreen = fillDisplayID.flatMap { id in NSScreen.screens.first { FullscreenOutput.displayID(of: $0) == id } }
@@ -405,6 +411,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
         }
         coversAppScreen = false
         onChosenDisplay = false
+        openedOn = 0
         activeMode = .window
         fillDisplayID = nil
         if let o = screenObserver { NotificationCenter.default.removeObserver(o) }

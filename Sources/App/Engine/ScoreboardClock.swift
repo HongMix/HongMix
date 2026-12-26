@@ -49,10 +49,8 @@ final class ScoreboardClocks: ObservableObject {
     }
 
     private func write(_ input: UUID) {
-        guard let t = engine?.input(withID: input) as? TitleInput,
-              let i = t.document.fields.firstIndex(where: { $0.id == Self.fieldID }) else { return }
-        let s = text(input)
-        if t.document.fields[i].text != s { t.document.fields[i].text = s }
+        guard let t = engine?.input(withID: input) as? TitleInput else { return }
+        t.writeRunning(Self.fieldID, text(input))
     }
 
     // MARK: Scores (title fields)

@@ -113,26 +113,27 @@ struct TriggersEditor: View {
 
     @ViewBuilder private func row(_ i: Int) -> some View {
         if input.triggers.indices.contains(i) {
+            let t = $input.triggers.row(i)      // by id: a field with the cursor outlives its deleted row
             HStack(spacing: 6) {
-                Toggle("", isOn: $input.triggers[i].enabled).labelsHidden()
-                TextField(L("기능"), text: $input.triggers[i].action.function).frame(minWidth: 90, idealWidth: 140, maxWidth: 140)
-                Picker("", selection: $input.triggers[i].action.input) {
+                Toggle("", isOn: t.enabled).labelsHidden()
+                TextField(L("기능"), text: t.action.function).frame(minWidth: 90, idealWidth: 140, maxWidth: 140)
+                Picker("", selection: t.action.input) {
                     Text(L("입력 없음")).tag("")
                     Text(L("이 입력")).tag(InputTrigger.selfInput)
                     ForEach(engine.inputs) { inp in Text("\(engine.number(of: inp)). \(inp.name)").tag(inp.id.uuidString) }
-                    let cur = input.triggers[i].action.input
+                    let cur = t.wrappedValue.action.input
                     if !cur.isEmpty && cur != InputTrigger.selfInput && !engine.inputs.contains(where: { $0.id.uuidString == cur }) {
                         Text(cur).tag(cur)
                     }
                 }
                 .labelsHidden().frame(minWidth: 100, idealWidth: 150, maxWidth: 150)
-                TextField(L("값"), text: $input.triggers[i].action.value).frame(minWidth: 50, idealWidth: 70, maxWidth: 70)
-                TextField(L("추가 (Duration=…)"), text: $input.triggers[i].action.extra).frame(minWidth: 70, idealWidth: 110, maxWidth: 110)
-                Stepper(Lf("%@ms 후", "\(input.triggers[i].delayMs)"), value: $input.triggers[i].delayMs, in: 0...600_000, step: 100)
+                TextField(L("값"), text: t.action.value).frame(minWidth: 50, idealWidth: 70, maxWidth: 70)
+                TextField(L("추가 (Duration=…)"), text: t.action.extra).frame(minWidth: 70, idealWidth: 110, maxWidth: 110)
+                Stepper(Lf("%@ms 후", "\(t.wrappedValue.delayMs)"), value: t.delayMs, in: 0...600_000, step: 100)
                     .fixedSize()
                 Button { test(i) } label: { Image(systemName: "play.circle") }
                     .buttonStyle(.borderless).help(L("지금 실행해 보기"))
-                Button(role: .destructive) { input.triggers.remove(at: i) } label: { Image(systemName: "minus.circle") }
+                Button(role: .destructive) { let id = t.wrappedValue.id; input.triggers.removeAll { $0.id == id } } label: { Image(systemName: "minus.circle") }
                     .buttonStyle(.borderless)
             }
         }
@@ -239,6 +240,10 @@ struct LUTSection: View {
                     Slider(value: $input.lutStrength, in: 0...1)
                     Text(String(format: "%.0f%%", input.lutStrength * 100)).frame(width: 44).monospacedDigit()
                 }
+            }
+            if input.heldLUT != nil {
+                Text(L("LUT 변경이 기다리는 중입니다. 다음 전환이나 '변경 사항 송출'로 방송에 나갑니다. 레이어, AI 배경 제거, 가상 세트, Fill & Key를 쓰는 입력은 그때까지 프리뷰에도 이전 LUT가 보입니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if let e = error ?? (input.lutPath.isEmpty ? nil : LUTCache.shared.error(input.lutPath)) {
                 Text(e).font(.caption).foregroundColor(.orange)

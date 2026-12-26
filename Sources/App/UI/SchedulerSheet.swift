@@ -57,7 +57,7 @@ struct SchedulerSheet: View {
                 Divider()
 
                 if let id = selected, let idx = scheduler.actions.firstIndex(where: { $0.id == id }) {
-                    editor($scheduler.actions[idx])
+                    editor($scheduler.actions.row(idx))
                         .padding()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else {

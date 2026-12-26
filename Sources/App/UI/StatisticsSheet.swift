@@ -198,6 +198,7 @@ struct StatisticsSheet: View {
             let level = item.level == .ok ? "OK" : (item.level == .warn ? "WARNING" : "ERROR")
             return "[\(level)] \(item.title): \(item.detail)"
         }
+        let path = freeDiskPath, free = SlowDisk.run(key: "free:" + path, timeout: 1) { DiskSpace.freeBytes(at: path) }
         let report = """
         HongMix Diagnostic Report
         Generated: \(Date().formatted(date: .numeric, time: .standard))
@@ -209,7 +210,7 @@ struct StatisticsSheet: View {
         SRT links: \(allSRTStats.count)
         DeckLink available: \(mc_decklink_available() != 0 ? "yes" : "no")
         NDI runtime: \(mc_ndi_available() != 0 ? "loaded" : "not installed")
-        Free disk: \(String(format: "%.1f", Double(DiskSpace.freeBytes(at: freeDiskPath) ?? 0) / 1e9)) GB
+        Free disk: \(free.map { String(format: "%.1f GB", Double($0 ?? 0) / 1e9) } ?? "no answer")
         Thermal: \(String(describing: ProcessInfo.processInfo.thermalState))
 
         Preflight

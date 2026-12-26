@@ -184,17 +184,10 @@ struct VideoCuePlayerWindow: View {
         }
     }
 
-    /// Space/Esc pressed while typing in a field (the inspector's name, a number) belong to the field, not the show.
-    private func typingField() -> NSTextView? {
-        guard NSApp.currentEvent?.type == .keyDown,
-              let field = NSApp.keyWindow?.firstResponder as? NSTextView, field.isFieldEditor else { return nil }
-        return field
-    }
-
     private var keys: some View {
         VStack(spacing: 8) {
             Button {
-                if let field = typingField() { field.insertText(" ", replacementRange: field.selectedRange()); return }
+                if TypingKeys.toField() { return }   // Space pressed in a field (a name, a number) is typed there
                 cue.go()
             } label: {
                 Text("GO").font(.system(size: 34, weight: .heavy)).foregroundColor(.white)
@@ -202,16 +195,18 @@ struct VideoCuePlayerWindow: View {
                     .replayKey(Color(red: 0.16, green: 0.55, blue: 0.25), radius: 8)
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.space, modifiers: [])
+            .toolShortcut(.space)
             .disabled(!cue.list.cues.indices.contains(cue.selected))
             .help(L("다음 큐 시작 (스페이스)"))
             HStack(spacing: 8) {
                 key("◀", help: L("이전 큐 선택")) { cue.previous() }
                 key("STOP", help: L("현재 큐를 페이드아웃 (Esc)")) {
-                    if let field = typingField() { field.window?.makeFirstResponder(nil); return }   // Esc ends the typing
+                    if NSApp.currentEvent?.type == .keyDown, let field = NSApp.keyWindow?.firstResponder as? NSTextView, field.isEditable {
+                        field.window?.makeFirstResponder(nil); return
+                    }   // Esc ends the typing
                     cue.stop()
                 }
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(.cancelAction)      // STOP works whichever tool was clicked last: no other one uses Esc
                 key("▶", help: L("다음 큐 선택")) { cue.next() }
             }
         }
@@ -826,17 +821,16 @@ struct CueThumb: View {
     @Published private(set) var duration = 0.0
     private var generator: AVAssetImageGenerator?
     private var path = ""
-    private static let thumbQueue = DispatchQueue(label: "HongMix.cueStillThumb", qos: .userInitiated)
 
     func open(_ cue: VideoCue) {
         path = cue.path
         let url = URL(fileURLWithPath: cue.path)
         if cue.kind == .still {
             // 3.0.1: decoded beside main (a still on a disk that stopped answering froze the app), on one serial
-            // queue (a dead disk parks one thread, not one per click); the old cue's picture goes at once
+            // queue per disk (a dead disk parks one thread, not one per click); the old cue's picture goes at once
             image = nil
             let want = cue.path
-            Self.thumbQueue.async { [weak self] in
+            VolumeQueues.thumbs.async(want) { [weak self] in
                 var thumb: CGImage?
                 if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
                     thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -1007,13 +1001,13 @@ private struct CueOutputsPanel: View {
             .help(cue.list.frame(for: o.id).map { L("프레임: ") + ($0.path as NSString).lastPathComponent } ?? L("이 출력에 프레임 (오버레이 그림) 넣기"))
             Toggle(L("테스트 화면"), isOn: Binding(get: { cue.testCard.contains(o.id) }, set: { cue.setTestCard($0, output: o.id) }))
                 .toggleStyle(.button).controlSize(.small)
-            Button { InputCloseConfirm.close(o, engine: engine) } label: { Image(systemName: "trash") }
+            Button { InputCloseConfirm.close(o, engine: engine, returnCancels: true) } label: { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
                 .disabled(outputs.count < 2)
                 .help(outputs.count < 2 ? L("마지막 출력은 지울 수 없습니다") : L("이 출력 삭제"))
         }
         .contextMenu {
-            Button(L("이 출력 삭제"), role: .destructive) { engine.removeInput(o) }.disabled(outputs.count < 2)
+            Button(L("이 출력 삭제"), role: .destructive) { InputCloseConfirm.close(o, engine: engine, returnCancels: true) }.disabled(outputs.count < 2)
         }
     }
 
@@ -1028,8 +1022,12 @@ private struct CueOutputsPanel: View {
 
     /// One monitor per output: the old monitor goes off, the new one shows this output.
     private func put(_ o: InputSource, on s: NSScreen?) {
-        if let old = screen(of: o) { map.set(source: nil, for: old.screen) }
-        if let s { map.set(source: .input(o.id), for: s) }
+        func move() {
+            if let old = screen(of: o) { map.set(source: nil, for: old.screen) }
+            if let s { map.set(source: .input(o.id), for: s) }
+        }
+        guard let s, let now = map.assignment(for: s) else { return move() }
+        DelaySourceConfirm.pick(map.displayName(s), running: now.on, from: now.source, to: .input(o.id), engine: engine, go: move)
     }
 }
 
@@ -1164,7 +1162,7 @@ private struct CueListTabs: View {
                             Button(L("파일로 저장…")) { save(k) }
                             Button(L("패키지 만들기 (목록 + 미디어)…")) { package(k) }.disabled(packaging)
                             Button(L("미디어 다시 연결…")) { relink() }
-                            Button(L("목록 삭제"), role: .destructive) { cue.removeList(k) }.disabled(cue.lists.count < 2)
+                            Button(L("목록 삭제"), role: .destructive) { delete(k) }.disabled(cue.lists.count < 2)
                         }
                         .help(L("큐 목록 — 클릭: 이 목록에서 GO · 우클릭: 이름 · 삭제 (재생 중인 큐는 계속 재생)"))
                     }
@@ -1193,6 +1191,16 @@ private struct CueListTabs: View {
 }
 
 extension CueListTabs {
+    /// An empty list goes at once; one with cues asks (it cannot be brought back).
+    fileprivate func delete(_ k: Int) {
+        let ids = cue.allLists[k].cues.map(\.id)
+        guard UIRules.holdsWork(items: ids.count) else { cue.removeList(k); return }
+        LossConfirm.ask(Lf("큐 목록 '%@'을(를) 삭제할까요?", cue.listName(k)),
+                        Lf("큐 %@개가 지워지고 되돌릴 수 없습니다.", "\(ids.count)"), L("삭제")) {
+            if let i = cue.allLists.firstIndex(where: { $0.cues.map(\.id) == ids }) { cue.removeList(i) }
+        }
+    }
+
     fileprivate func save(_ k: Int) {
         let p = NSSavePanel()
         p.allowedContentTypes = [UTType(filenameExtension: VideoCueList.fileExtension) ?? .json]
@@ -1207,10 +1215,12 @@ extension CueListTabs {
         p.canChooseDirectories = true; p.canChooseFiles = false
         p.message = L("미디어가 있는 폴더를 고르세요 (하위 폴더도 찾습니다)")
         guard p.runModal() == .OK, let url = p.url else { return }
+        let paths = Set(cue.allLists.flatMap { $0.cues.map(\.path) })
         DispatchQueue.global(qos: .userInitiated).async {
             let files = VideoCueList.files(in: url)
+            let gone = paths.filter { !FileManager.default.fileExists(atPath: $0) }      // here: a disk that hangs must not stop main
             DispatchQueue.main.async {
-                let (found, missing) = cue.relink(using: files)
+                let (found, missing) = cue.relink(using: files, gone: gone)
                 let a = NSAlert()
                 a.messageText = Lf("미디어 %@개를 다시 연결했습니다.", "\(found)")
                 if missing > 0 { a.informativeText = Lf("아직 찾지 못한 파일: %@개", "\(missing)") }

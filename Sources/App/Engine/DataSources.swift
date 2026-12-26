@@ -239,6 +239,7 @@ final class DataSource: ObservableObject, Identifiable {
         case .badJSON: return L("JSON을 읽을 수 없음")
         case .pathNotFound(let p): return Lf("경로를 찾을 수 없음: %@", p)
         case .badXML: return L("XML을 읽을 수 없음")
+        case .notText: return L("텍스트 파일이 아닙니다")
         case .noRows: return L("반복되는 항목을 찾을 수 없음 — 경로에 행 요소 이름을 넣으세요")
         }
     }
@@ -281,16 +282,25 @@ final class DataSourceManager: ObservableObject {
     /// Sources with a title held back, and the row each source last wrote into its titles (for "pending row").
     private var heldSources: Set<UUID> = []
     private var appliedRow: [UUID: Int] = [:]
+    /// Titles on air whose row is gone from the data: they keep their text until they are off.
+    private var keptTitles: Set<UUID> = []
+    /// Titles off air that read the same source as a kept one: when one comes on air, the kept text is judged again.
+    private var besideKept: Set<UUID> = []
+    /// Titles the Title Desk wrote a card into (TAKE, UPDATE): no link tells whose name they show, their text does.
+    private var deskTitles: Set<UUID> = []
+    private var shown = DataShownRows()
 
     func start(engine: SwitcherEngine) {
         self.engine = engine
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)          // goes on while a menu is open or a fader is held
+        timer = t
     }
 
     private func tick() {
         let now = Date()
-        if !heldTitles.isEmpty, let e = engine, heldTitles.contains(where: { !e.isOnAir($0) }) { apply() }
+        releaseHeld()
         for s in sources {
             if now.timeIntervalSince(s.lastFetch) >= max(1, s.config.pollSeconds) {
                 s.fetch { [weak self] in self?.apply() }
@@ -303,18 +313,21 @@ final class DataSourceManager: ObservableObject {
     }
 
     /// Pushes the bound cells into the title fields (one document write per title, only when something changed).
-    func apply(force: Set<UUID> = []) {
+    func apply(force: Set<UUID> = [], coming: UUID? = nil) {
         guard let engine = engine else { return }
         var docs: [UUID: (TitleInput, TitleDocument)] = [:]
         heldTitles = []
         heldSources = []
-        var airCache: [UUID: Bool] = [:]
+        keptTitles = []
+        besideKept = []
+        // what is on air: looked up once, and only when a link needs it
+        lazy var seen = engine.allSeen()
+        lazy var air = airing(seen, engine).union([coming].compactMap { $0 })
         for b in bindings {
             guard let src = sources.first(where: { $0.id == b.sourceID }), src.loaded,
                   let t = engine.input(withID: b.inputID) as? TitleInput else { continue }
             if src.config.freezeOnAir {
-                let live = airCache[t.id] ?? engine.isOnAir(t.id)
-                airCache[t.id] = live
+                let live = seen.contains(t.id)      // (an overlay on its way out still shows the old row)
                 if live, !force.contains(t.id) {
                     heldTitles.insert(t.id); heldSources.insert(src.id)
                     if appliedRow[src.id] == nil { appliedRow[src.id] = src.config.row }    // a project opened while on air: what it shows is the saved row
@@ -323,6 +336,14 @@ final class DataSourceManager: ObservableObject {
             }
             var doc = docs[t.id]?.1 ?? t.document
             guard let idx = doc.fields.firstIndex(where: { $0.id == b.fieldID }) else { continue }
+            if !(src.failed && !src.config.keepLast),
+               shown.keeps(b, among: bindings, headers: src.headers, count: src.rows.count, selected: src.config.row,
+                           airs: { air.contains($0) }, onDesk: { deskShows(t, src, air, engine) }) {
+                keptTitles.insert(t.id)
+                besideKept.formUnion(bindings.filter { $0.sourceID == b.sourceID && $0.ofOneRow && $0.inputID != t.id && !air.contains($0.inputID) }.map(\.inputID))
+                besideKept.formUnion(deskTitles.filter { $0 != t.id && !air.contains($0) })
+                continue
+            }
             if b.target == .table {
                 // whole source: header row (when the table shows one) + every row; the selected row is highlighted
                 let header = doc.fields[idx].tableHeader ? [src.headers] : []
@@ -352,8 +373,27 @@ final class DataSourceManager: ObservableObject {
             }
             docs[t.id] = (t, doc)
         }
-        for (t, doc) in docs.values where t.document != doc { t.document = doc }
+        for (t, doc) in docs.values where t.document != doc { t.writeLive(doc) }
         for src in sources where src.loaded && !heldSources.contains(src.id) { appliedRow[src.id] = src.config.row }
+    }
+
+    /// On air, still leaving the picture, or itself the source of an output or a display. Not one that is only in Preview,
+    /// whoever shows Preview: the next CUT would put the old name on air.
+    private func airing(_ seen: Set<UUID>, _ e: SwitcherEngine) -> Set<UUID> { seen.union(e.allTakenDirectly()) }
+
+    /// A Title Desk card on air (or coming in) says the same name as the vanished row in `t`.
+    private func deskShows(_ t: TitleInput, _ s: DataSource, _ air: Set<UUID>, _ e: SwitcherEngine) -> Bool {
+        let on = deskTitles.filter { $0 != t.id && air.contains($0) }
+        guard !on.isEmpty else { return false }
+        let gone = bindings.filter { $0.inputID == t.id && $0.sourceID == s.id && $0.ofOneRow && !s.rows.indices.contains($0.rowIndex(selected: s.config.row)) }
+        guard let who = DataShownRows.who(gone, headers: s.headers, text: { f in t.document.fields.first { $0.id == f }?.text ?? "" }) else { return false }
+        return on.contains { id in (e.input(withID: id) as? TitleInput)?.document.fields.contains { $0.visible && DataShownRows.name($0.text) == who } == true }
+    }
+
+    /// The Title Desk wrote a card into this title and it is on air, or comes in now.
+    func deskWrote(_ title: UUID) {
+        deskTitles.insert(title)
+        if keptTitles.contains(where: { $0 != title }) { apply(coming: title) }
     }
 
     func add(_ c: DataSourceConfig) {
@@ -452,7 +492,31 @@ final class DataSourceManager: ObservableObject {
     }
 
     /// "Apply now": the title takes the waiting data although it is on air (the operator confirmed).
-    func applyPending(title: UUID) { apply(force: [title]) }
+    func applyPending(title: UUID) {
+        let gone = bindings.contains { b in
+            guard b.inputID == title, b.rowMode == .selected, b.rowOffset == 0, b.target != .allRows, b.target != .table,
+                  let s = sources.first(where: { $0.id == b.sourceID }) else { return false }
+            return !s.rows.indices.contains(s.config.row)
+        }
+        if gone { engine?.lastMessage = L("데이터에 이 행이 없어 글자를 바꾸지 않았습니다"); return }
+        apply(force: [title])
+    }
+
+    /// What was held for a title goes in as soon as it left the picture, not at the next second (media tick).
+    func releaseHeld() {
+        guard !heldTitles.isEmpty || !keptTitles.isEmpty, let e = engine else { return }
+        let seen = e.allSeen()
+        if !heldTitles.isSubset(of: seen) { apply(); return }
+        guard !keptTitles.isEmpty else { return }
+        let air = airing(seen, e)
+        if !keptTitles.isSubset(of: air) || !besideKept.isDisjoint(with: air) { apply() }
+    }
+    /// This title is about to come in (again): with the row chosen meanwhile, not the one before.
+    func takeHeld(_ title: UUID) {
+        if heldTitles.contains(title) || keptTitles.contains(title) { apply(force: [title]) }
+        // it may show the person a title on air has kept: that one goes empty before this one is seen
+        if besideKept.contains(title) { apply(force: [title], coming: title) }
+    }
 
     func refresh(_ s: DataSource) { s.fetch { [weak self] in self?.apply() } }
     func refreshAll() { for s in sources { refresh(s) } }
@@ -475,6 +539,8 @@ final class DataSourceManager: ObservableObject {
     func load(_ cfgs: [DataSourceConfig], _ binds: [DataBinding]) {
         sources = cfgs.map { DataSource($0) }
         bindings = binds
+        deskTitles = []
+        shown = DataShownRows(binds) { id in cfgs.first { $0.id == id }?.row }
         for s in sources { s.fetch { [weak self] in self?.apply() } }
     }
 }

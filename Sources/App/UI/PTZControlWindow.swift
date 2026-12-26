@@ -95,7 +95,8 @@ struct PTZControlWindow: View {
     /// Live picture of a PTZ camera input: number = its 1–9 key, red/green border = Program/Preview.
     private func cameraTile(_ i: InputSource, number: Int) -> some View {
         let selected = current?.id == i.id
-        let tally: Color? = engine.programID == i.id ? .red : (engine.previewID == i.id ? .green : nil)
+        let code = engine.tally(of: i)
+        let tally: Color? = code == 1 ? .red : (code == 2 ? .green : nil)
         return ZStack(alignment: .topLeading) {
             MonitorView(fps: 15) { i.monitorFrame() }
                 .aspectRatio(16 / 9, contentMode: .fit)
@@ -355,7 +356,16 @@ struct HoldButton: View {
             .background(RoundedRectangle(cornerRadius: 5).fill(down ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.2)))
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in if !down { down = true; press() } }
-                .onEnded { _ in down = false; release() })
+                .onEnded { _ in letGo() })
+            // the release can be missed (window gone or left while held): the lens must not run on
+            .onDisappear { letGo() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in letGo() }
+    }
+
+    private func letGo() {
+        guard down else { return }
+        down = false
+        release()
     }
 }
 
@@ -407,6 +417,8 @@ final class PTZKeyboard: ObservableObject {
         }
         return true
     }
+
+    func holds(_ code: UInt16) -> Bool { held.contains(code) }
 
     func keyUp(_ code: UInt16) -> Bool {
         guard Self.handled.contains(code) else { return false }
@@ -463,13 +475,15 @@ struct PTZKeyCatcher: NSViewRepresentable {
     func makeNSView(context: Context) -> CatcherView {
         let v = CatcherView()
         v.keys = keys
+        v.tool = context.environment.viewerTool
         return v
     }
 
-    func updateNSView(_ v: CatcherView, context: Context) { v.keys = keys }
+    func updateNSView(_ v: CatcherView, context: Context) { v.keys = keys; v.tool = context.environment.viewerTool }
 
     final class CatcherView: NSView {
         var keys: PTZKeyboard?
+        var tool: ToolKind?
         private var monitor: Any?
         private var resign: NSObjectProtocol?
 
@@ -488,12 +502,23 @@ struct PTZKeyCatcher: NSViewRepresentable {
             }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] ev in
                 guard let self, let keys = self.keys, ev.window === self.window, w.isKeyWindow else { return ev }
+                // before the two checks below: a key let go in a text field or with Command down must still stop
+                let typing = w.firstResponder is NSText
+                let gate = PTZKeyGate.of(keyUp: ev.type == .keyUp, held: ev.type == .keyUp && keys.holds(ev.keyCode),
+                                         flagsChanged: ev.type == .flagsChanged,
+                                         modified: !ev.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                                         typing: typing)
+                if gate == .release { _ = keys.keyUp(ev.keyCode); return typing ? ev : nil }
+                if gate == .stop { keys.stopAll(); return ev }
                 // typing in a text field (preset name) keeps its keys; Esc / Return leave the field
-                if w.firstResponder is NSText {
+                if typing {
                     if ev.type == .keyDown && (ev.keyCode == 53 || ev.keyCode == 36) { w.makeFirstResponder(self); return ev.keyCode == 53 ? nil : ev }
                     return ev
                 }
-                if ev.modifierFlags.intersection([.command, .control, .option]).isEmpty == false { return ev }
+                if gate == .pass { return ev }
+                // ToolViewer: another tool was clicked last (a key still held is released as usual)
+                if ev.type == .keyDown && !ToolKeys.shared.allows(self.tool) { return ev }
+                if ev.type == .keyDown && ShortcutManager.shared.claim(ev) != nil { return ev }   // the operator's shortcut
                 switch ev.type {
                 case .keyDown: return keys.keyDown(ev.keyCode, isRepeat: ev.isARepeat, shift: ev.modifierFlags.contains(.shift)) ? nil : ev
                 case .keyUp: return keys.keyUp(ev.keyCode) ? nil : ev

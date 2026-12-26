@@ -312,10 +312,10 @@ final class TestSignalInput: InputSource {
         let r = CGRect(x: cx - W * Self.boxW / 2, y: H * Self.boxY - H * Self.boxH / 2, width: W * Self.boxW, height: H * Self.boxH)
         let cg = flip(r)
         ctx.setFillColor(lit ? Self.green : Self.plate)
-        ctx.fill(cg)
+        TitleInk.paint { ctx.fill(cg) }
         ctx.setStrokeColor(lit ? Self.white : Self.dim)
         ctx.setLineWidth(max(2, H * 0.005))
-        ctx.stroke(cg.insetBy(dx: H * 0.003, dy: H * 0.003))
+        TitleInk.paint { ctx.stroke(cg.insetBy(dx: H * 0.003, dy: H * 0.003)) }
         text(ctx, letter, size: H * 0.19, at: CGPoint(x: cx, y: H * Self.boxY), align: 0,
              ink: lit ? Self.white : Self.dim, plate: Self.clear, bold: true)
     }
@@ -398,7 +398,7 @@ final class TestSignalInput: InputSource {
     // MARK: Drawing helpers (top-left coordinates in, CG bottom-left out)
 
     private func flip(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: CGFloat(size.h) - r.maxY, width: r.width, height: r.height) }
-    private func fill(_ ctx: CGContext, _ r: CGRect) { ctx.fill(flip(r)) }
+    private func fill(_ ctx: CGContext, _ r: CGRect) { TitleInk.paint { ctx.fill(flip(r)) } }
 
     private func font(_ size: CGFloat, mono: Bool, bold: Bool) -> CTFont {
         let key = Int(size * 10) * 4 + (mono ? 1 : 0) + (bold ? 2 : 0)
@@ -422,9 +422,9 @@ final class TestSignalInput: InputSource {
         if plate.alpha > 0 {
             let pad = size * 0.18
             ctx.setFillColor(plate)
-            ctx.fill(CGRect(x: x - pad, y: y - b.height / 2 - pad, width: b.width + pad * 2, height: b.height + pad * 2))
+            TitleInk.paint { ctx.fill(CGRect(x: x - pad, y: y - b.height / 2 - pad, width: b.width + pad * 2, height: b.height + pad * 2)) }
         }
         ctx.textPosition = CGPoint(x: x - b.minX, y: y - b.height / 2 - b.minY)
-        CTLineDraw(line, ctx)
+        TitleInk.line(line, ctx)
     }
 }

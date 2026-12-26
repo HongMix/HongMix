@@ -37,6 +37,11 @@ class CallbackInput: InputSource {
             guard let user = user else { return }
             Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue().audio.noteDue(in: dueIn == Int64.min ? nil : Double(dueIn) / 1_000_000)
         }
+        cb.on_audio_pts = { user, pts in
+            guard let user = user else { return }
+            let me = Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue()
+            me.audio.noteStamp(Double(pts) / 1e6, pictureOffset: me.video.pictureClockOffset)
+        }
         cb.on_audio_presence = { user, present in
             guard let user = user else { return }
             Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue().noteAudioTrack(present != 0)
@@ -75,6 +80,15 @@ final class FFmpegInput: CallbackInput {
         config.url = queuedListPath
         queuedListIndex = nil; queuedEndAt = nil
     }
+    /// The item that comes after the one playing now, -1 = none.
+    private var following: Int { playlistIndex + 1 < playlist.count ? playlistIndex + 1 : (looping && !playlist.isEmpty ? 0 : -1) }
+    /// Takes back the file that was handed over for the change. false = it plays already.
+    private func takeBackQueued() -> Bool {
+        var had: Int32 = 0
+        withHandle { h in had = mc_input_cancel_next(h) }
+        if had != 0 { queuedListIndex = nil; queuedEndAt = nil }
+        return had != 0
+    }
     /// PR #71: a seek / restart in the tail of a List item now replays the SAME file (C side). Its position
     /// dropping below 0.5 s then is not the hand-off to the queued item — don't advance for a moment.
     private var listAdvanceHoldUntil: CFTimeInterval = 0
@@ -82,6 +96,7 @@ final class FFmpegInput: CallbackInput {
     override init(config: InputConfig) {
         super.init(config: config)
         playlist = config.playlist
+        upright = config.uprightFile
         playlistIndex = max(0, min(config.playlistIndex, max(0, config.playlist.count - 1)))
         if playlist.indices.contains(playlistIndex) { self.config.url = playlist[playlistIndex] }
         conformObserver = NotificationCenter.default.addObserver(forName: .hongMixRateConformChanged, object: nil,
@@ -95,28 +110,90 @@ final class FFmpegInput: CallbackInput {
         var c = super.currentConfig()
         c.playlist = playlist
         c.playlistIndex = playlistIndex
+        c.uprightFile = upright
         return c
     }
 
-    /// Jump to item `index` of the list (0-based). Keeps showing the last frame until the new file is up.
-    func selectItem(_ index: Int, play: Bool = true) {
-        guard playlist.indices.contains(index) else { return }
-        playlistIndex = index
-        config.url = playlist[index]
+    /// The file is shown turned and with square pixels as it says (phone video, anamorphic). Off in projects saved before
+    /// this setting existed, where such a clip may have been turned by hand. Changing it opens the file again where it is.
+    @Published var upright = false { didSet { if upright != oldValue, opened { openAgain(at: position) } } }
+    private var opened: Bool { handleLock.lock(); defer { handleLock.unlock() }; return handle != nil }
+
+    /// handleLock: +1 per `stop`. An opening that began before a stop must not leave a decoder behind in a removed input.
+    private var stops = 0
+
+    /// Closes the decoder in the background and opens `config.url`. The last picture stays until the new one is up.
+    func openAgain(at seconds: Double? = nil) {
+        audio.clear()                                 // at once: what is left of the old sound must not count as the new file's
         queuedListIndex = nil; queuedEndAt = nil      // what was handed over goes with the old player
-        let old: OpaquePointer?
-        handleLock.lock(); old = handle; handle = nil; pendingSeekUs = nil; handleLock.unlock()
-        position = 0
+        failureSeen = false
+        handleLock.lock()
+        let old = handle, before = stops
+        handle = nil
+        pendingSeekUs = seconds.map { Int64(max(0, $0) * 1_000_000) }
+        handleLock.unlock()
         // strong self until the old handle is closed: its threads call back into self (passUnretained)
         listQueue.async { [self] in
             if let h = old { mc_input_close(h) }
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
+                self.handleLock.lock(); let gone = self.stops != before; self.handleLock.unlock()
+                guard !gone else { return }
                 self.audio.clear()
                 self.start()
-                if play && !self.playing { self.playing = true }
             }
         }
+    }
+
+    // MARK: Files that cannot be opened or read
+    private var failureSeen = false          // the decoder has ended on an error: Play, Restart and a seek open the file again
+    private var failedInRow = 0              // List: files that could not be opened, one after another
+
+    private func fileFailed(opened: Bool) {
+        failureSeen = true
+        // the List had gone on to the next file by itself, unless that one is still waiting
+        if let q = queuedListIndex, !takeBackQueued() { listMovedOn(q) }
+        guard playing else { return }        // the reason stands on the input; Play tries again
+        let file = (config.url as NSString).lastPathComponent
+        failedInRow += 1
+        let next = isList ? following : -1
+        if next >= 0, failedInRow < playlist.count {
+            let msg = Lf("⚠︎ %@: 열 수 없는 파일을 건너뜁니다 — %@", name, file)
+            AppLog.warn(msg)
+            SwitcherEngine.main?.lastMessage = msg
+            playItem(next)
+            return
+        }
+        if isList {
+            let msg = next >= 0 ? Lf("⚠︎ %@: 목록의 파일을 하나도 열 수 없어 멈췄습니다 — %@", name, file)
+                                : Lf("⚠︎ %@: 목록의 마지막 파일을 열 수 없습니다 — %@", name, file)
+            AppLog.warn(msg)
+            SwitcherEngine.main?.lastMessage = msg
+        }
+        failedInRow = 0
+        playing = false
+        if opened || (isList && next < 0) { emit(.completion) }      // it played up to there / the List has ended
+    }
+
+    override var holdsPicture: Bool {
+        var holds: Int32 = 0
+        withHandle { h in holds = mc_input_holds_picture(h) }
+        return holds != 0
+    }
+
+    /// Jump to item `index` of the list (0-based). Keeps showing the last frame until the new file is up.
+    func selectItem(_ index: Int, play: Bool = true) {
+        failedInRow = 0
+        playItem(index, play: play)
+    }
+
+    private func playItem(_ index: Int, play: Bool = true) {
+        guard playlist.indices.contains(index) else { return }
+        playlistIndex = index
+        config.url = playlist[index]
+        position = 0
+        openAgain()
+        if play && !playing { playing = true }
     }
 
     func nextItem() {
@@ -214,10 +291,12 @@ final class FFmpegInput: CallbackInput {
     /// After a restart request the C thread still reports "finished" until it wakes up; ignore it briefly
     /// so the poll doesn't pause the clip again (that left a finished clip frozen on air).
     private var restartGraceUntil: CFTimeInterval = 0
+    private var restartedAt: CFTimeInterval = 0      // main
 
     override func applyTransport() {
         // vMix: Play (or Auto Play on a cut) on a clip that already reached its end starts it over. The C
         // thread waits at the end for a restart/seek, so un-pausing alone would never resume it.
+        if playing, failureSeen { openAgain(); return }      // `start` calls this again
         if playing, supportsTransport, CACurrentMediaTime() > restartGraceUntil {
             var pos: Int64 = 0, dur: Int64 = 0, fin: Int32 = 0
             withHandle { h in mc_input_get_position(h, &pos, &dur, &fin) }
@@ -272,20 +351,32 @@ final class FFmpegInput: CallbackInput {
         return 1
     }
 
-    private var endSeenAt: CFTimeInterval?
-    private var tailPos = -1.0, tailPosAt: CFTimeInterval = 0
     override func pollPosition() {
         guard supportsTransport else { return }
         var pos: Int64 = 0, dur: Int64 = 0
         var finished: Int32 = 0
-        withHandle { h in mc_input_get_position(h, &pos, &dur, &finished) }
+        var failed: Int32 = 0
+        withHandle { h in
+            mc_input_get_position(h, &pos, &dur, &finished)
+            failed = mc_input_open_failed(h)
+        }
+        if failed != 0 {
+            if !failureSeen { fileFailed(opened: failed == 2) }
+            return
+        }
         let p = Double(pos) / 1_000_000, d = Double(dur) / 1_000_000
+        if finished != 0 || p > 0.5 { failedInRow = 0 }
+        // the List changed after its next file was handed over (deleted, moved, Loop off): not that one any more
+        if let q = queuedListIndex {
+            let n = isList ? following : -1
+            if n >= 0, playlist[n] == queuedListPath { if n != q { queuedListIndex = n } } else { _ = takeBackQueued() }
+        }
         // Gapless list hand-off: let the existing FFmpeg thread know the next URL before EOF. It keeps
         // the same callbacks and audio ring, so opening the next demuxer does not pay a thread/UI restart.
         // Mixed 4K/1080p and 44.1/48 kHz lists need enough time to open the next demuxer, create
         // VideoToolbox/audio converters and warm the disk cache before the on-air hand-off.
         if isList, playing, finished == 0, d > 0, d - p < 5.0, queuedListIndex == nil {     // (ended already: nextItem below)
-            let next = playlistIndex + 1 < playlist.count ? playlistIndex + 1 : (looping ? 0 : -1)
+            let next = following
             if next >= 0 {
                 queuedListIndex = next; queuedListPath = playlist[next]
                 playlist[next].withCString { path in withHandle { mc_input_queue_next($0, path) } }
@@ -299,24 +390,11 @@ final class FFmpegInput: CallbackInput {
             let now = CACurrentMediaTime()
             if queuedEndAt == nil { queuedEndAt = now } else if now - (queuedEndAt ?? now) > 1 { listMovedOn(queued) }
         } else { queuedEndAt = nil }
-        if abs(position - p) > 0.05 { position = p }
+        let before = abs(p - max(0, markIn)) > 0.6 && CACurrentMediaTime() - restartedAt < 0.5      // the decoder has not restarted yet
+        if abs(position - p) > 0.05, !before { position = p }
         if duration != d { duration = d }
-        // The demuxer reaches the end while ~0.5 s of frames are still queued for display. Pausing at that
-        // moment froze every clip (and stinger) before its last frames: wait until the last frame is shown,
-        // or 1 s at most (2.3.5).
-        var tailShown = true
-        if finished != 0 && playing && !isList {
-            let now = CACurrentMediaTime()
-            if endSeenAt == nil { endSeenAt = now }
-            // 3.0.2: within 0.1 s of the end there are still up to five pictures to come. With a picture in the file, wait
-            // until the position has stood still from one look to the next (0.05 s apart): then the last one is out.
-            if p != tailPos { tailPos = p; tailPosAt = now }
-            let still = video.nominalFPS <= 1 || now - tailPosAt >= 0.04
-            tailShown = (d > 0 && p >= d - 0.1 && still) || now - (endSeenAt ?? now) > 1.0
-        } else if finished == 0 {
-            endSeenAt = nil; tailPos = -1
-        }
-        if finished != 0 && playing && tailShown && queuedListIndex == nil && CACurrentMediaTime() > restartGraceUntil {
+        // "finished" comes once the last picture and the last sound are out (handle_end in mc_input.c)
+        if finished != 0 && playing && queuedListIndex == nil && CACurrentMediaTime() > restartGraceUntil {
             if isList && (playlistIndex + 1 < playlist.count || looping) {
                 nextItem()            // List input: next file
             } else {
@@ -329,10 +407,14 @@ final class FFmpegInput: CallbackInput {
     override func seek(seconds: Double) {
         if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         let us = Int64(max(0, seconds) * 1_000_000)
-        audio.clear() // discard pre-seek PCM; the C scheduler restarts from the requested media PTS
+        restartedAt = 0
+        if failureSeen { openAgain(at: seconds); return }
         handleLock.lock()
         if let h = handle { mc_input_seek(h, us); pendingSeekUs = nil } else { pendingSeekUs = us }
         handleLock.unlock()
+        // discard pre-seek PCM. After the request: from then on the decoder hands on no more old sound (a piece that came between
+        // the two was played: a click)
+        audio.clear()
     }
 
     override func start() {
@@ -348,14 +430,22 @@ final class FFmpegInput: CallbackInput {
         cfg.realtime = -1
         cfg.low_latency = config.lowLatency ? 1 : 0
         cfg.hwaccel = config.hardwareDecode ? 1 : 0
+        cfg.upright = upright ? 1 : 0
         cfg.timeout_ms = 5000
         cfg.catch_up = LivePictureClock.enabled ? 1 : 0
         let cb = makeCallbacks()
+        failureSeen = false
+        handleLock.lock(); let before = stops; handleLock.unlock()
         let h = url.withCString { ptr -> OpaquePointer? in
             cfg.url = ptr
             return mc_input_open(&cfg, cb)
         }
         handleLock.lock()
+        if stops != before {         // stopped (removed) meanwhile on another thread
+            handleLock.unlock()
+            if let h { mc_input_close(h) }
+            return
+        }
         handle = h
         // a seek asked for before the decoder existed (see pendingSeekUs); a new handle starts unpaused at 0
         if let h, let us = pendingSeekUs { mc_input_seek(h, us); pendingSeekUs = nil }
@@ -370,6 +460,7 @@ final class FFmpegInput: CallbackInput {
         let h = handle
         handle = nil
         pendingSeekUs = nil
+        stops &+= 1
         handleLock.unlock()
         if let h = h { mc_input_close(h) }
         video.clear()
@@ -379,8 +470,14 @@ final class FFmpegInput: CallbackInput {
     override func restart() {
         if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         restartGraceUntil = CACurrentMediaTime() + 1.0
+        restartedAt = CACurrentMediaTime()
+        position = max(0, markIn)      // still at its end, the cut that waits for it restarted it once more
+        if failureSeen { openAgain() }
         // no decoder yet: the one `start` opens begins at the start point anyway; drop an older queued seek
         if !withHandle({ h in mc_input_restart(h) }) { handleLock.lock(); pendingSeekUs = nil; handleLock.unlock() }
+        // the old sound in the buffer (100 ms) was played on after the restart: the new one came that much late and jumped twice.
+        // After the request, as in `seek`.
+        audio.clear()
         if supportsTransport && !playing { playing = true }
     }
 }
@@ -572,16 +669,23 @@ final class DeckLinkInput: CallbackInput {
     override func start() {
         guard handle == nil else { return }
         waitingForDevice = false
-        open(index: config.deckLinkIndex)
-        deviceName = OutputChannel.deckLinkName(at: config.deckLinkIndex)
+        deviceName = config.deckLinkName.isEmpty ? nil : config.deckLinkName
+        if let dev = DeckLinkDevice.locate(name: config.deckLinkName, id: config.deckLinkID, index: config.deckLinkIndex) {
+            open(dev)
+            deviceName = dev.name.isEmpty ? nil : dev.name
+        } else {
+            postStatus(Int32(MC_STATE_ERROR), DeckLinkDevice.missing(config.deckLinkName))      // never another connector
+            waitingForDevice = DeckLinkHotplug.enabled      // plugged in later: opened then
+        }
         if DeckLinkHotplug.enabled { DeckLinkHotplug.shared.register(input: self) }
     }
 
-    private func open(index: Int) {
+    private func open(_ dev: DeckLinkDevice) {
         var err = [CChar](repeating: 0, count: 256)
         DeckLinkCloser.drain()     // an unplug close still running finishes first
-        handle = mc_decklink_in_open(Int32(index), makeCallbacks(), &err, Int32(err.count))
-        if handle == nil { postStatus(Int32(MC_STATE_ERROR), String(cString: err)) }
+        handle = mc_decklink_in_open(Int32(dev.index), makeCallbacks(), &err, Int32(err.count))
+        if handle == nil { postStatus(Int32(MC_STATE_ERROR), String(cString: err)); return }
+        (config.deckLinkIndex, config.deckLinkName, config.deckLinkID) = (dev.index, dev.name, dev.id)
     }
 
     /// 2.9.4 (`decklinkHotplugRecover`, off by default, untested on hardware): the device was unplugged → close and
@@ -589,9 +693,8 @@ final class DeckLinkInput: CallbackInput {
     func deckLinkHotplug(arrived: Bool, name: String) {
         guard DeckLinkHotplug.enabled, name == deviceName else { return }
         if !arrived {
-            guard let h = handle else { return }
-            handle = nil
-            DeckLinkCloser.close { mc_decklink_in_close(h) }     // 2.9.5: the card is gone; the SDK may be slow to let go
+            guard handle != nil else { return }
+            closeHandle()     // 2.9.5: the card is gone; the SDK may be slow to let go
             waitingForDevice = true
             postStatus(Int32(MC_STATE_ERROR), L("DeckLink 장치 분리됨 — 다시 연결되면 자동으로 복구합니다"))
             return
@@ -599,9 +702,8 @@ final class DeckLinkInput: CallbackInput {
         guard waitingForDevice else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.waitingForDevice, self.handle == nil else { return }
-            let idx = Int(mc_decklink_find_device(name, Int32(self.config.deckLinkIndex)))
-            guard idx >= 0 else { return }
-            self.open(index: idx)     // config.deckLinkIndex stays as saved
+            guard let dev = DeckLinkDevice.locate(name: self.config.deckLinkName, id: self.config.deckLinkID, index: self.config.deckLinkIndex) else { return }
+            self.open(dev)
             if self.handle != nil {
                 self.waitingForDevice = false     // a failed reopen keeps waiting for the next arrival
                 AppLog.info("DeckLink input reopened: \(name)")
@@ -612,14 +714,23 @@ final class DeckLinkInput: CallbackInput {
     private func closeHandle() {
         if let h = handle {
             handle = nil
-            mc_decklink_in_close(h)
+            // self stays until its callbacks have ended (passUnretained)
+            DeckLinkCloser.close { [self] in withExtendedLifetime(self) { mc_decklink_in_close(h) } }
         }
+    }
+
+    /// Before `stop` runs in the background: an input opened right after this one (the same connector with other settings,
+    /// the next project) waits in `open` until the card is free, instead of finding it in use.
+    override func willStop() {
+        waitingForDevice = false
+        closeHandle()
     }
 
     override func stop() {
         waitingForDevice = false
         DeckLinkHotplug.shared.unregister(input: self)
         closeHandle()
+        DeckLinkCloser.drain()
         video.clear()
         audio.clear()
     }
@@ -643,6 +754,9 @@ final class ColorInput: InputSource {
             let alpha = ColorInput.alpha(spec)
             for y in 0..<h {
                 let row = p + y * stride
+                // The picture changes only where a band of the bars begins: every other row is a copy of the one above
+                // (reading the colour's name for each of 2 million pixels held the interface for 0.2 s per colour input).
+                if y != 0, y != h * 2 / 3, y != h * 3 / 4 { memcpy(row, row - stride, w * 4); continue }
                 for x in 0..<w {
                     let (r, g, b) = ColorInput.pixel(spec: spec, x: x, y: y, w: w, h: h)
                     // premultiplied BGRA
@@ -714,7 +828,6 @@ final class ImageInput: InputSource {
     override var alphaPremultiplied: Bool { true }
     /// Reading a file can block for long (a NAS that hangs, macOS asking for folder access): never on the
     /// main thread, or the whole app hangs at launch while a session restores.
-    private static let loadQueue = DispatchQueue(label: "HongMix.imageLoad", qos: .userInitiated)
     private static let syncLock = NSLock()
     nonisolated(unsafe) private static var syncLoading: Set<String> = []   // under syncLock
     private var loadGen = 0                  // under genLock: only the newest start() may show its picture
@@ -736,7 +849,7 @@ final class ImageInput: InputSource {
             let busy = Self.syncLoading.contains(path)
             if !busy { Self.syncLoading.insert(path) }
             Self.syncLock.unlock()
-            if busy { Self.loadQueue.async { [weak self] in self?.load(path, gen: gen) }; return }
+            if busy { VolumeQueues.pictures.async(path) { [weak self] in self?.load(path, gen: gen) }; return }
             let done = DispatchSemaphore(value: 0)
             DispatchQueue.global(qos: .userInteractive).async { [self] in
                 load(path, gen: gen)
@@ -747,7 +860,7 @@ final class ImageInput: InputSource {
             return
         }
         postStatus(Int32(MC_STATE_CONNECTING), L("불러오는 중…"))
-        Self.loadQueue.async { [weak self] in self?.load(path, gen: gen) }
+        VolumeQueues.pictures.async(path) { [weak self] in self?.load(path, gen: gen) }
     }
 
     private func load(_ path: String, gen: Int) {
@@ -804,6 +917,7 @@ final class CameraInput: InputSource {
         super.init(config: config)
         video.useNativeMonitorFrame = true
         video.frameSync = InputFrameSync.captureEnabled
+        video.showsInOrder = true
     }
 
     /// The same rate: 60.00 for 59.94, 30.00 for 29.97.
@@ -812,29 +926,12 @@ final class CameraInput: InputSource {
     /// (or the closest lower one, e.g. 30 for 59.94) and lock the frame duration, so the camera
     /// doesn't slow down in low light (that causes periodic repeated frames = judder).
     static func lockFrameRate(_ dev: AVCaptureDevice, programFPS: Double) {
-        // Many HDMI capture cards offer 60.00 or 30.00 only, never 59.94: the same rate within 0.2 % counts as the program rate.
-        // Nothing near at all (24p on such a card): the slowest rate above the program's, so no picture is lost, else the fastest.
-        // Before, such a device kept its own default, 20 fps on one card.
-        let rates = dev.formats.filter { let d = CMVideoFormatDescriptionGetDimensions($0.formatDescription); return d.width <= 1920 && d.height <= 1080 && d.width > d.height }
-            .flatMap { $0.videoSupportedFrameRateRanges.map(\.maxFrameRate) }
-        let wanted = [programFPS, programFPS * 2] + (programFPS > 50 ? [programFPS / 2] : [])      // twice: 25p from a card at 50 takes every other picture, evenly
-            + [rates.filter { $0 >= programFPS }.min() ?? rates.max()].compactMap { $0 }
-        var best: (AVCaptureDevice.Format, AVFrameRateRange, Double)?
-        for want in wanted {
-            for f in dev.formats {
-                let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
-                guard d.width <= 1920, d.height <= 1080, d.width > d.height else { continue }
-                for r in f.videoSupportedFrameRateRanges where near(r, want) {
-                    let area = Double(d.width) * Double(d.height)
-                    let had = best.map { let b = CMVideoFormatDescriptionGetDimensions($0.0.formatDescription); return Double(b.width) * Double(b.height) } ?? 0
-                    func off(_ r: AVFrameRateRange) -> Double { max(0, want - r.maxFrameRate, r.minFrameRate - want) }
-                    if area > had || area == had && best != nil && off(r) < off(best!.1) {
-                        best = (f, r, want)
-                    }
-                }
-            }
-            if best != nil { break }
-        }
+        // Which one: CaptureRate. Before, a device without a near rate kept its own default, 20 fps on one card.
+        let all = dev.formats.flatMap { f in f.videoSupportedFrameRateRanges.map { (format: f, range: $0) } }
+        let best = CaptureRate.pick(all.map { m in
+            let d = CMVideoFormatDescriptionGetDimensions(m.format.formatDescription)
+            return .init(width: Int(d.width), height: Int(d.height), min: m.range.minFrameRate, max: m.range.maxFrameRate)
+        }, program: programFPS).map { (all[$0.index].format, all[$0.index].range, $0.rate) }
         guard let (fmt, range, fps) = best, (try? dev.lockForConfiguration()) != nil else { return }
         dev.activeFormat = fmt
         // exact NTSC rates use 1001 timescales (29.97 = 1001/30000)
@@ -913,10 +1010,11 @@ final class CameraInput: InputSource {
         return false
     }
 
-    private func applyCaptureFormat(_ dev: AVCaptureDevice) {
-        if config.cameraFormat.isEmpty || !CameraInput.applyFormat(dev, config.cameraFormat) {
-            CameraInput.lockFrameRate(dev, programFPS: VideoSlot.programFPS)
-        }
+    /// False = automatic (none chosen, or the device can't do it).
+    @discardableResult private func applyCaptureFormat(_ dev: AVCaptureDevice) -> Bool {
+        if !config.cameraFormat.isEmpty && CameraInput.applyFormat(dev, config.cameraFormat) { return true }
+        CameraInput.lockFrameRate(dev, programFPS: VideoSlot.programFPS)
+        return false
     }
 
     private var session: AVCaptureSession?            // queue
@@ -1003,12 +1101,20 @@ final class CameraInput: InputSource {
 
     override func start() {
         guard queue.sync(execute: { session == nil }) else { return }
+        _ = CameraInput.plugs        // before `watch`: it is asked first
         active = true
         deviceLabel = name
+        claim { $0 = Claim(saved: .init(id: config.cameraID, serial: CameraMatch.realSerial(config.cameraSerial))) }
+        let guess = CACurrentMediaTime() + 3
+        queue.async { self.guessFrom = guess; self.strangers = [] }
         watch.start(ids: { [weak self] in
             guard let self = self else { return [] }
-            return [self.config.cameraID, self.config.audioDeviceID].filter { !$0.isEmpty }
-        }, onChange: { [weak self] in self?.reopen(after: 0.5) })
+            let open = self.openedCamera
+            let sound = self.config.audioDeviceID        // at another USB port its sound has another id too, and may be listed after its picture
+            let moved = open.isEmpty || self.config.cameraID.isEmpty ? sound : CameraMatch.audioID(sound, from: self.config.cameraID, to: open)
+            return [!open.isEmpty ? open : self.config.cameraID.isEmpty ? self.watch.openedDefault : self.config.cameraID, sound, moved == sound ? "" : moved].filter { !$0.isEmpty }
+        }, anyOf: config.cameraID.isEmpty ? .video : nil, onChange: { [weak self] id, here in self?.deviceChanged(id, connected: here) },
+           onAny: { [weak self] id, here in self?.cameraSeen(id, connected: here) })
         AVCaptureDevice.requestAccess(for: .video) { granted in
             guard granted else {
                 self.postStatus(Int32(MC_STATE_ERROR), L("카메라 권한이 거부됨 (시스템 설정 > 개인정보 보호)"))
@@ -1024,39 +1130,359 @@ final class CameraInput: InputSource {
         }
     }
 
+    // MARK: which camera (CameraMatch)
+
+    /// What each started camera input was saved with, and the camera it has open ("" = none).
+    private struct Claim { var saved: CameraMatch.Camera, opened = "" }
+    private static let claimsLock = NSLock()
+    nonisolated(unsafe) private static var claims: [ObjectIdentifier: Claim] = [:]         // claimsLock
+    private func claim(_ change: (inout Claim?) -> Void) {
+        CameraInput.claimsLock.withLock { change(&CameraInput.claims[ObjectIdentifier(self)]) }
+    }
+    private var openedCamera: String { CameraInput.claimsLock.withLock { CameraInput.claims[ObjectIdentifier(self)]?.opened ?? "" } }
+    private var strangers: Set<String> = []            // queue: cameras of the same model that were there together with the right one
+    private var guessFrom: CFTimeInterval = 0          // queue: no guess before all inputs of a project have started
+
+    /// Queue. `present`: also for the caller, so that both go by the same list.
+    private func findCamera(_ devices: [AVCaptureDevice]) -> (found: CameraMatch.Found, present: [CameraMatch.Camera]) {
+        let all = CameraInput.claimsLock.withLock { CameraInput.claims }
+        guard let mine = all[ObjectIdentifier(self)] else { return (.missing, []) }
+        let others = all.filter { $0.key != ObjectIdentifier(self) }.map(\.value)
+        let present = devices.map { d in
+            CameraMatch.Camera(id: d.uniqueID, serial: CameraMatch.sameModel(d.uniqueID, mine.saved.id) ? USBSpeed.serial(cameraID: d.uniqueID) : "")
+        }
+        return (CameraMatch.find(mine.saved, others: others.map(\.saved).filter { !$0.id.isEmpty },
+                                 opened: Set(others.filter { $0.saved.id.isEmpty }.map(\.opened)), strangers: strangers, present: present), present)
+    }
+
+    /// A camera was plugged in or pulled out. This input opens again only if that changes which camera is its own.
+    private func cameraSeen(_ id: String, connected: Bool) {
+        queue.async {
+            guard connected else { self.strangers.remove(id); return }
+            guard self.active, CameraMatch.sameModel(id, self.config.cameraID) else { return }
+            let open = self.openedCamera
+            if self.session == nil || open.isEmpty { self.reopen(after: 0.5); return }
+            guard id != open else { return }
+            switch self.findCamera(CameraInput.videoDevices()).found {
+            case .at(let now) where now != open, .moved(let now) where now != open:
+                // the one that took its place works: a good picture is not closed on air. Pulling this one out, or a fault of it, goes back
+                if let s = self.session, self.delivers(s) {
+                    let text = Lf("%@: 원래 카메라가 다시 연결됐습니다. 지금 카메라를 계속 씁니다. 지금 카메라를 뽑으면 원래 카메라로 돌아갑니다.", self.deviceLabel)
+                    DispatchQueue.main.async { SwitcherEngine.main?.lastMessage = "⚠︎ " + text }
+                } else { self.reopen(after: 0.5) }
+            default: self.strangers.insert(id)
+            }
+        }
+    }
+
+    /// One of this input's devices came or went. Its camera may be open and fine already (this comes a little after macOS lists it).
+    private func deviceChanged(_ id: String, connected: Bool) {
+        queue.async {
+            if connected, id == self.openedCamera, let s = self.session, self.delivers(s) { return }
+            self.reopen(after: 0.5)
+        }
+    }
+
     /// Rebuild the session on the capture queue (coalesced).
-    private func reopen(after delay: Double) {
+    private func reopen(after delay: Double, retry: Bool = false) {
         queue.async {
             guard self.active, !self.reopenPending else { return }
             self.reopenPending = true
             self.queue.asyncAfter(deadline: .now() + delay) {
                 self.reopenPending = false
                 guard self.active else { return }
-                if let s = self.session {
-                    s.stopRunning()
-                    self.session = nil
-                }
+                self.reopenedForPicture = false        // plugged in again: a fresh try
+                self.closeSession()
+                self.configureSession(retry: retry)
+            }
+        }
+    }
+
+    // MARK: opening and closing (CameraPace, CameraUse)
+
+    /// A running camera that no input uses at the moment: the next one takes it over, or it is closed after 2 s.
+    private struct Kept {
+        let session: AVCaptureSession, device: AVCaptureDevice, use: CameraUse, audioName: String?
+        let format: AVCaptureDevice.Format, frame: CMTime          // another input may have set the device to something else since
+        var good: Bool { session.isRunning && device.isConnected && device.activeFormat == format && device.activeVideoMinFrameDuration == frame }
+    }
+    /// A session started while the old one of the same camera is still stopping finds the camera running and does not start it; then
+    /// the old one stops it, and no picture ever comes. So a start waits for the stops of that camera (`paces`), not for other cameras.
+    private static let closingLock = NSLock()
+    nonisolated(unsafe) private static var paces: [String: CameraPace] = [:]        // closingLock, per device
+    nonisolated(unsafe) private static var kept: [Kept] = []                        // closingLock
+    private static func pace<T>(_ id: String, _ change: (inout CameraPace) -> T) -> T {
+        closingLock.withLock { change(&paces[id, default: CameraPace()]) }
+    }
+    private static func addClosing(_ id: String, _ n: Int, stopped: Bool = false) {
+        guard !id.isEmpty else { return }
+        pace(id) {
+            $0.closing += n
+            if stopped { $0.closedAt = CACurrentMediaTime() }
+        }
+    }
+    /// Plugged in or pulled out: what was wrong before does not count any more.
+    private static let plugs: [NSObjectProtocol] = [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification].map {
+        NotificationCenter.default.addObserver(forName: $0, object: nil, queue: nil) { n in
+            guard let id = (n.object as? AVCaptureDevice)?.uniqueID else { return }
+            CameraInput.pace(id) { p in
+                var fresh = CameraPace()
+                fresh.closing = p.closing; fresh.closedAt = p.closedAt
+                p = fresh
+            }
+        }
+    }
+
+    /// Any queue but main: closes kept cameras. `which` is asked under the lock.
+    private static func closeKept(_ which: (inout [Kept]) -> [Kept]) {
+        let go = closingLock.withLock { () -> [Kept] in
+            let go = which(&kept)
+            kept.removeAll { k in go.contains { $0.session === k.session } }
+            for k in go { paces[k.use.device, default: CameraPace()].closing += 1 }
+            return go
+        }
+        for k in go {
+            k.session.stopRunning()
+            addClosing(k.use.device, -1, stopped: true)
+        }
+    }
+    /// The app quits.
+    static func closeAllKept() { closeKept { all in all } }
+
+    /// Queue: pictures are coming from it now.
+    private func delivers(_ s: AVCaptureSession) -> Bool {
+        session === s && stuck !== s && gotPicture && s.isRunning && CACurrentMediaTime() - lastPicture < 1
+    }
+
+    /// Queue.
+    private func closeSession() {
+        guard let s = session else { return }
+        let id = openedCamera
+        CameraInput.addClosing(id, 1)
+        s.stopRunning()
+        session = nil; opened = nil
+        CameraInput.addClosing(id, -1, stopped: true)
+    }
+
+    /// Queue: this input goes away. True = its camera runs on for the next one.
+    private func keepSession() -> Bool {
+        guard let s = session, let k = opened, k.good, delivers(s) else { return false }
+        for o in s.outputs {        // no picture of it goes anywhere until somebody takes it over
+            (o as? AVCaptureVideoDataOutput)?.setSampleBufferDelegate(nil, queue: nil)
+            (o as? AVCaptureAudioDataOutput)?.setSampleBufferDelegate(nil, queue: nil)
+        }
+        session = nil; opened = nil
+        CameraInput.closingLock.withLock { CameraInput.kept.append(k) }
+        // from when the main thread is free: a project that takes long to load is loaded by then
+        DispatchQueue.main.async {
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + CameraUse.keepFor) {
+                CameraInput.closeKept { all in all.filter { $0.session === s } }
+            }
+        }
+        return true
+    }
+
+    /// Queue: the camera that runs already, in the way this input wants it. Kept in another way: it is closed first.
+    private func takeKept(_ want: CameraUse) -> Kept? {
+        let all = CameraInput.closingLock.withLock { CameraInput.kept }.filter { $0.use.device == want.device }
+        guard !all.isEmpty else { return nil }
+        let good = all.filter(\.good), r = CameraUse.take(want, kept: good.map(\.use))
+        let shut = all.filter { !$0.good } + r.close.map { good[$0] }
+        var mine: Kept?
+        CameraInput.closeKept { now in
+            if let i = r.use, let k = now.firstIndex(where: { $0.session === good[i].session }) { mine = now.remove(at: k) }
+            return now.filter { k in shut.contains { $0.session === k.session } }
+        }
+        return mine
+    }
+
+    /// A camera that no longer answers on USB holds up macOS's camera service for 10 s: no other camera's pictures arrive meanwhile.
+    private static var opening = 0, openedAt: CFTimeInterval = 0        // closingLock
+    private static func noteOpening(_ n: Int) { closingLock.lock(); opening += n; openedAt = CACurrentMediaTime(); closingLock.unlock() }
+    /// How long to wait until 4 s have passed since a camera was opened (0 = they have). One moment for all: two inputs of one camera look at it together.
+    private static var untilOpened: Double {
+        closingLock.lock(); defer { closingLock.unlock() }
+        return opening > 0 ? 1 : max(0, openedAt + 4 - CACurrentMediaTime())
+    }
+    private var lookUntil: CFTimeInterval = 0          // queue: the check of the picture is not put off beyond this
+    private var waitUntil: CFTimeInterval = 0          // queue
+    private var gotPicture = false, reopenedForPicture = false, runningText = ""     // queue
+    private var lastPicture: CFTimeInterval = 0        // queue
+    private var openSeconds = 0.0                      // queue: how long the last open took, 0 once pictures came
+    private var pictureSince: CFTimeInterval = 0       // queue
+    private var opened: Kept?                          // queue: what `session` is
+    private var turn = 0                               // queue: a later try is dropped when another one came first
+    private weak var stuck: AVCaptureSession?          // queue: macOS reported an error and it is not opened again by itself
+    private static var unplugIt: String { L("카메라가 USB에서 응답하지 않음 — 카메라를 뽑았다가 다시 꽂으세요. 꽂으면 저절로 열립니다") }
+
+    /// Before `stop` runs in the background: the camera is let go of now, not after the other inputs of the old project.
+    override func willStop() {
+        active = false
+        watch.stop()
+        var id = ""
+        claim { id = $0?.opened ?? ""; $0 = nil }
+        CameraInput.addClosing(id, 1)          // from now on: the next project's inputs start before the block below runs
+        queue.async {
+            let running = self.session != nil, keeps = self.keepSession()
+            if !keeps { self.session?.stopRunning(); self.session = nil; self.opened = nil }
+            CameraInput.addClosing(id, -1, stopped: running && !keeps)
+        }
+    }
+
+    /// The session runs but the camera sends nothing: say so, and open it once more.
+    private func checkPicture(_ s: AVCaptureSession, after delay: Double = 5) {
+        queue.asyncAfter(deadline: .now() + delay) { [weak self, weak s] in       // (s weak: a session let go of must not live on for 5 s)
+            guard let self, let s, self.active, self.session === s, self.stuck !== s, !self.gotPicture else { return }
+            let wait = CameraInput.untilOpened         // another camera is (or was just) being opened
+            if wait > 0, CACurrentMediaTime() + wait < self.lookUntil { self.checkPicture(s, after: wait + 0.01); return }
+            if self.openSeconds > CameraPace.hungOpen {
+                let id = self.openedCamera, open = self.openSeconds
+                CameraInput.pace(id) { $0.failed(at: CACurrentMediaTime(), openSeconds: open) }
+                self.postStatus(Int32(MC_STATE_ERROR), CameraInput.unplugIt)
+            } else if self.reopenedForPicture {
+                self.postStatus(Int32(MC_STATE_ERROR), L("카메라에서 화면이 오지 않음 — 카메라와 케이블을 확인하세요"))
+            } else {
+                self.reopenedForPicture = true
+                self.postStatus(Int32(MC_STATE_ERROR), L("카메라에서 화면이 오지 않음 — 다시 여는 중"))
+                // Closed now, opened a little later: another input of the same camera does the same at this moment. While one of them
+                // is open the stream counts as running, and nobody would start it.
+                self.closeSession()
                 self.configureSession()
             }
         }
     }
 
-    private func configureSession() {
+    /// Queue: another camera is in use, which a camera that hangs would hold up.
+    private var othersRun: Bool {
+        let me = openedCamera, open = CameraInput.claimsLock.withLock { CameraInput.claims.values.map(\.opened) }
+        return CameraInput.closingLock.withLock { open.contains { !$0.isEmpty && $0 != me && CameraInput.paces[$0]?.hung != true } }
+    }
+
+    /// Queue: macOS reported an error of this session. Mostly it comes while the camera is being opened.
+    private func sessionFailed(_ s: AVCaptureSession, _ error: Error?, waited: Bool = false) {
+        guard active, session === s, stuck !== s else { return }
+        if !waited {
+            let e = error as NSError?, under = e?.userInfo[NSUnderlyingErrorKey] as? NSError
+            AppLog.warn("Input \(deviceLabel): macOS reports a camera error \(e?.code ?? 0) / \(under?.code ?? 0) (open took \(String(format: "%.1f", openSeconds)) s)")
+            if !gotPicture {       // pictures all the same (an error of its sound only)? Then it is left alone
+                queue.asyncAfter(deadline: .now() + 1) { [weak self, weak s] in
+                    guard let self, let s, !self.gotPicture else { return }
+                    self.sessionFailed(s, error, waited: true)
+                }
+                return
+            }
+        }
+        let id = openedCamera, open = openSeconds, others = othersRun
+        let delivered = gotPicture ? lastPicture - pictureSince : 0
+        CameraInput.pace(id) { $0.failed(at: CACurrentMediaTime(), openSeconds: open, delivered: delivered) }
+        if gotPicture {
+            postStatus(Int32(MC_STATE_ERROR), L("카메라 세션 오류 — 다시 여는 중"))
+            reopen(after: 0, retry: true)
+        } else if CameraInput.pace(id, { $0.next(now: CACurrentMediaTime(), retry: true, othersRun: others) }) == .giveUp {
+            stuck = s          // left as it is until it is plugged in again
+            reopenedForPicture = true          // a picture after all takes the message back
+            postStatus(Int32(MC_STATE_ERROR), CameraInput.unplugIt)
+        } else {
+            reopenedForPicture = true
+            closeSession()
+            configureSession(retry: true)
+        }
+    }
+
+    private func later(_ seconds: Double, retry: Bool) {
+        let t = turn
+        queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            if let self, self.turn == t { self.configureSession(retry: retry) }
+        }
+    }
+
+    /// Queue. `retry`: after an error, not for a new input: then with growing pauses.
+    private func configureSession(retry: Bool = false) {
         guard active, session == nil else { return }
-        delegate.owner = self
-        let s = AVCaptureSession()
-        s.beginConfiguration()
+        turn += 1
         // A chosen device that isn't connected must NOT fall back to the default camera (that put the
         // MacBook's FaceTime camera on air when a capture card was missing). Only an input that never
         // picked a device uses the default one.
-        let device = config.cameraID.isEmpty
-            ? AVCaptureDevice.default(for: .video)
-            : CameraInput.videoDevices().first(where: { $0.uniqueID == config.cameraID })
+        var device: AVCaptureDevice?, found = CameraMatch.Found.missing, note = "", check = false
+        if config.cameraID.isEmpty {
+            device = watch.defaultDevice(.video, CameraInput.videoDevices())
+        } else {
+            let devices = CameraInput.videoDevices(), r = findCamera(devices)
+            found = r.found
+            switch found {
+            case .at(let id): device = devices.first { $0.uniqueID == id }
+            case .moved(let id):
+                device = devices.first { $0.uniqueID == id }
+                note = L("다른 USB 자리에서 찾음 (일련번호 같음)")
+            case .other(let id):
+                device = devices.first { $0.uniqueID == id }
+                note = L("⚠️ 같은 USB 자리에 다른 카메라가 꽂혀 있음 — 화면을 확인하세요"); check = true
+            case .likely(let id):
+                let wait = guessFrom - CACurrentMediaTime()
+                if wait > 0 { later(wait + 0.01, retry: retry) } else {
+                    device = devices.first { $0.uniqueID == id }
+                    note = L("⚠️ 다른 USB 자리에서 같은 기종을 찾아 열었음 — 맞는 카메라인지 확인하세요"); check = true
+                }
+            case .several: note = L("같은 기종이 여러 대라 고르지 않았습니다. 소스 설정에서 고르세요")
+            case .taken: note = L("그 USB 자리에는 다른 입력의 카메라가 꽂혀 있습니다")
+            case .missing: break
+            }
+            if let d = device, !check {
+                strangers = Set(r.present.map(\.id).filter { $0 != d.uniqueID && CameraMatch.sameModel($0, d.uniqueID) })
+            }
+        }
+        var claimed = false
+        claim { claimed = $0 != nil; $0?.opened = device?.uniqueID ?? "" }
+        guard claimed else { return }          // it goes away at this moment
         guard let dev = device else {
-            s.commitConfiguration()
-            postStatus(Int32(MC_STATE_ERROR), Lf("장치가 연결되지 않음: %@ — 연결되면 자동으로 다시 엽니다", deviceLabel))
+            postStatus(Int32(MC_STATE_ERROR), Lf("장치가 연결되지 않음: %@ — 연결되면 자동으로 다시 엽니다", deviceLabel) + (note.isEmpty ? "" : " · " + note))
             return
         }
+        let id = dev.uniqueID
+        let audioID = config.cameraID.isEmpty ? config.audioDeviceID
+            : CameraMatch.audioID(config.audioDeviceID, from: config.cameraID, to: id)
+        let audioDevice = audioID.isEmpty ? nil : CameraInput.audioDevices().first { $0.uniqueID == audioID }
+        // the old input of this camera is still letting go of it
+        let now = CACurrentMediaTime()
+        if waitUntil == 0 { waitUntil = now + 15 }         // a stop that never ends: then without it
+        if now < waitUntil, CameraInput.pace(id, { $0.closing > 0 }) { later(0.05, retry: retry); return }
+        let want = CameraUse(device: id, mode: CameraUse.mode(format: config.cameraFormat, fps: VideoSlot.programFPS), audio: audioDevice?.uniqueID ?? "")
+        if let k = takeKept(want) {
+            waitUntil = 0
+            delegate.owner = self
+            gotPicture = false; stuck = nil; openSeconds = 0
+            session = k.session; opened = k
+            watchErrors(k.session)
+            for o in k.session.outputs {
+                (o as? AVCaptureVideoDataOutput)?.setSampleBufferDelegate(delegate, queue: queue)
+                (o as? AVCaptureAudioDataOutput)?.setSampleBufferDelegate(delegate, queue: audioQueue)
+            }
+            if k.audioName != nil { noteAudioTrack(true) }
+            AppLog.info("Input \(deviceLabel): the camera runs already and is taken over")
+            isOpen(k, note: note, check: check, learn: found == .at(id))
+            return
+        }
+        let others = othersRun
+        let late = now >= waitUntil
+        switch CameraInput.pace(id, { $0.next(now: CACurrentMediaTime(), retry: retry, othersRun: others, anyway: late) }) {
+        case .now: break
+        case .wait(let t):
+            if t > 0.6 {
+                let hung = CameraInput.pace(id) { $0.hung || $0.failures > 1 }
+                postStatus(Int32(MC_STATE_ERROR), hung ? CameraInput.unplugIt : L("카메라 세션 오류 — 다시 여는 중"))
+            }
+            if t > 0.1 { waitUntil = 0 }
+            later(t + 0.01, retry: retry)
+            return
+        case .giveUp:
+            waitUntil = 0
+            postStatus(Int32(MC_STATE_ERROR), CameraInput.unplugIt)
+            return
+        }
+        waitUntil = 0
+        delegate.owner = self
+        let s = AVCaptureSession()
+        s.beginConfiguration()
         guard let input = try? AVCaptureDeviceInput(device: dev), s.canAddInput(input) else {
             s.commitConfiguration()
             postStatus(Int32(MC_STATE_ERROR), L("카메라를 열 수 없음 — 다시 시도 중"))
@@ -1064,7 +1490,7 @@ final class CameraInput: InputSource {
             return
         }
         s.addInput(input)
-        applyCaptureFormat(dev)
+        let chosen = applyCaptureFormat(dev)
         let out = AVCaptureVideoDataOutput()
         // The camera's native YUV (no conversion; the mixer reads NV12 directly). Fall back to BGRA if unsupported.
         // 3.0.2 (284-32): packed 4:2:2 (most capture cards) is taken as it is and made NV12 here. When macOS does it, its
@@ -1080,8 +1506,7 @@ final class CameraInput: InputSource {
         if s.canAddOutput(out) { s.addOutput(out) }
 
         var matchedAudioName: String?
-        if !config.audioDeviceID.isEmpty,
-           let adev = CameraInput.audioDevices().first(where: { $0.uniqueID == config.audioDeviceID }),
+        if let adev = audioDevice,
            let ain = try? AVCaptureDeviceInput(device: adev), s.canAddInput(ain) {
             s.addInput(ain)
             let aout = AVCaptureAudioDataOutput()
@@ -1102,27 +1527,63 @@ final class CameraInput: InputSource {
             }
         }
         s.commitConfiguration()
+        gotPicture = false
+        stuck = nil
+        watchErrors(s)
+        let t0 = CACurrentMediaTime()
+        CameraInput.noteOpening(1)
         s.startRunning()
         // the session may re-apply its own frame rate when it starts: lock it again
         applyCaptureFormat(dev)
+        CameraInput.noteOpening(-1)
         session = s
-        watch.watch(session: s) { [weak self] in
-            self?.postStatus(Int32(MC_STATE_ERROR), L("카메라 세션 오류 — 다시 여는 중"))
-            self?.reopen(after: 1)
+        openSeconds = CACurrentMediaTime() - t0
+        // it hung on USB: opening it once more by itself would hold up the other cameras for 10 s again
+        if openSeconds > CameraPace.hungOpen { reopenedForPicture = true }
+        let k = Kept(session: s, device: dev, use: CameraUse(device: id, mode: CameraUse.mode(format: chosen ? config.cameraFormat : "", fps: VideoSlot.programFPS),
+                                                              audio: matchedAudioName == nil ? "" : want.audio),
+                     audioName: matchedAudioName, format: dev.activeFormat, frame: dev.activeVideoMinFrameDuration)
+        opened = k
+        isOpen(k, note: note, check: check, learn: found == .at(id))
+    }
+
+    /// Before startRunning: an error of the start is reported while it runs (handled on this queue, so after configureSession).
+    private func watchErrors(_ s: AVCaptureSession) {
+        watch.watch(session: s) { [weak self, weak s] error in
+            self?.queue.async { if let s { self?.sessionFailed(s, error) } }
         }
-        let d = CMVideoFormatDescriptionGetDimensions(dev.activeFormat.formatDescription)
+    }
+
+    /// Queue: the camera runs. `learn`: it is the saved one, so its serial number can be noted.
+    private func isOpen(_ k: Kept, note: String, check: Bool, learn: Bool) {
+        lookUntil = CACurrentMediaTime() + 30
+        let dev = k.device, d = CMVideoFormatDescriptionGetDimensions(dev.activeFormat.formatDescription)
         let fps = dev.activeVideoMinFrameDuration.seconds > 0 ? 1 / dev.activeVideoMinFrameDuration.seconds : 0
-        let audioStatus = matchedAudioName.map { Lf(" · 오디오: %@", $0) } ?? L(" · 오디오 없음")
-        postStatus(Int32(MC_STATE_RUNNING), String(format: L("%@ · %d×%d %.2f fps 고정"), dev.localizedName, d.width, d.height, fps)
-                   + (config.cameraFormat.isEmpty ? L(" (자동)") : "") + audioStatus)
+        let audioStatus = k.audioName.map { Lf(" · 오디오: %@", $0) } ?? L(" · 오디오 없음")
+        runningText = String(format: L("%@ · %d×%d %.2f fps 고정"), dev.localizedName, d.width, d.height, fps)
+            + (config.cameraFormat.isEmpty ? L(" (자동)") : "") + audioStatus + (note.isEmpty ? "" : " · " + note)
+        postStatus(Int32(MC_STATE_RUNNING), runningText)
+        let label = deviceLabel, id = dev.uniqueID
+        if check { DispatchQueue.main.async { SwitcherEngine.main?.lastMessage = "\(label): \(note)" } }
+        if learn, config.cameraSerial.isEmpty {
+            let serial = USBSpeed.serial(cameraID: id)
+            if !serial.isEmpty {
+                claim { $0?.saved.serial = serial }
+                DispatchQueue.main.async { [weak self] in
+                    if let self, self.config.cameraID == id { self.config.cameraSerial = serial }
+                }
+            }
+        }
+        checkPicture(k.session)
     }
 
     override func stop() {
         active = false
         watch.stop()
+        claim { $0 = nil }
         queue.sync {
             session?.stopRunning()
-            session = nil
+            session = nil; opened = nil
         }
         video.clear()
         audio.clear()
@@ -1130,6 +1591,15 @@ final class CameraInput: InputSource {
 
     fileprivate func handle(output: AVCaptureOutput, sampleBuffer: CMSampleBuffer) {
         if output is AVCaptureVideoDataOutput {
+            if !gotPicture, session?.outputs.contains(output) == true {        // (not one of the old session that was still on its way)
+                gotPicture = true; stuck = nil
+                openSeconds = 0          // it opened slowly, but it did: an error an hour later is no hang
+                pictureSince = CACurrentMediaTime()
+                CameraInput.pace(openedCamera) { $0.delivers() }
+                if reopenedForPicture { postStatus(Int32(MC_STATE_RUNNING), runningText) }     // takes the warning back
+                reopenedForPicture = false
+            }
+            lastPicture = CACurrentMediaTime()
             if let pb = CMSampleBufferGetImageBuffer(sampleBuffer) { autoreleasepool { take(pb) } }
             return
         }
@@ -1156,12 +1626,30 @@ final class CaptureDeviceWatch {
     private var tokens: [NSObjectProtocol] = []
     private var sessionToken: NSObjectProtocol?
 
-    func start(ids: @escaping () -> [String], onChange: @escaping () -> Void) {
+    private var opened = ""
+    /// The default device this input opened ("" = none yet). It is watched like a chosen one, and waited for when it is
+    /// unplugged: the next default would put another camera (the MacBook's) on air.
+    var openedDefault: String { lock.lock(); defer { lock.unlock() }; return opened }
+    func defaultDevice(_ type: AVMediaType, _ all: @autoclosure () -> [AVCaptureDevice]) -> AVCaptureDevice? {
+        let had = openedDefault
+        if !had.isEmpty { return all().first { $0.uniqueID == had } }
+        let d = AVCaptureDevice.default(for: type)
+        lock.lock(); opened = d?.uniqueID ?? ""; lock.unlock()
+        return d
+    }
+
+    /// `anyOf`: an input without a chosen device: until one has been opened, any new device of this type counts.
+    /// `onAny`: every camera that comes (true) or goes.
+    func start(ids: @escaping () -> [String], anyOf: AVMediaType? = nil, onChange: @escaping (String, Bool) -> Void,
+               onAny: ((String, Bool) -> Void)? = nil) {
         lock.lock(); defer { lock.unlock() }
         guard tokens.isEmpty else { return }
-        let handler: (Notification) -> Void = { n in
-            guard let d = n.object as? AVCaptureDevice, ids().contains(d.uniqueID) else { return }
-            onChange()
+        let handler: (Notification) -> Void = { [weak self] n in
+            guard let d = n.object as? AVCaptureDevice else { return }
+            let first = anyOf.map { self?.openedDefault == "" && d.hasMediaType($0) } ?? false
+            let came = n.name == AVCaptureDevice.wasConnectedNotification
+            if first || ids().contains(d.uniqueID) { onChange(d.uniqueID, came) }
+            if !came || d.hasMediaType(.video) { onAny?(d.uniqueID, came) }
         }
         let nc = NotificationCenter.default
         for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
@@ -1169,12 +1657,13 @@ final class CaptureDeviceWatch {
         }
     }
 
-    func watch(session: AVCaptureSession?, onError: @escaping () -> Void) {
+    /// Call it before `startRunning`: what goes wrong there is reported at once, and nobody would hear it.
+    func watch(session: AVCaptureSession?, onError: @escaping (Error?) -> Void) {
         lock.lock(); defer { lock.unlock() }
         if let t = sessionToken { NotificationCenter.default.removeObserver(t) }
         sessionToken = session.map {
             NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: $0,
-                                                   queue: nil) { _ in onError() }
+                                                   queue: nil) { n in onError(n.userInfo?[AVCaptureSessionErrorKey] as? Error) }
         }
     }
 
@@ -1182,6 +1671,7 @@ final class CaptureDeviceWatch {
         lock.lock(); defer { lock.unlock() }
         tokens.forEach { NotificationCenter.default.removeObserver($0) }
         tokens = []
+        opened = ""
         if let t = sessionToken { NotificationCenter.default.removeObserver(t) }
         sessionToken = nil
     }

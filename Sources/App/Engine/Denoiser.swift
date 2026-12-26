@@ -56,6 +56,12 @@ final class Denoiser {
     /// a band counts as "sound" above floor × this (+9 dB)
     private let margin: Float = 2.8
 
+    /// Memory of another one (InputDSPState fades between two). No allocation: the arrays keep their size.
+    func copyState(from o: Denoiser) {
+        for j in 0..<Denoiser.crossovers.count { lpL[j] = o.lpL[j]; lpR[j] = o.lpR[j] }
+        for k in 0..<Denoiser.bands { env[k] = o.env[k]; floor[k] = o.floor[k]; gain[k] = o.gain[k] }
+    }
+
     /// Interleaved stereo, in place. Both channels share the band gains (keeps the stereo image).
     func process(_ buf: UnsafeMutablePointer<Float>, frames n: Int, amountDB: Float) {
         guard amountDB > 0 else { return }

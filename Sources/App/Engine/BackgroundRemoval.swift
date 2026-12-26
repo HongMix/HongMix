@@ -40,8 +40,8 @@ final class BackgroundRemover {
     private var compositeBusy = false
     private var lastOut: CVPixelBuffer?
     private var offAirFrames = 0
-    private var lastSettings = BGRemovalSettings()
     private var lastSrc: CVPixelBuffer?
+    private var lastAsked: BGRemovalSettings?       // the settings of the newest job
     private var pendingVision: (CVPixelBuffer, BGRemovalSettings)?
     private var pendingComposite: (CVPixelBuffer, CVPixelBuffer, BGRemovalSettings)?
     private var visionMs: Double = 0
@@ -67,16 +67,20 @@ final class BackgroundRemover {
     var averageMs: Double { lock.lock(); defer { lock.unlock() }; return max(visionMs, compositeMs) }
     var hasFailed: Bool { lock.lock(); defer { lock.unlock() }; return failed }
 
-    /// Render thread. Returns the latest finished frame for these settings (nil until the first one is ready).
+    /// Render thread. Returns the latest finished frame (nil until the first one is ready). After a change of settings the frame
+    /// of the old ones stays until the new one is ready: never the picture with its background, which can be on air.
     /// `live` false (option "light unseen inputs", and the input is in no picture anyone sees): segment only every
     /// 6th new frame, so its MultiView tile still moves while Vision no longer keeps the Neural Engine busy.
     func frame(for src: CVPixelBuffer, settings: BGRemovalSettings, live: Bool = true) -> CVPixelBuffer? {
         lock.lock()
-        let out = lastSettings == settings ? lastOut : nil
-        if src !== lastSrc {
+        let out = lastOut
+        // a still or paused source gets the new settings too
+        if src !== lastSrc || settings != lastAsked {
+            let same = settings == lastAsked
             lastSrc = src
+            lastAsked = settings
             offAirFrames = live ? 0 : offAirFrames &+ 1
-            if !live, offAirFrames % 6 != 1, out != nil { lock.unlock(); return out }
+            if !live, same, offAirFrames % 6 != 1, out != nil { lock.unlock(); return out }
             if visionBusy {
                 pendingVision = (src, settings)        // keep only the newest frame
             } else {
@@ -130,7 +134,7 @@ final class BackgroundRemover {
             lock.lock()
             compositeRuns += 1
             if compositeRuns > 2 { compositeMs = Self.avg(compositeMs, ms) }
-            if let out { lastOut = out; lastSettings = s; failed = false } else { failed = true }
+            if let out { lastOut = out; failed = false } else { failed = true }
             job = pendingComposite
             pendingComposite = nil
             if job == nil { compositeBusy = false }

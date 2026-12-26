@@ -79,6 +79,19 @@ extension SwitcherEngine {
         return done
     }
 
+    /// What `turnOnME2` would take away from a Delay that goes out now (DelaySourceConfirm).
+    func me2TakesFromDelay(_ setup: ME2Setup) -> [String] {
+        var out = setup.outputs.sorted().filter { (2...4).contains($0) && busGoesOut($0) && leavesDelay(.output($0), .me(2)) }.map { "Output \($0)" }
+        if setup.ndi, let o = outputs.first(where: { $0.config.kind == .ndi && $0.config.ndiName == ME2Setup.ndiName }), o.running,
+           leavesDelay(o.config.source ?? ((2...4).contains(o.config.bus) ? .output(o.config.bus) : .program), .me(2)) { out.append(o.config.name) }
+        for (key, new) in [(setup.monitorKey, BusSource.me(2)), (setup.multiview, .multiview)] as [(String?, BusSource)] {
+            guard let key, let screen = MonitorIdentity.screen(forKey: key), let a = DisplayMap.shared.assignment(for: screen), a.on,
+                  leavesDelay(a.source, new) else { continue }
+            out.append(DisplayMap.shared.displayName(screen))
+        }
+        return out
+    }
+
     /// The "ME 2" MultiView (ready-made ME 2 layout); made when missing. Returns its id.
     @discardableResult
     func ensureME2MultiView() -> UUID {

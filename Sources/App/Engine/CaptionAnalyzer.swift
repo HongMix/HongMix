@@ -7,7 +7,7 @@ import Speech
 /// audio time ranges, and a glossary (contextual strings). All callbacks arrive on the main thread.
 @available(macOS 26.0, *)
 final class CaptionAnalyzerSession {
-    var onVolatile: ((String) -> Void)?
+    var onVolatile: ((String, Double, Double) -> Void)?    // as onFinal
     var onFinal: ((String, Double, Double) -> Void)?       // text, start s, end s (since session start)
     var onError: ((String) -> Void)?
 
@@ -20,6 +20,7 @@ final class CaptionAnalyzerSession {
     private let source = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 1, interleaved: false)!
     private let lock = NSLock()
     private var ready = false
+    private var stopped = false                            // lock
     private var backlog: [Float] = []                      // audio that arrived while the model was loading
 
     static func supports(_ language: String) async -> Bool {
@@ -49,6 +50,7 @@ final class CaptionAnalyzerSession {
             try? await a.setContext(ctx)
         }
         try await a.prepareToAnalyze(in: fmt)
+        guard lock.withLock({ !stopped }) else { throw CancellationError() }     // stopped while the model was loading
         transcriber = t
         analyzer = a
         format = fmt
@@ -61,7 +63,7 @@ final class CaptionAnalyzerSession {
                     let start = r.range.start.seconds, end = (r.range.start + r.range.duration).seconds
                     await MainActor.run {
                         if r.isFinal { self?.onFinal?(text, start.isFinite ? start : 0, end.isFinite ? end : 0) }
-                        else { self?.onVolatile?(text) }
+                        else { self?.onVolatile?(text, start.isFinite ? start : 0, end.isFinite ? end : 0) }
                     }
                 }
             } catch {
@@ -106,13 +108,20 @@ final class CaptionAnalyzerSession {
         if err == nil, out.frameLength > 0 { cont.yield(AnalyzerInput(buffer: out)) }
     }
 
-    func stop() {
+    /// `done` (main thread): after the last final results, which still arrive after this.
+    func stop(done: (() -> Void)? = nil) {
+        lock.withLock { stopped = true }
         continuation?.finish()
         continuation = nil
-        let a = analyzer
+        let a = analyzer, results = resultsTask
         analyzer = nil
-        Task { try? await a?.finalizeAndFinishThroughEndOfInput() }
         resultsTask = nil
+        Task { @MainActor in
+            try? await a?.finalizeAndFinishThroughEndOfInput()
+            await results?.value
+            _ = self                    // the results come through it
+            done?()
+        }
     }
 }
 

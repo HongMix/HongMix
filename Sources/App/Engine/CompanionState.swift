@@ -44,7 +44,7 @@ enum CompanionState {
         }
         d["virtualPTZ"] = VirtualPTZEngine.shared.companionState(e)   // 3.0.0
         d["overlays"] = (0..<SwitcherEngine.overlayCount).map { c -> [String: Any] in
-            ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c]]
+            ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c] && !e.overlayWaiting(c + 1)]
         }
         // Aux 1–3 = Output 2–4: what each carries (input number when it's an input, else 0)
         d["aux"] = (2...4).map { b -> [String: Any] in
@@ -89,6 +89,7 @@ enum CompanionState {
         d["captions"] = e.captions.running
         d["replayRecording"] = ReplayEngine.shared.recording
         d["replayDelay"] = ReplayEngine.shared.delayState()     // 3.0.2 Simple Delay: channel A, B
+        d["replayDelaySoundOnly"] = e.delayOnMixes
         CCUEngine.shared.state(e, &d)       // 2.9.6: CCU panel values per CAM key
         d["dataSources"] = e.dataSources.sources.enumerated().map { k, s -> [String: Any] in    // 3.0.0
             var age = -1, stale = false, failed = false

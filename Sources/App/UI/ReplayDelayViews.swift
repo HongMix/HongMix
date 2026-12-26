@@ -48,7 +48,7 @@ struct ReplayModePicker: View {
 }
 
 /// One picture with its title, burnt-in TC and a stereo meter; a red frame while it is on air.
-private struct DelayPicture: View {
+private struct DelayPictureView: View {
     let title: String
     let burn: String
     let onAir: Bool
@@ -112,12 +112,12 @@ struct ReplayDelayPair: View {
         GeometryReader { g in
             let w = Self.pictureWidth(rowWidth: g.size.width, height: g.size.height)
             HStack(alignment: .top, spacing: 8) {
-            DelayPicture(title: Lf("들어오는 영상 · CAM %@ (실시간)", "\(ui.camera + 1)"),
+            DelayPictureView(title: Lf("들어오는 영상 · CAM %@ (실시간)", "\(ui.camera + 1)"),
                          burn: ui.head >= 0 ? "\(replay.timecode(ui.head)) · \(replay.recordedClockTimecode(ui.head))" : "—",
                          onAir: false, fps: 15,
                          frame: { src?.currentFrame() },
                          level: { src.flatMap { mixer.meter(for: $0.id) } ?? (0, 0) }, width: w)
-            DelayPicture(title: Lf("나가는 영상 · %@ 전", behind) + (tag.map { " · " + $0 } ?? ""),
+            DelayPictureView(title: Lf("나가는 영상 · %@ 전", behind) + (tag.map { " · " + $0 } ?? ""),
                          burn: "\(replay.timecode(ui.position)) · \(replay.recordedClockTimecode(ui.position))",
                          onAir: onAir, fps: 30,
                          frame: { replay.deckSlots[channel].latest() },
@@ -134,13 +134,13 @@ struct ReplayDelayPair: View {
 
     /// Each picture's width: half the row (minus the meters), or less when the height doesn't allow it.
     static func pictureWidth(rowWidth: CGFloat, height: CGFloat) -> CGFloat {
-        let byWidth = (rowWidth - 8) / 2 - DelayPicture.meterWidth
-        let byHeight = (height - DelayPicture.titleHeight) * 16 / 9
+        let byWidth = (rowWidth - 8) / 2 - DelayPictureView.meterWidth
+        let byHeight = (height - DelayPictureView.titleHeight) * 16 / 9
         return max(80, min(byWidth, byHeight))
     }
     /// The pair's height when the width decides (a tall window): no empty band under the pictures.
     static func fullHeight(_ rowWidth: CGFloat) -> CGFloat {
-        ((rowWidth - 8) / 2 - DelayPicture.meterWidth) * 9 / 16 + DelayPicture.titleHeight
+        ((rowWidth - 8) / 2 - DelayPictureView.meterWidth) * 9 / 16 + DelayPictureView.titleHeight
     }
 }
 
@@ -156,6 +156,16 @@ struct ReplayDelayDistance: View {
                 .foregroundColor(ui.target == 0 && !ui.held ? Theme.program : .orange)
                 .lineLimit(1).fixedSize()
             Spacer(minLength: 4)
+            if ui.late.any {
+                let n = "\(ui.late.pictures)", s = "\(ui.late.sound)"
+                ViewThatFits(in: .horizontal) {
+                    Label(Lf("멈춘 화면 %@ · 빠진 소리 %@", n, s), systemImage: "exclamationmark.triangle.fill").fixedSize()
+                    Label("\(n) · \(s)", systemImage: "exclamationmark.triangle.fill").fixedSize()
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(.orange)
+                .help(Lf("이 딜레이에서 다음 화면이 제때 오지 않은 횟수: %@ (가장 길게 %@프레임) · 소리가 빠진 프레임: %@ · 앱을 켠 뒤부터 셉니다", n, "\(ui.late.longest)", s))
+            }
             if ui.held {
                 Text(L("멈춤 — 딜레이가 늘어나는 중")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow).lineLimit(1)
             } else if ui.building {
@@ -189,17 +199,20 @@ struct ReplayDelayTransport: View {
         HStack(spacing: 6) {
             key(ui.held ? L("▶ 이어서") : L("⏸ 멈춤"), ui.held ? Color.yellow.opacity(0.45) : ReplayKey.neutral,
                 help: L("멈춤: 화면을 멈추고 딜레이를 늘립니다 · 이어서: 멈춘 곳부터 다시 재생")) { replay.delayHold(channel) }
+                .disabled(!replay.recording)
             key(koEn("−10초", "−10 s"), help: L("딜레이 10초 줄이기 (앞으로 건너뜀)")) { replay.delayNudge(channel, seconds: -10) }
+                .disabled(!replay.recording)
             key(koEn("+10초", "+10 s"), help: L("딜레이 10초 늘리기 (녹화가 남아 있는 만큼)")) { replay.delayNudge(channel, seconds: 10) }
+                .disabled(!replay.recording)
             key("LIVE", Theme.program.opacity(0.55), help: L("딜레이 없이 실시간으로 (출력에 나가는 중이면 먼저 묻습니다)")) {
                 replay.delayLive(channel)
             }
-            .disabled(ui.target == 0 && !ui.held)
+            .disabled(!replay.recording || (ui.target == 0 && !ui.held))
             // the Monitor tab too: an icon alone read as a dead button
             key(ui.locked ? L("🔒 잠김") : L("🔒 잠금"), ui.locked ? Color.orange.opacity(0.55) : ReplayKey.neutral,
                 help: L("잠금: 딜레이 값·멈춤·LIVE 를 실수로 바꾸지 않게 막습니다")) { replay.setDelayLocked(channel, !ui.locked) }
+                .disabled(!UIRules.delayKeyEnabled(isLockKey: true, recording: replay.recording, locked: ui.locked))
         }
-        .disabled(!replay.recording)
     }
 }
 
@@ -315,6 +328,19 @@ extension ReplayEngine {
     func clickClearAll() -> String? {
         askFreeze(L("딜레이가 출력에 나가는 중입니다. 녹화를 모두 삭제할까요?"),
                   L("아직 안 나간 장면도 지워지고 딜레이가 처음부터 다시 쌓입니다. 그동안 화면이 멈춥니다."), L("모두 삭제")) { $0.clearAll() }
+    }
+    /// The button in Replay settings: off air it asks too while there is footage or an event to lose.
+    func askClearAll() -> String? {
+        let onAir = (0..<2).contains { isDelay($0) && delayOnAir($0) }
+        guard !onAir, lockedDelay == nil, UIRules.clearAllLoses(hasStore: hasStore, events: events.count) else { return clickClearAll() }
+        let gen = engine?.projectGeneration
+        LossConfirm.ask(L("녹화된 영상과 이벤트를 모두 삭제할까요?"),
+                        Lf("녹화된 영상과 이벤트 %@개가 지워지고 되돌릴 수 없습니다.", "\(events.count)"), L("모두 삭제")) { [weak self] in
+            // answered late: another project is open: nothing happens; on air or locked meanwhile: its own question
+            guard let self, self.engine?.projectGeneration == gen else { return }
+            _ = self.clickClearAll()
+        }
+        return nil
     }
 
     private func askFreeze(_ title: String, _ info: String, _ button: String, _ go: @escaping (ReplayEngine) -> Void) -> String? {
@@ -434,6 +460,7 @@ struct ReplayMonitorTab: View {
     @ObservedObject var replay = ReplayEngine.shared
     @ViewState private var text = "10"
     @ViewState private var note: String?        // why Replay recording did not start
+    @ViewState private var skipped = [false, false]   // channels "the same delay" left alone because they are locked
     @ViewState private var unit = 1
     @ViewState private var loaded = false
 
@@ -454,10 +481,18 @@ struct ReplayMonitorTab: View {
             ReplayDelayValueRow(title: L("두 채널에 같은 딜레이 적용"), text: $text, unit: $unit,
                                 disabled: !replay.settings.delayMode.contains(true) || !replay.recording) { s in
                 for c in 0..<2 where replay.settings.delayMode[c] { replay.settings.delayUnits[c] = unit }
-                _ = replay.applyDelayBoth(seconds: s)
+                let r = replay.applyDelayBoth(seconds: s)
+                skipped = r.map { $0 == .locked }
             }
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.12)))
+            ReplayLive { live in                // gone once the channel is unlocked
+                let names = UIRules.skippedLocked((0..<2).map { skipped[$0] && live.channels[$0].locked })
+                if !names.isEmpty {
+                    Label(Lf("채널 %@는 잠겨 있어 바꾸지 않았습니다.", names), systemImage: "lock.fill")
+                        .font(.system(size: 11)).foregroundColor(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
             ReplayLive { live in
                 if live.status.delayWarning == nil && !replay.delayPending.contains(where: { $0 != nil }) {
                     Text(L("리플레이 모드인 채널은 여기서 \"리플레이 중\"으로 표시됩니다. 딜레이 값·멈춤·LIVE 는 채널마다 따로입니다."))
@@ -494,6 +529,7 @@ struct ReplayMonitorTab: View {
             } else if !replay.recording {
                 ReplayDelayPendingBox(channel: c)
                 ReplayDelayNeedsRecording(message: $note)
+                if ui.locked { ReplayDelayTransport(channel: c, ui: ui, compact: true) }     // to unlock while nothing records
                 if let note { Label(note, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
             } else {
                 ReplayDelayPair(channel: c, ui: ui)

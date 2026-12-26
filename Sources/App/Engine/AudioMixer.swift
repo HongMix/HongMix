@@ -5,6 +5,7 @@ import QuartzCore
 import CoreAudio
 import AudioToolbox
 import Combine
+import Accelerate
 
 struct AudioOutputDevice: Identifiable, Hashable {
     let id: AudioDeviceID
@@ -148,7 +149,6 @@ final class AudioMixer: ObservableObject {
     private var busBufs: [UnsafeMutablePointer<Float>] = []
     private let tmpBuf: UnsafeMutablePointer<Float>
     private let soloBuf: UnsafeMutablePointer<Float>
-    private let ownBuf: UnsafeMutablePointer<Float>   // an input before its channel fader (sends with their own level)
     /// Plugin state per bus (Master + A–G), render thread only
     private let busDSP = (0..<AudioMixer.busCount).map { _ in let s = InputDSPState(); s.allowsDenoise = false; return s }
     /// Detailed EQ window: which bus's sound its spectrum shows (EQSpectrumTap.watched).
@@ -159,29 +159,14 @@ final class AudioMixer: ObservableObject {
     /// Master without one input (the return to a remote studio, so it does not hear itself). Render thread.
     private var minusBufs: [UUID: UnsafeMutablePointer<Float>] = [:]
     private var minusMeters: [UUID: (Float, Float)] = [:]   // lock
-    /// Per minus: aux buses its excluded inputs feed (those buses stay out of it, even when sent to Master). Render thread.
-    private var minusBusMask: [UUID: UInt8] = [:]
+    /// Per minus: aux buses its excluded inputs feed (those buses stay out of it, and 2 s after, even when sent to Master). Render thread.
+    private var minusBuses: [UUID: ReturnBuses] = [:]
     private var minusPeakScratch: [UUID: (Float, Float)] = [:]   // render thread, reused every tick
     /// 2.8.10: frames still to fade in after a lip-sync correction (render thread; reserved, so no allocation
     /// on insert; an entry is removed when its fade ends).
     private var syncFadeIn: [UUID: Int] = Dictionary(minimumCapacity: 64)
     /// 2.8.10: 5 ms linear fade out before / in after a file lip-sync jump (it stepped from full level: a click).
     static let syncRampFrames = 240
-
-    /// 2.9.6: dst += src × a gain ramped g0 → g1 across the block (interleaved stereo; plain add when both are 1).
-    @inline(__always)
-    static func addRamped(_ src: UnsafeMutablePointer<Float>, into dst: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float) {
-        if g0 == 1 && g1 == 1 {
-            for i in 0..<(n * 2) { dst[i] += src[i] }
-            return
-        }
-        let st = (g1 - g0) / Float(n)
-        for i in 0..<n {
-            let g = g0 + st * Float(i)
-            dst[i * 2] += src[i * 2] * g
-            dst[i * 2 + 1] += src[i * 2 + 1] * g
-        }
-    }
 
     /// Linear fade on interleaved stereo frames: frame `i` of `buf` gets ((offset + i + 1) / total), or its
     /// complement when `out` (so a fade out ends at exactly 0 and a fade in reaches exactly 1).
@@ -205,13 +190,22 @@ final class AudioMixer: ObservableObject {
     /// 2.8.9 lip sync: how much earlier (> 0) or later (< 0) than its picture a file's next sample would play,
     /// or nil when this tick cannot tell (no due time yet, or the picture did not change this tick).
     private func fileSyncError(_ input: InputSource, _ ring: AudioRing, frames n: Int, delay: Int, now: CFTimeInterval,
-                               ownClock: Bool = false) -> Double? {
+                               ownClock: Bool = false, first: Bool = false) -> Double? {
         guard let due = ring.headPresentation else { return nil }
         var ref = now
         var shown = input.video.arrivalOfRendered
         if now - shown >= 0.25 { shown = input.video.lastArrival }      // not drawn lately (off air)
-        if shown > 0 && now - shown < 0.25 {
+        // `first`: nothing is known yet (off air). One picture alone is up to half a tick off the average of a 24 or 25 fps clip; half a tick
+        // before the tick is right on average for every clip, so the sound starts there and need not be put right later, perhaps on air.
+        if !first, shown > 0 && now - shown < 0.25 {
             let pick = videoPick.withLock { $0 }
+            /// The picture that was new on an earlier tick already. It says nothing, but one that came less than 2 ms before its tick got
+            /// through the limits below on the next tick too, a whole tick off: a 23.976 clip on 59.94 then looked half a tick off for its
+            /// whole length, was put back and forth off air, and a cut to it began with a hole of one or two blocks.
+            let last = input.mixSyncPicture, held = last.shown == shown && last.pick != pick.time
+            // own clock: a picture newer than the pick belongs to the next pick, which is about to be noted
+            if last.shown != shown, !ownClock || pick.time >= shown { input.mixSyncPicture = (shown, pick.time) }
+            if held { return nil }
             if ownClock {
                 // 2.9.5 audioOwnClock: this block is mixed `now`, not when the render picked. The picture on air
                 // now is the one picked at `pick.time` (due `shown`), held since: the sample due with it is
@@ -223,8 +217,24 @@ final class AudioMixer: ObservableObject {
                 guard pick.time - shown < Double(n) / 48000 + 0.002 else { return nil }
                 ref = shown
             }
+        } else {
+            // its picture has been standing (cued on the first one, a still in the file), or its first one is still to come. The next one comes half way between two
+            // ticks (mc_input.c), so that is where the sound belongs. Judged against now it started half a tick off and was put
+            // right 0.4 s later, with a hole (every clip started from its cue). Up to half a Program frame off is left as it is.
+            let pick = videoPick.withLock { $0 }
+            if now - pick.time < 0.25 { ref = (ownClock ? now : pick.time) - pick.tick / 2 }
         }
         return due - (ref + Self.fileSyncOffset - Double(delay) / 48000)
+    }
+    /// What a network stream's sound does in this block (LiveSoundSync). `.old`: no time stamps or no pictures: the fixed cushion.
+    private func stampedSound(_ input: InputSource, _ ring: AudioRing, frames n: Int, available: Int, delay: Int, quick: Bool, now: CFTimeInterval,
+                              ownClock: Bool, onAir: Bool) -> LiveSoundSync.Act {
+        guard let head = ring.headStamp else { return .old }
+        let pick = videoPick.withLock { $0 }
+        let on = input.video.pictureOnAir(at: ownClock ? now : VideoSlot.renderTickAt, tick: pick.tick)
+        return input.liveSync.block(now: now, frames: n, available: available, head: head.at, lead: head.lead, picture: on?.stamp, clock: on?.offset ?? 0,
+                                    delay: Double(delay) / 48000, least: quick ? LiveSoundSync.quickLeast : LiveSoundSync.least,
+                                    most: on?.most ?? LiveSoundSync.most, pictures: input.video.lastArrival > 0, run: head.run, primed: input.mixPrimed, onAir: onAir)
     }
     static let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter (also the Test Signal lead)
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
@@ -245,6 +255,8 @@ final class AudioMixer: ObservableObject {
     private var busMeters = [(Float, Float)](repeating: (0, 0), count: AudioMixer.busCount)
     private var buses = [BusSettings](repeating: BusSettings(), count: AudioMixer.busCount)
     private var lastBusGain = [Float](repeating: 1, count: AudioMixer.busCount)
+    private var lastBusSend = [Float](repeating: 0, count: AudioMixer.busCount)     // send to Master in the last block
+    private let sends = AudioSends(maxFrames: 48000)     // inputs onto the buses, and the end of removed ones
     private var headphonesGain: Float = 1
     private var duck = DuckSettings()
     // ducking state (render thread)
@@ -276,14 +288,24 @@ final class AudioMixer: ObservableObject {
     private var concealOn = true
     private var adaptiveJitterOn = false
     private var lipSyncNetworkOn = true
-    private var lipSyncCaptureOn = false
+    private var lipSyncCaptureOn: UInt8 = 0      // LiveLipSync.captureKinds
+    private var soundStampsOn = LiveSoundSync.enabled
+    private var devicesFadeOn = false, delayStripOn = false
+    private(set) var delayFollowsStrip = false      // the same, for the mixing thread after the mix (SwitcherEngine.delayFeed)
+    private var soloTails = FeedTails(), isoTails = FeedTails(), lastBusSolo = [Float](repeating: 0, count: 8), lastAnySolo: Float = 0      // mixing thread
+    private var deviceFade = DeviceFade(), returnBuses = ReturnBuses()      // mixing thread
+    /// Mixing thread, after the mix: how far each bus is faded to black (DeviceFade).
+    func setBlack(_ gain: (Int) -> Float) { deviceFade.set(gain) }
     private var defaultsObserver: NSObjectProtocol?
     private struct MixOptions: Equatable {
-        var conceal, jitter, lipNetwork, lipCapture: Bool
+        var conceal, jitter, lipNetwork, stamps, devicesFade, delayStrip: Bool
+        var lipCapture: UInt8
         static func read() -> MixOptions {
             MixOptions(conceal: AudioUnderflow.concealEnabled,
                        jitter: UserDefaults.standard.bool(forKey: AudioUnderflow.jitterKey),
-                       lipNetwork: LiveLipSync.networkEnabled, lipCapture: LiveLipSync.captureEnabled)
+                       lipNetwork: LiveLipSync.networkEnabled, stamps: LiveSoundSync.enabled,
+                       devicesFade: UserDefaults.standard.bool(forKey: DeviceFade.key),
+                       delayStrip: UserDefaults.standard.bool(forKey: SwitcherEngine.delayFollowsStripKey), lipCapture: LiveLipSync.captureKinds)
         }
     }
     /// Main thread / any thread: picks up Settings › Engine changes (UserDefaults), no restart needed.
@@ -292,7 +314,7 @@ final class AudioMixer: ObservableObject {
         seenUnderflowOptions = o
         lock.lock()
         concealOn = o.conceal; adaptiveJitterOn = o.jitter
-        lipSyncNetworkOn = o.lipNetwork; lipSyncCaptureOn = o.lipCapture
+        lipSyncNetworkOn = o.lipNetwork; lipSyncCaptureOn = o.lipCapture; soundStampsOn = o.stamps; devicesFadeOn = o.devicesFade; delayStripOn = o.delayStrip
         lock.unlock()
     }
 
@@ -375,7 +397,6 @@ final class AudioMixer: ObservableObject {
         }
         tmpBuf = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
         soloBuf = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
-        ownBuf = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
         var outs: [OutputSlot] = []
         for i in 0..<8 { outs.append(OutputSlot(name: AudioMixer.slotNames[i], ring: routeRings[i])) }
         outs.append(OutputSlot(name: AudioMixer.slotNames[AudioMixer.monitorSlot], ring: monitorRing))
@@ -405,7 +426,6 @@ final class AudioMixer: ObservableObject {
         minusBufs.values.forEach { $0.deallocate() }
         tmpBuf.deallocate()
         soloBuf.deallocate()
-        ownBuf.deallocate()
     }
 
     // MARK: Settings (any thread)
@@ -530,7 +550,8 @@ final class AudioMixer: ObservableObject {
         let activeRoutes = routeActive
         let conceal = concealOn
         let adaptiveJitter = adaptiveJitterOn
-        let lipNetwork = lipSyncNetworkOn, lipCapture = lipSyncCaptureOn
+        let lipNetwork = lipSyncNetworkOn, lipCapture = lipSyncCaptureOn, soundStamps = soundStampsOn, devicesFade = devicesFadeOn
+        delayFollowsStrip = delayStripOn
         lock.unlock()
         // 2.9.6 lip sync: the adaptive buffer may hold sound back by one output frame at most (248: live lip sync delays
         // the picture by the same extra, but the cap stays: it also bounds the added latency)
@@ -562,26 +583,36 @@ final class AudioMixer: ObservableObject {
         for (id, p) in minusBufs where minus[id] == nil {
             p.deallocate()
             minusBufs.removeValue(forKey: id)
-            minusBusMask.removeValue(forKey: id)
+            minusBuses.removeValue(forKey: id)
         }
         for id in minus.keys {
             let p = minusBufs[id] ?? UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
             minusBufs[id] = p
             p.initialize(repeating: 0, count: n * 2)
-            minusBusMask[id] = 0
+            minusBuses[id, default: ReturnBuses()].begin(frames: n)
         }
 
+        sends.begin()
+        returnBuses.begin(frames: n); soloTails.begin(); isoTails.begin()
         for input in inputs {
+            sends.saw(input.id, &input.sends)
             let ring = input.audio
             let params = input.audioParams
             if !minus.isEmpty {   // aux buses an excluded input is routed to (whether or not it sounds this tick: no flapping)
-                for (id, also) in minus where id == input.id || also == input.id { minusBusMask[id, default: 0] |= params.busMask & 0xFE }
+                for (id, also) in minus where id == input.id || also == input.id { minusBuses[id]?.guest(on: (params.busMask | (input.sends.continues(sends.block) ? input.sends.mask : 0)) & 0xFE) }
             }
+            if input.kind == .videoCall { returnBuses.guest(on: params.busMask | (input.sends.continues(sends.block) ? input.sends.mask : 0)) }
             // A file input being cued for a transition must be allowed to fill its PCM
             // ring before it becomes audible. Keep the queued samples instead of draining
             // them into zero-gain preview blocks.
             let w1 = weights[input.id] ?? 0, w2 = me2?.weights[input.id] ?? 0
-            if input.audioMixHeld && params.followsVideo && w1 <= 0 && w2 <= 0 {
+            let hold = input.audioMixHold
+            var held = hold != nil
+            if let hold, input.steady.needsNoHold(sends.block, generation: ring.mixSnapshot.generation) {
+                input.releaseAudioMixHold(hold)      // runs already: the cut that waits for it goes on
+                held = false
+            }
+            if held && params.followsVideo && w1 <= 0 && w2 <= 0 {
                 meterScratch[input.id] = (0, 0)
                 if let iso = isoBufs[input.id] { iso.initialize(repeating: 0, count: n * 2) }
                 input.auChain.skipBlock()      // Audio Units fade back in from dry
@@ -598,29 +629,46 @@ final class AudioMixer: ObservableObject {
                 us.jitter.judged(silent: v.silent, starved: v.starved)
             }
             // 2.9.6 adaptive jitter buffer (option, off): NDI and network streams only
-            let adaptiveHere = adaptiveJitter && live && (input.kind == .ndi || input.kind == .stream)
+            // network streams: sound by its time stamps (LiveSoundSync); "Shortest delay" of one input needs them too
+            let byStamps = input.kind == .stream && LivePictureClock.enabled && (params.quick || (soundStamps && lipNetwork)) && ring.hasStamps
+            let adaptiveHere = adaptiveJitter && live && !byStamps && (input.kind == .ndi || input.kind == .stream)
             if !adaptiveHere && us.jitter.extra > 0 { us.jitter.reset() }   // option turned off: back to the plain target
             // When audio follows video and this source is fully off-air, skip the
             // per-sample DSP. Keep the first block after a live fade in the normal path so the
             // gain ramp reaches zero cleanly; ISO recording and transition pre-roll also
             // retain their existing full processing paths.
             let offAir = params.followsVideo && w1 <= 0 && w2 <= 0
-                && input.mixLastGains[0] == 0 && input.mixLastGains[1] == 0 && input.mixLastGains[2] == 0
-                && !isoIDs.contains(input.id) && !input.audioMixHeld
+                && input.sends.silent
+                && !isoIDs.contains(input.id) && !held
             if offAir && !live {
+                input.mixSyncWait.cancel()
                 if syncFadeIn[input.id] != nil { syncFadeIn.removeValue(forKey: input.id) }
                 // Off air: no DSP, but still show the input level (dimmed in the UI) so the operator
                 // can see the source has sound before taking it.
                 // 2.8.9: a playing file is kept in step here too (silently), so a cut to it is in sync at once
+                if input.kind == .media {
+                    let g = ring.mixSnapshot.generation
+                    if input.mixBufferGeneration != g {      // paused, moved or restarted off air: judged anew
+                        input.mixBufferGeneration = g
+                        input.mixPrimed = false
+                        input.mixSyncOff = 0; input.mixSyncAvg = nil
+                    }
+                }
+                var late = 0          // frames of this block the sound stands still
                 if input.kind == .media,
-                   let e = fileSyncError(input, ring, frames: n, delay: AudioFX.clampedDelayMs(params.fx.delayMs, file: true) * 48, now: mixNow, ownClock: fromOwnClock) {
+                   let e = fileSyncError(input, ring, frames: n, delay: AudioFX.clampedDelayMs(params.fx.delayMs, file: true) * 48, now: mixNow, ownClock: fromOwnClock, first: input.mixSyncAvg == nil) {
                     // smoothed: a raw error jitters by up to a tick when the clip and program rates differ
                     let avg = input.mixSyncAvg.map { $0 + 0.06 * (e - $0) } ?? e
                     input.mixSyncAvg = avg
                     if abs(avg) > max(0.005, Double(n) / 96000) || abs(e) > 0.25 {
-                        let c = abs(e) > 0.25 ? e : avg
-                        input.mixSyncAvg = nil
-                        if c < 0 { ring.skip(frames: Int((-c * 48000).rounded())) }
+                        let c = abs(e) > 0.25 ? e : avg, k = Int((abs(c) * 48000).rounded())
+                        // Moved by what it is off, and the estimate with it. It stood still for a whole block, and was then judged on the next
+                        // picture alone: at 24 fps every other one says half a tick more, so it was put back and forth from then on, never counted
+                        // as running, and most cuts to it began with a hole.
+                        input.mixSyncAvg = abs(e) <= 0.25 && (c < 0 || k < n) ? 0 : nil
+                        if c < 0 { ring.skip(frames: k) }
+                        else if k < n { late = k }
+                        else if k > n, k < 2 * n { late = k - n }      // the rest of the wait is one whole block: ends on the sample, not up to half a block off
                         else {
                             meterScratch[input.id] = (0, 0)
                             flagsScratch[input.id] = 0
@@ -629,7 +677,9 @@ final class AudioMixer: ObservableObject {
                         }
                     }
                 }
-                let got = ring.read(into: tmpBuf, frames: n, diagnose: false)
+                let generation = ring.mixSnapshot.generation
+                let got = ring.read(into: tmpBuf, frames: n - late, diagnose: false)
+                input.steady.read(got + late, of: n, block: sends.block, generation: generation)
                 if got > 0 {
                     let pk = peaks(tmpBuf, got)
                     let g = params.gain
@@ -657,7 +707,10 @@ final class AudioMixer: ObservableObject {
                 input.mixBufferGeneration = sourceBuffer.generation
                 input.mixPrimed = false
                 input.mixSyncOff = 0; input.mixSyncAvg = nil
-                if syncFadeIn[input.id] != nil { syncFadeIn.removeValue(forKey: input.id) }   // old start behavior
+                input.liveSync.restarted()
+                input.mixSyncWait.cancel()
+                input.mixFresh = !live             // the drift reader fades a live source in
+                if syncFadeIn[input.id] != nil { syncFadeIn.removeValue(forKey: input.id) }
                 // A reset source may come back on a different clock: relearn the rate.
                 if live { ring.resetDrift(keepRate: false) }
             }
@@ -675,22 +728,28 @@ final class AudioMixer: ObservableObject {
                 _ = us.jitter.clamp(to: jitterCap)
             }
             let fillTarget = cushion + delay + (adaptiveHere ? us.jitter.extra : 0)
+            var stampAct = LiveSoundSync.Act.old
             // 2.9.6 (248) live lip sync: the picture waits as long as the sound does in this ring (the cushion and
             // the adaptive extra; not the operator's own audio delay). Only for a source that has sent sound.
             if live {
                 let on = LiveLipSync.applies(to: input.kind, network: lipNetwork, capture: lipCapture)
                 if ring.writtenFrames > 0 { input.mixHeardSound = true }
                 var want = on && input.mixHeardSound ? fillTarget - delay : 0
+                if byStamps, input.mixHeardSound {
+                    stampAct = stampedSound(input, ring, frames: n, available: avail, delay: delay, quick: params.quick, now: mixNow, ownClock: fromOwnClock, onAir: !offAir)
+                    // the pictures' clock runs only while they are held: also with the lip sync switched off
+                    if stampAct != .old || want == 0 { want = Int(input.liveSync.hold * 48000) }
+                }
                 // 3.0.2: a network stream or NDI source without any sound had no pictures in reserve: when they arrived right at the render
-                // tick, up to every third one was shown twice and the next one skipped. Two frames in reserve, after 3 s
-                // (a stream with sound has sent some by then).
+                // tick, up to every third one was shown twice and the next one skipped. Two frames in reserve, from its first
+                // picture on: after 3 s, as at first, the picture stood for two frames, perhaps on air.
                 if on, !input.mixHeardSound, input.kind == .stream || input.kind == .ndi, LivePictureClock.enabled {
-                    if input.mixSilentSince == 0 { if input.video.lastArrival > 0 { input.mixSilentSince = mixNow } }
-                    else if mixNow - input.mixSilentSince > 3 { want = 2 * n }
+                    if input.video.lastArrival > 0 { want = 2 * n }
                 }
                 if want != input.mixVideoDelayFrames {
                     input.mixVideoDelayFrames = want
-                    input.video.setAVDelay(Double(want) / 48000)
+                    // a virtual input has no sound: its pictures wait as long as its original's (VideoSlot mirrors)
+                    if !(input is VirtualInput) { input.video.setAVDelay(Double(want) / 48000) }
                 }
             }
             if us.jitter.extra / 48 != us.publishedExtraMs {
@@ -701,7 +760,17 @@ final class AudioMixer: ObservableObject {
             // re-primes (2) after it; the next sound fades in. Samples per tick stay n, so timing is unchanged.
             var syncAction = 0
             var syncSkip = 0
-            if live {
+            var rate: Double?              // the resampler's, from the time stamps (nil: it holds the fill)
+            if stampAct != .old {
+                input.mixSettledTarget = fillTarget; ring.driftTarget = fillTarget
+                switch stampAct {
+                case .play(let r): rate = r
+                case .skip(let k):
+                    rate = 0
+                    if input.mixPrimed { syncAction = 1; syncSkip = k } else { ring.skip(frames: k); avail = ring.available }
+                default: if input.mixPrimed { syncAction = 2; rate = 0 }
+                }
+            } else if live {
                 // The resampler corrects only ±0.5 %, far too slow for a delay-knob change:
                 // re-prime to build up extra delay, drop the excess when it shrinks.
                 // 2.8.10: done through the faded re-align below (5 ms out, 5 ms in), not as a hard jump (a click).
@@ -725,8 +794,18 @@ final class AudioMixer: ObservableObject {
                 fileSync = true
                 let err = fileSyncError(input, ring, frames: n, delay: signedDelay, now: mixNow, ownClock: fromOwnClock)
                 var wait = false
-                if !input.mixPrimed {
-                    if let e = err {
+                if !input.mixPrimed, let avg = input.mixSyncAvg, SteadySource.inStep(avg, frames: n),
+                   input.steady.needsNoHold(sends.block, generation: sourceBuffer.generation) {
+                    // runs already and was kept in step off air: goes on, as on every later cut. The wait below started it
+                    // a block or two after its picture (a clip at another rate has no new picture on every tick).
+                    input.mixPrimed = true
+                    input.mixSettledTarget = fillTarget
+                    input.recordMixPrime()
+                } else if !input.mixPrimed {
+                    let put = input.mixSyncWait.block(n)
+                    if put == .wait { wait = true }
+                    else if case .skip(let k) = put { ring.skip(frames: min(avail, k)); avail = ring.available }
+                    else if let e = err {
                         if e < -0.002 {
                             ring.skip(frames: min(avail, Int((-e * 48000).rounded())))
                             avail = ring.available
@@ -756,6 +835,7 @@ final class AudioMixer: ObservableObject {
                             syncSkip = Int((-e * 48000).rounded())
                         } else {
                             syncAction = 2
+                            if abs(raw) <= 0.25 { input.mixSyncWait.start(Int((e * 48000).rounded())) }      // gross: judged anew every block
                         }
                     }
                 }
@@ -770,11 +850,13 @@ final class AudioMixer: ObservableObject {
             // fading echo of its last sound until that has died away (40 ms), instead of a hard silence
             var concealOnly = false
             if !input.mixPrimed {
-                if avail >= n + fillTarget || (fileSync && avail >= n) {
+                if stampAct == .old ? avail >= n + fillTarget || (fileSync && avail >= n) : stampAct != .wait {
                     input.mixPrimed = true
                     input.mixSettledTarget = fillTarget
                     input.mixSyncOff = 0; input.mixSyncAvg = nil
                     input.recordMixPrime()
+                    // the ring filled while the time stamps were waited for: 0.4 s too much would take the resampler over a minute
+                    if byStamps, stampAct == .old, avail > n + fillTarget { ring.skip(frames: avail - n - fillTarget); avail = ring.available }
                     if live { ring.resetDrift(keepRate: true) }
                 } else if conceal && us.concealed > 0 && us.concealed < AudioUnderflow.concealMax {
                     concealOnly = true
@@ -794,10 +876,11 @@ final class AudioMixer: ObservableObject {
                 // gets here because the resampler holds the fill at `fillTarget`.
                 // 2.9.5: through the faded re-align below (this block fades out, the excess is skipped after
                 // it, the next block fades in), not a hard skip before the read (a click on air).
-                if syncAction == 0 && avail > n + fillTarget + liveSkipExcess {
+                if syncAction == 0 && rate == nil && avail > n + fillTarget + liveSkipExcess {
                     syncAction = 1
                     syncSkip = avail - n - fillTarget
                 }
+                if let rate { ring.steer(rate) }
                 got = ring.readAdaptive(into: tmpBuf, frames: n, target: fillTarget)
             } else {
                 // 2.8.10: not for a timed file in lip sync: it trimmed to the cushion and the sync then jumped
@@ -808,7 +891,9 @@ final class AudioMixer: ObservableObject {
                     syncSkip = avail - n - cushion - delay
                 }
                 got = ring.read(into: tmpBuf, frames: n)
+                input.steady.read(got, of: n, block: sends.block, generation: sourceBuffer.generation)
             }
+            Self.dropNonFinite(tmpBuf, got * 2)
             if conceal && got == n && !concealOnly { AudioUnderflow.remember(tmpBuf, frames: n, into: us) }
             // 2.9.5: a file that runs dry mid-block stepped from full level to silence (and back when it
             // resumed): fade the last sound out and the next sound in. Live sources: the drift reader does it.
@@ -821,12 +906,19 @@ final class AudioMixer: ObservableObject {
                 us.judge.underflow(at: mixNow, written: ring.writtenFrames)
                 // adaptive buffer: a bigger target now costs nothing (a live ring re-primes below anyway)
                 if adaptiveHere { _ = us.jitter.underflow(at: mixNow, maxExtra: jitterCap) }
+                if rate != nil { input.liveSync.ranDry() }
                 // Files: keep the stream primed after a brief underrun; requiring another
                 // cushion turns a one-block decoder hiccup into a longer dropout.
                 // Live: the drift-controlled cushion was fully drained, so the source really
                 // stalled — re-prime to the cushion instead of streaming zeros (the resampler
                 // faded the tail out and fades the restart in).
                 if live { input.mixPrimed = false }
+            }
+            if input.mixFresh, got > 0 {
+                // starts again in the middle of a sound (moved, restarted at a mark): a click at full level. A file that begins at
+                // silence is left as it is, its first beat too.
+                input.mixFresh = false
+                if max(abs(tmpBuf[0]), abs(tmpBuf[1])) > 0.003, syncFadeIn.count < 48 { syncFadeIn[input.id] = Self.syncRampFrames }
             }
             if syncAction != 0 {
                 let k = min(Self.syncRampFrames, got)
@@ -873,13 +965,14 @@ final class AudioMixer: ObservableObject {
             }
             // channel mode, noise gate, EQ, compressor (before gain, as in the Audio Settings order)
             let td = CACurrentMediaTime()
-            input.dsp.process(params.fx, tmpBuf, frames: n)
+            let goesOn = input.sends.continues(sends.block)      // not after a pause: settings changed meanwhile are not faded from
+            input.dsp.process(params.fx, tmpBuf, frames: n, goesOn: goesOn)
             input.auChain.process(tmpBuf, frames: n)     // Audio Unit plugins (returns at once without any)
             diagDSP += CACurrentMediaTime() - td
             // trim + balance / channel volume (pre-fader)
             // ramped across the block when it changed (dragging Gain / Balance on air stepped per block: zipper clicks)
             let tl = params.trim * params.leftGain, tr = params.trim * params.rightGain
-            let (l0, r0) = input.mixLastTrim ?? (tl, tr)
+            let (l0, r0) = goesOn ? input.mixLastTrim ?? (tl, tr) : (tl, tr)
             if l0 != tl || r0 != tr {
                 let sl = (tl - l0) / Float(n), sr = (tr - r0) / Float(n)
                 for i in 0..<n {
@@ -902,140 +995,86 @@ final class AudioMixer: ObservableObject {
                     isoBufs[input.id] = iso
                 }
                 iso.update(from: tmpBuf, count: n * 2)
+                isoTails.note(input.id, tmpBuf, frames: n, loudest: peaks(tmpBuf, n))
             }
             // Meter = input level after the fader (not after Follow/Mute), so off-air sources still show.
             let inPeak = peaks(tmpBuf, n)
             var target = params.muted ? 0 : params.gain
             if params.followsVideo { target *= weights[input.id] ?? 0 }
             if params.fx.ducked && !params.fx.duckTrigger { target *= duckGain }
-            let g0 = input.mixLastGains[0]
-            let step = (target - g0) / Float(n)
-            var peakL: Float = 0, peakR: Float = 0
-            let mask = params.busMask
-            // sends with their own level: the signal without the channel fader (mute, Audio Auto, ducking kept)
-            let own = params.sendOwn & mask
-            if own != 0 {
-                var t2: Float = params.muted ? 0 : 1
-                if params.followsVideo { t2 *= weights[input.id] ?? 0 }
-                if params.fx.ducked && !params.fx.duckTrigger { t2 *= duckGain }
-                let o0 = input.mixLastGains[1], ostep = (t2 - o0) / Float(n)
-                for i in 0..<n {
-                    let g = o0 + ostep * Float(i)
-                    ownBuf[i * 2] = tmpBuf[i * 2] * g
-                    ownBuf[i * 2 + 1] = tmpBuf[i * 2 + 1] * g
-                }
-                input.mixLastGains[1] = t2
-            } else {
-                input.mixLastGains[1] = 0
-            }
-            // ME 2's bus: this input by ME 2's picture (channel fader, mute, ducking; ramped like the fader)
-            var me2Bus = -1
-            var t3: Float = 0
+            var own: Float = params.muted ? 0 : 1
+            if params.followsVideo { own *= weights[input.id] ?? 0 }
+            if params.fx.ducked && !params.fx.duckTrigger { own *= duckGain }
+            // ownMask: sends with their own level; mute (2.9.6, #131): muted on one bus only (option), the routing stays as it is
+            var to = SendTarget(fader: target, own: own, mask: params.busMask, ownMask: params.sendOwn, mute: params.busMute, level: params.sendGain,
+                                guest: input.kind == .videoCall)
             if let m = me2, params.followsVideo, (1..<AudioMixer.busCount).contains(m.bus) {
-                me2Bus = m.bus
-                t3 = params.muted ? 0 : params.gain
-                t3 *= w2
-                if params.fx.ducked && !params.fx.duckTrigger { t3 *= duckGain }
+                to.me2Bus = m.bus
+                to.me2 = (params.muted ? 0 : params.gain) * w2
+                if params.fx.ducked && !params.fx.duckTrigger { to.me2 *= duckGain }
             }
-            let plan = ME2BusRamp.plan(lastBus: input.me2LastBus, lastGain: input.mixLastGains[2], bus: me2Bus, target: t3)
-            func mixRamp(_ r: ME2BusRamp.Ramp) {      // no array of the two: nothing allocated on this thread
-                let dst = busBufs[r.bus], step2 = (r.to - r.from) / Float(n)
-                for i in 0..<n {
-                    let g = r.from + step2 * Float(i)
-                    dst[i * 2] += tmpBuf[i * 2] * g
-                    dst[i * 2 + 1] += tmpBuf[i * 2 + 1] * g
-                }
-            }
-            if let r = plan.fadeOut { mixRamp(r) }
-            if let r = plan.fadeIn { mixRamp(r) }
-            input.me2LastBus = me2Bus
-            input.mixLastGains[2] = t3
-            for i in 0..<n {
-                let g = g0 + step * Float(i)
-                let l = tmpBuf[i * 2] * g
-                let r = tmpBuf[i * 2 + 1] * g
-                tmpBuf[i * 2] = l
-                tmpBuf[i * 2 + 1] = r
-                peakL = max(peakL, abs(l))
-                peakR = max(peakR, abs(r))
-            }
-            input.mixLastGains[0] = target
-            // 2.9.6 (#131): muted on one bus only (option): that send ramps to 0; the routing stays as it is
-            let busMute = params.busMute
-            // Master mute-only gain this block (mix-minus feeds follow Master, as they did when routing was removed)
-            let m0 = input.mixLastGains[8], m1: Float = busMute & 1 != 0 ? 0 : 1
-            // ME 2's bus carries ME 2's picture instead of the normal send. Its held-back send is parked at 0, so
-            // when ME 2 lets the bus go (turned off, other bus) the send ramps back in over one block, no click.
-            if me2Bus > 0 { input.mixLastGains[8 + me2Bus] = 0 }
-            for b in 0..<AudioMixer.busCount where mask & UInt8(1 << b) != 0 && b != me2Bus {
-                let dst = busBufs[b]
-                let src = own & UInt8(1 << b) != 0 ? ownBuf : tmpBuf
-                // Master: the channel fader only. Aux bus: × its send level (ramped, no clicks when it moves)
-                let s1: Float = (b == 0 ? 1 : params.sendGain[b]) * (busMute & UInt8(1 << b) != 0 ? 0 : 1)
-                let s0 = input.mixLastGains[8 + b]
-                if s0 == 1 && s1 == 1 {
-                    for i in 0..<(n * 2) { dst[i] += src[i] }
-                } else {
-                    let ss = (s1 - s0) / Float(n)
-                    for i in 0..<n {
-                        let g = s0 + ss * Float(i)
-                        dst[i * 2] += src[i * 2] * g
-                        dst[i * 2 + 1] += src[i * 2 + 1] * g
-                    }
-                }
-                input.mixLastGains[8 + b] = s1
-            }
-            if mask & 1 == 0 { input.mixLastGains[8] = m1 }
-            if params.solo {
-                for i in 0..<(n * 2) { soloBuf[i] += tmpBuf[i] }
-            }
-            let masterOn = mask & 1 != 0 && !(m0 == 0 && m1 == 0)
+            let ((m0, m1), (peakL, peakR)) = sends.add(tmpBuf, frames: n, loudest: inPeak, id: input.id, memory: &input.sends, to: to, buses: busBufs)
+            soloTails.add(input.id, tmpBuf, into: soloBuf, frames: n, on: params.solo, loudest: (peakL, peakR))
+            let masterOn = !(m0 == 0 && m1 == 0)
             if retMode == AudioMixer.busCount && masterOn && input.kind != .videoCall {
-                Self.addRamped(tmpBuf, into: minusBuf, n, m0, m1)
+                AudioSends.addRamped(tmpBuf, into: minusBuf, n, m0, m1)
             }
             if masterOn {
                 for (id, p) in minusBufs where id != input.id && minus[id] != input.id {
-                    Self.addRamped(tmpBuf, into: p, n, m0, m1)
+                    AudioSends.addRamped(tmpBuf, into: p, n, m0, m1)
                 }
             }
-            _ = (peakL, peakR)
             meterScratch[input.id] = (inPeak.0 * params.gain, inPeak.1 * params.gain)
             var fl: UInt8 = 0
-            if target > 0.0001 && params.busMask & 1 != 0 && busMute & 1 == 0 { fl |= 1 }
+            if target > 0.0001 && params.busMask & 1 != 0 && params.busMute & 1 == 0 { fl |= 1 }
             if params.followsVideo && (w1 > 0 || w2 > 0) { fl |= 2 }
             flagsScratch[input.id] = fl
             if params.fx.duckTrigger && !params.muted { triggerPeak = max(triggerPeak, peakL, peakR) }
         }
         triggerPeakPrev = triggerPeak
+        // an input that stopped (removed, replaced, paused, restarted) fades out, in the mix-minus feeds too (its own never had it), in the
+        // headphones' solo, and in its own ISO recording as long as that runs.
+        soloTails.end(replaced: sends.isNew, frames: n) { _ in soloBuf }
+        isoTails.end(replaced: sends.isNew, frames: n) { id in isoIDs.contains(id) && sends.isListed(id) ? isoBufs[id] : nil }
+        sends.endRemoved(frames: n, buses: busBufs) { t in
+            if retMode == AudioMixer.busCount && !t.guest { t.end(bus: 0, into: minusBuf, frames: n) }
+            for (id, p) in minusBufs where id != t.id && minus[id] != t.id { t.end(bus: 0, into: p, frames: n) }
+        }
 
         let tm1 = CACurrentMediaTime()
         // aux buses: fader, mute, optional send to master, solo to headphones
         var busPeaks = [(Float, Float)](repeating: (0, 0), count: AudioMixer.busCount)
         for b in 1..<AudioMixer.busCount {
             let s = busSet[b]
-            if s.fx.anyPlugin { busDSP[b].process(s.fx.pluginsOnly, busBufs[b], frames: n) }   // plugins before the bus fader
+            if s.fx.anyPlugin || busDSP[b].running { busDSP[b].process(s.fx.pluginsOnly, busBufs[b], frames: n) }   // plugins before the bus fader
             else { busDSP[b].tapOnly(busBufs[b], frames: n) }   // detailed EQ window's spectrum (one compare when closed)
             busAU[b].process(busBufs[b], frames: n)
             let target: Float = s.muted ? 0 : s.volume * s.volume
             applyGain(busBufs[b], n, from: lastBusGain[b], to: target)
             lastBusGain[b] = target
             busPeaks[b] = peaks(busBufs[b], n)
-            if s.sendToMaster {
-                let src = busBufs[b], dst = busBufs[0]
-                for i in 0..<(n * 2) { dst[i] += src[i] }
+            // ramped when it is switched on or off, like a fader (a click before)
+            let send: Float = s.sendToMaster ? 1 : 0, lastSend = lastBusSend[b]
+            lastBusSend[b] = send
+            let (r0, r1) = returnBuses.ramp(b, send: send, me2Bus: me2?.bus)
+            if send != 0 || lastSend != 0 {
+                let src = busBufs[b]
+                AudioSends.addRamped(src, into: busBufs[0], n, lastSend, send)
+                // a microphone that reaches Master through a bus is in the guests' return too
+                if retMode == AudioMixer.busCount && (r0 != 0 || r1 != 0) { AudioSends.addRamped(src, into: minusBuf, n, r0, r1) }
                 // subgroups reach the mix-minus too, unless an excluded input is on that bus
                 // (the bus is processed as a whole, so its voice cannot be taken back out)
-                for (id, p) in minusBufs where (minusBusMask[id] ?? 0) & UInt8(1 << b) == 0 {
-                    for i in 0..<(n * 2) { p[i] += src[i] }
+                for (id, p) in minusBufs {
+                    guard let (m0, m1) = minusBuses[id]?.ramp(b, send: send, me2Bus: nil), m0 != 0 || m1 != 0 else { continue }
+                    AudioSends.addRamped(src, into: p, n, m0, m1)
                 }
             }
-            if s.solo {
-                let src = busBufs[b]
-                for i in 0..<(n * 2) { soloBuf[i] += src[i] }
-            }
+            let solo: Float = s.solo ? 1 : 0, lastSolo = lastBusSolo[b]
+            lastBusSolo[b] = solo
+            if solo != 0 || lastSolo != 0 { AudioSends.addRamped(busBufs[b], into: soloBuf, n, lastSolo, solo) }
         }
         let ms = busSet[0]
-        if ms.fx.anyPlugin { busDSP[0].process(ms.fx.pluginsOnly, busBufs[0], frames: n) }   // Master plugins, before its fader
+        if ms.fx.anyPlugin || busDSP[0].running { busDSP[0].process(ms.fx.pluginsOnly, busBufs[0], frames: n) }   // Master plugins, before its fader
         else { busDSP[0].tapOnly(busBufs[0], frames: n) }
         busAU[0].process(busBufs[0], frames: n, sharedBudget: false)   // Master: its own deadline, never "out of budget"
         let mTarget: Float = ms.muted ? 0 : ms.volume * ms.volume
@@ -1066,12 +1105,23 @@ final class AudioMixer: ObservableObject {
 
         let tm4 = CACurrentMediaTime()
         diagIn = tm1 - tm0; diagBus = tm2 - tm1; diagLockWait = tm3 - tm2; _ = tm4
+        let soloNow: Float = anySolo ? 1 : 0, soloWas = lastAnySolo
+        lastAnySolo = soloNow
         if monitoring {
-            let src = anySolo ? soloBuf : busBufs[0]
-            for i in 0..<(n * 2) { tmpBuf[i] = max(-1, min(1, src[i] * hpGain)) }
+            // Master <-> solo over one block (a click before)
+            let step = (soloNow - soloWas) / Float(n)
+            for i in 0..<n {
+                let g = soloNow == soloWas ? soloNow : soloWas + step * Float(i + 1)
+                for c in (i * 2)...(i * 2 + 1) {
+                    tmpBuf[c] = max(-1, min(1, (g == 0 ? busBufs[0][c] : g == 1 ? soloBuf[c] : soloBuf[c] * g + busBufs[0][c] * (1 - g)) * hpGain))
+                }
+            }
             monitorRing.write(tmpBuf, frames: n)
         }
-        for b in 0..<8 where activeRoutes[b] { routeRings[b].write(busBufs[b], frames: n) }
+        for b in 0..<8 {
+            let p = deviceFade.block(b, busBufs[b], frames: n, scratch: tmpBuf, on: devicesFade)
+            if activeRoutes[b] { routeRings[b].write(p, frames: n) }
+        }
         if !minusBufs.isEmpty || !minusMeters.isEmpty {
             minusPeakScratch.removeAll(keepingCapacity: true)   // no dictionary allocated per tick
             for (id, p) in minusBufs {   // at the Master fader, like Master itself
@@ -1124,6 +1174,9 @@ final class AudioMixer: ObservableObject {
         busBufs[max(0, min(AudioMixer.busCount - 1, index))]
     }
 
+    /// Master's fader and mute in the last mix. Mixing thread.
+    var masterGain: Float { lastBusGain[0] }
+
     /// Master without that input for the last mix, if requested via `minusIDs`. Render thread.
     func minus(_ id: UUID) -> UnsafeMutablePointer<Float>? { minusBufs[id] }
 
@@ -1142,6 +1195,15 @@ final class AudioMixer: ObservableObject {
             p[i * 2] *= g
             p[i * 2 + 1] *= g
         }
+    }
+
+    /// A broken float source: NaN / Inf samples become silence, or they stay in the bus and the compressor. One sum when all is well.
+    private static func dropNonFinite(_ p: UnsafeMutablePointer<Float>, _ n: Int) {
+        guard n > 0 else { return }
+        var sum: Float = 0
+        vDSP_svesq(p, 1, &sum, vDSP_Length(n))
+        if sum.isFinite { return }
+        for i in 0..<n where !p[i].isFinite { p[i] = 0 }
     }
 
     private func peaks(_ p: UnsafeMutablePointer<Float>, _ n: Int) -> (Float, Float) {
@@ -1386,9 +1448,9 @@ final class AudioMixer: ObservableObject {
             let wasPrimed = state.primed
             let got: Int
             if !wasPrimed { got = 0 }
-            // the mixer writes a whole program frame per tick (up to ~2000 frames at 23.976), so the fill swings by
-            // that much: aim above the cushion, or its low point sits ~20 ms under where the plain read kept it
-            else if let d = state.drift { got = ring.readDrift(d, into: state.scratch, frames: n, target: cushion + 2048) }
+            // about as much as the plain read had at the start (it stops at the cushion right after a write): 10 ms more, not 43 as in
+            // 3.0.4 (tests/outputclock compares both)
+            else if let d = state.drift { got = ring.readDrift(d, into: state.scratch, frames: n, target: cushion + 512) }
             else { got = ring.read(into: state.scratch, frames: n) }
             if !wasPrimed { ring.notePrimingSilence(frames: n) }
             // Don't re-enter the long startup-prime state after a short device-side
@@ -1424,7 +1486,7 @@ final class AudioMixer: ObservableObject {
     }
 }
 
-/// PR #62 as an option (Settings › General › Audio), off by default: audio outputs follow the device's own clock
+/// PR #62 as an option (Settings › General › Audio), off by default (tests/outputclock): audio outputs follow the device's own clock
 /// (a slowly adapted resample, at most ±0.5 %). Off = the plain read of 2.6.0. Applies when an output device starts.
 enum AudioDeviceClock {
     static let key = "audioOutputsFollowDeviceClock"
@@ -1436,18 +1498,27 @@ enum AudioDeviceClock {
 /// (7 frames at 59.94) sound behind picture on an NDI loopback. The input's picture is now held back by the same
 /// time (VideoSlot.setAVDelay), so both leave together.
 /// - `liveLipSyncNetwork` (on): NDI, OMT and network streams (SRT/RTMP/UDP), measured on loopback.
-/// - `liveLipSyncCapture` (off, untested hardware): DeckLink, cameras/capture cards, screen capture.
+/// - `liveLipSyncCapture` (off, untested hardware): DeckLink, cameras/capture cards, screen capture; each can be left out.
 /// Browser and Video Call inputs keep their own (shorter) cushion and are not delayed.
 enum LiveLipSync {
     static let networkKey = "liveLipSyncNetwork"
     static let captureKey = "liveLipSyncCapture"
+    static let deckLinkKey = "liveLipSyncDeckLink", cameraKey = "liveLipSyncCamera", screenKey = "liveLipSyncScreen"      // on = as before
     static var networkEnabled: Bool { UserDefaults.standard.object(forKey: networkKey) as? Bool ?? true }
-    static var captureEnabled: Bool { UserDefaults.standard.bool(forKey: captureKey) }
+    /// 1 DeckLink, 2 cameras and capture cards, 4 screen
+    static var captureKinds: UInt8 {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: captureKey) else { return 0 }
+        func on(_ key: String) -> Bool { d.object(forKey: key) as? Bool ?? true }
+        return (on(deckLinkKey) ? 1 : 0) | (on(cameraKey) ? 2 : 0) | (on(screenKey) ? 4 : 0)
+    }
 
-    static func applies(to kind: InputKind, network: Bool, capture: Bool) -> Bool {
+    static func applies(to kind: InputKind, network: Bool, capture: UInt8) -> Bool {
         switch kind {
         case .ndi, .omt, .stream: return network
-        case .decklink, .camera, .screen: return capture
+        case .decklink: return capture & 1 != 0
+        case .camera: return capture & 2 != 0
+        case .screen: return capture & 4 != 0
         default: return false
         }
     }

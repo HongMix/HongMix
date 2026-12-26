@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // After 3.0.2: the parts of the Replay window that are plain rules (tests/replayrules).
@@ -81,6 +82,77 @@ enum ReplayTrim {
     static func check(_ i: Int64, _ o: Int64, first: Int64, head: Int64) -> Problem? {
         if first < 0 || i < first || o > head { return .notRecorded }
         return o > i ? nil : .order
+    }
+}
+
+/// When Replay stops by itself, and sizes typed in GB.
+enum ReplayRoom {
+    static func bytes(gb: Double) -> Int64 { gb.isFinite && gb > 0 ? Int64(min(gb, 1_000_000) * 1e9) : 0 }      // at most 1000 TB
+
+    enum Full: Equatable { case maximum, reserve }
+    /// `maximum` 0 = none. nil = it goes on: with auto-delete the oldest footage goes, and a Delay must not lose its picture.
+    static func full(autoDelete: Bool, delay: Bool, used: Int64, maximum: Int64, free: Int64, keep: Int64) -> Full? {
+        if autoDelete || delay { return nil }
+        if maximum > 0, used >= maximum { return .maximum }
+        return free <= keep ? .reserve : nil
+    }
+}
+
+/// Playing footage.
+enum ReplayDeck {
+    /// Nothing of a clip is left (`first` = oldest recorded frame, -1 = none).
+    static func isGone(out: Int64, first: Int64) -> Bool { first < 0 || out <= first }
+
+    /// A camera whose oldest picture is `first` (-1 = none) has one for a deck at `pos`. `soon`: frames a running deck may
+    /// wait for it (a camera's first picture comes a little after the first sound).
+    static func hasPicture(first: Int64, at pos: Double, soon: Double) -> Bool { first >= 0 && Double(first) <= pos.rounded(.down) + soon }
+
+    /// How many frames it may wait. `runs`: the deck moves forward: a second. One that stands at the very oldest footage (`first`):
+    /// 12, and it goes to that picture. A held Delay does not move: none.
+    static func wait(runs: Bool, delay: Bool, pos: Double, first: Double, rate: Double) -> Double {
+        runs ? rate : !delay && pos <= first ? 12 : 0
+    }
+
+    /// The camera's recording (`last` = its newest picture) stopped before this place: its last picture stands there.
+    static func ended(last: Int64, at pos: Double, rate: Double) -> Bool { last >= 0 && Double(last) + rate < pos }
+
+    /// A start inside a recording pause (`to` = the first frame after it) moves behind it.
+    static func afterGap(_ f: Int64, _ gap: (from: Int64, to: Int64)?) -> Int64 {
+        guard let g = gap, f >= g.from, f < g.to else { return f }
+        return g.to
+    }
+
+    /// The largest part of a picture with this shape: full height, or full width of a picture that is narrower (vertical programs).
+    static func crop(width w: CGFloat, height h: CGFloat, aspect: CGFloat, at x: CGFloat) -> CGRect {
+        guard h * aspect > w else { return CGRect(x: max(0, min(w - h * aspect, (w - h * aspect) * x)), y: 0, width: h * aspect, height: h) }
+        return CGRect(x: 0, y: (h - w / aspect) / 2, width: w, height: w / aspect)
+    }
+}
+
+/// Render ticks → frames of footage. Whole frames; what is left over counts for the next tick.
+struct ReplayPace {
+    private var rest = 0.0
+    mutating func steps(_ n: Int, footage: Double, program: Double) -> Int {
+        guard footage > 0, program > 0, abs(footage / program - 1) > 0.0005 else { rest = 0; return n }
+        rest += Double(n) * footage / program
+        let whole = Int(rest + 1e-6)
+        rest = max(0, rest - Double(whole))
+        return whole
+    }
+}
+
+/// Clip TAKE: the camera Program goes back to at the end of the clip. Once the operator has left the deck, none.
+struct ReplayReturn {
+    private(set) var target: UUID?
+    private var deck: UUID?
+    private var arrived = false
+
+    init() {}
+    mutating func take(deck: UUID, from: UUID?) { (self.deck, target, arrived) = (deck, from, false) }
+    /// Program shows this now. The old camera until the transition to the deck is through.
+    mutating func programIs(_ id: UUID?) {
+        guard target != nil else { return }
+        if id == deck { arrived = true } else if arrived || id != target { target = nil }
     }
 }
 

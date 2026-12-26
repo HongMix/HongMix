@@ -165,7 +165,7 @@ final class MacroPanel: ObservableObject {
 
     private func refresh() {
         guard let e = engine, !visible.isEmpty else { return }
-        let state = APIState.state(e), now = Date()
+        let state = APIState.recentState(e), now = Date()
         var new: [UUID: [MacroPos: MacroFace]] = [:]
         for panel in visible.keys {
             let p = page(in: panel)

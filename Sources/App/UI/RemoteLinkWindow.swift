@@ -25,12 +25,13 @@ struct RemoteLinkWindow: View {
     var body: some View {
         VStack(spacing: 10) {
             if let k = index {
-                RemoteTopBar(link: $store.links[k], selected: $selected, error: $error)
+                let link = $store.links.row(k)      // by id: deleting a studio must not leave its fields past the end
+                RemoteTopBar(link: link, selected: $selected, error: $error)
                 HStack(alignment: .top, spacing: 10) {
-                    RemoteSendPanel(link: $store.links[k], reconnect: { reconnect(k) })
-                    RemoteReceivePanel(link: $store.links[k], reconnect: { reconnect(k) })
+                    RemoteSendPanel(link: link, reconnect: { reconnect(k) })
+                    RemoteReceivePanel(link: link, reconnect: { reconnect(k) })
                 }
-                RemoteConnectionStrip(link: $store.links[k])
+                RemoteConnectionStrip(link: link)
                 if let e = error { Text(e).font(.caption).foregroundColor(.orange).frame(maxWidth: .infinity, alignment: .leading) }
                 Spacer(minLength: 0)
             } else {
@@ -231,8 +232,13 @@ private struct RemoteTopBar: View {
             }
             Button {
                 if on {
-                    engine.disconnectRemote(link)
-                    error = nil
+                    let id = link.id
+                    LossConfirm.ask(Lf("원격 스튜디오 '%@' 연결을 끊을까요?", link.name),
+                                    L("보내던 화면과 소리가 멈추고 받는 입력이 지워집니다."), L("연결 끊기")) {
+                        guard let l = store.links.first(where: { $0.id == id }) else { return }
+                        engine.disconnectRemote(l)
+                        error = nil
+                    }
                 } else {
                     var c = link
                     error = engine.connectRemote(&c)
@@ -270,9 +276,14 @@ private struct RemoteTopBar: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button(L("삭제"), role: .destructive) {
-                engine.deleteRemote(l)
-                store.links.removeAll { $0.id == l.id }
-                selected = store.links.first?.id
+                LossConfirm.ask(Lf("원격 스튜디오 '%@'을(를) 삭제할까요?", l.name),
+                                engine.remoteConnected(l) ? L("연결이 끊기고 설정이 지워집니다. 되돌릴 수 없습니다.")
+                                                          : L("설정이 지워지고 되돌릴 수 없습니다."), L("삭제")) {
+                    guard let now = store.links.first(where: { $0.id == l.id }) else { return }
+                    engine.deleteRemote(now)
+                    store.links.removeAll { $0.id == l.id }
+                    selected = store.links.first?.id
+                }
             }
         }
     }
@@ -364,12 +375,12 @@ private struct SendSettings: View {
             default: return "bus:\(output.config.bus)"
             }
         }, set: { v in
-            if v == "clean" { output.config.source = .clean; output.config.bus = 1 }
-            else if v == "mv:0" { output.config.source = .multiview }
-            else if v.hasPrefix("mv:"), let id = UUID(uuidString: String(v.dropFirst(3))) { output.config.source = .multiviewID(id) }
-            else if v.hasPrefix("in:"), let id = UUID(uuidString: String(v.dropFirst(3))) { output.config.source = .input(id) }
-            else if v.hasPrefix("bus:"), let b = Int(v.dropFirst(4)) { output.config.source = nil; output.config.bus = b }
-            save()
+            func pick(_ s: BusSource?, bus: Int? = nil) { output.pick(s, bus: bus ?? output.config.bus, engine: engine) { save() } }
+            if v == "clean" { pick(.clean, bus: 1) }
+            else if v == "mv:0" { pick(.multiview) }
+            else if v.hasPrefix("mv:"), let id = UUID(uuidString: String(v.dropFirst(3))) { pick(.multiviewID(id)) }
+            else if v.hasPrefix("in:"), let id = UUID(uuidString: String(v.dropFirst(3))) { pick(.input(id)) }
+            else if v.hasPrefix("bus:"), let b = Int(v.dropFirst(4)) { pick(nil, bus: b) }
         })
     }
 

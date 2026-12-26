@@ -330,14 +330,14 @@ final class VideoCueEngine: ObservableObject {
     }
 
     /// Main thread: point missing media in every playlist at same-named files in `files` (see `relink`).
-    /// Returns (relinked, still missing).
-    func relink(using files: [String]) -> (Int, Int) {
+    /// `gone`: the media that is missing, looked up off the main thread. Returns (relinked, still missing).
+    func relink(using files: [String], gone: Set<String>) -> (Int, Int) {
         storeShown()
         var all = lists, n = 0
-        for i in all.indices { n += all[i].relink(using: files) }
+        for i in all.indices { n += all[i].relink(using: files, exists: { !gone.contains($0) }) }
         lists = all
         if lists.indices.contains(shown) { list = lists[shown] }
-        return (n, lists.reduce(0) { $0 + $1.missingFiles.count })
+        return (n, lists.reduce(0) { $0 + $1.cues.filter { gone.contains($0.path) }.count })
     }
 
     /// Any thread: playlist `l` as a package (see `VideoCueList.package`).
@@ -574,6 +574,7 @@ final class VideoCueEngine: ObservableObject {
         }
         var cfg = InputConfig(kind: cue.kind == .still ? .image : .media, name: "Video Cue \(d + 1)")
         cfg.url = cue.path
+        cfg.uprightFile = false          // cues have no switch for it and stay as they looked
         cfg.imagePath = cue.path
         cfg.loop = cue.endAction == .loop
         cfg.markIn = cue.inPoint > 0 ? cue.inPoint : -1
@@ -656,7 +657,7 @@ final class VideoCueEngine: ObservableObject {
             deck = img
         case .video:
             guard SlowDisk.exists(b.path) != false else { return }
-            var cfg = InputConfig(kind: .media, name: "Video Cue background"); cfg.url = b.path; cfg.loop = true
+            var cfg = InputConfig(kind: .media, name: "Video Cue background"); cfg.url = b.path; cfg.loop = true; cfg.uprightFile = false
             deck = FFmpegInput(config: cfg)
         }
         deck.start()

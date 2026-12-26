@@ -79,7 +79,7 @@ const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.s
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
 let S=null,sig='';
 function cmd(a,extra){const p=new URLSearchParams(Object.assign({key:K,a:a},extra||{}));
- return fetch('/talent/cmd?'+p.toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s)}).catch(()=>{})}
+ return fetch('/talent/cmd?'+p.toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s);return !!s}).catch(()=>false)}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function draw(s){S=s;$('lost').style.display='none';
  const tm=s.timer,live=s.messages.find(m=>m.id==s.live);
@@ -106,7 +106,7 @@ $('bo').onclick=()=>cmd('blackout',{on:S&&S.blackout?0:1});$('hm').onclick=()=>c
 $('st').onclick=()=>cmd(S&&S.timer.running?'pause':'start');$('rs').onclick=()=>cmd('reset');$('tv').onclick=()=>cmd('timer',{on:S&&S.timer.visible?0:1});
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>cmd('plus',{sec:b.dataset.p}));
 $('set').onclick=()=>cmd('set',{sec:(+$('mins').value||0)*60});
-function add(show){const v=$('nt').value.trim();if(!v)return;cmd('add',{text:v,color:$('nc').value,show:show?1:0}).then(()=>{$('nt').value=''})}
+function add(show){const v=$('nt').value.trim();if(!v)return;cmd('add',{text:v,color:$('nc').value,show:show?1:0}).then(ok=>{if(ok&&$('nt').value.trim()==v)$('nt').value=''})}   // failed: the text stays
 $('ad').onclick=()=>add(false);$('as').onclick=()=>add(true);$('nt').onkeydown=e=>{if(e.key=='Enter')add(false)};
 let busy=false;function poll(){if(busy)return;busy=true;const c=new AbortController(),tm=setTimeout(()=>c.abort(),2000);
  fetch('/talent.json?key='+encodeURIComponent(K),{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(draw)

@@ -32,7 +32,7 @@ struct ScriptsWindow: View {
                     .tag(s.id)
                     .contextMenu {
                         Button(L("복제")) { var c = s; c.id = UUID(); c.name += " 2"; manager.items.append(c); chosen = c.id }
-                        Button(L("삭제"), role: .destructive) { manager.stop(s.id); manager.items.removeAll { $0.id == s.id } }
+                        Button(L("삭제"), role: .destructive) { delete(s) }
                     }
                 }
             }
@@ -48,6 +48,15 @@ struct ScriptsWindow: View {
         }
     }
 
+    /// An empty script goes at once; one with text asks (it cannot be brought back).
+    private func delete(_ s: UserScript) {
+        let go = { manager.stop(s.id); manager.items.removeAll { $0.id == s.id } }
+        guard UIRules.holdsWork(text: s.text) else { go(); return }
+        LossConfirm.ask(Lf("스크립트 '%@'을(를) 삭제할까요?", s.name.isEmpty ? L("이름 없음") : s.name),
+                        manager.running[s.id] != nil ? L("실행 중인 스크립트가 멈추고 내용이 지워집니다. 되돌릴 수 없습니다.")
+                                                     : L("내용이 지워지고 되돌릴 수 없습니다."), L("삭제"), go: go)
+    }
+
     private func runButton(_ s: UserScript) -> some View {
         let on = manager.running[s.id] != nil
         return Button {
@@ -58,7 +67,7 @@ struct ScriptsWindow: View {
     }
 
     private func editor(_ i: Int) -> some View {
-        let s = $manager.items[i]
+        let s = $manager.items.row(i)      // by id: the cursor may still be in a deleted script
         let parsed = ScriptLogic.parse(s.wrappedValue.text)
         let line = manager.running[s.wrappedValue.id]
         return VStack(alignment: .leading, spacing: 10) {

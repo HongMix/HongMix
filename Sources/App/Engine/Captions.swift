@@ -109,8 +109,8 @@ final class CaptionEngine: ObservableObject {
     private var pump: Timer?
     private var lastSpeech = Date()
     private var sessionStart = Date()
-    private var srtIndex = 0
-    private var srtFile: FileHandle?
+    private var srt: CaptionFile?
+    private var closing: [CaptionFile] = []      // stopped, waiting for the recogniser's last words
 
     // caption rows (main thread)
     private var finals: [(seg: Int, text: String)] = []   // finished sentences (re-wrapped when the look changes)
@@ -124,7 +124,8 @@ final class CaptionEngine: ObservableObject {
     // extension; hundreds per second exhaust it and every request then fails with "Cannot allocate memory")
     private var onDevice = false                  // checked once per start (an XPC round trip — slow)
     private var analyzerBox: AnyObject?           // CaptionAnalyzerSession (macOS 26) while the new engine runs
-    private var volatileText = ""                 // new engine: words not final yet
+    private var volatileText = ""                 // new engine: words not final yet (without the cleared ones)
+    private var volatileCleared = 0               // non-space characters of the running sentence taken away by "clear"
     private var corrections: [(String, String)] = []
     private var revealedUpTo = Int.min            // reading pace: newest row id allowed on screen
     private var lastReveal = Date.distantPast
@@ -198,7 +199,6 @@ final class CaptionEngine: ObservableObject {
     private func startCommon() {
         running = true
         sessionStart = Date()
-        srtIndex = 0
         openSRT()
         lock.lock(); feeding = true; pending.removeAll(); lock.unlock()
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.pumpAudio() }
@@ -213,7 +213,7 @@ final class CaptionEngine: ObservableObject {
         failures = 0
         translationBroken = false
         let s = CaptionAnalyzerSession()
-        s.onVolatile = { [weak self] t in self?.analyzerText(t, final: false, start: 0, end: 0) }
+        s.onVolatile = { [weak self] t, a, b in self?.analyzerText(t, final: false, start: a, end: b) }
         s.onFinal = { [weak self] t, a, b in self?.analyzerText(t, final: true, start: a, end: b) }
         s.onError = { [weak self] msg in
             guard let self, self.running else { return }
@@ -240,7 +240,8 @@ final class CaptionEngine: ObservableObject {
     private func switchToClassic() {
         if #available(macOS 26.0, *) { (analyzerBox as? CaptionAnalyzerSession)?.stop() }
         analyzerBox = nil
-        volatileText = ""
+        srt?.writeOpen()                                // the sentence it broke off in
+        volatileText = ""; volatileCleared = 0
         guard running, let r = SFSpeechRecognizer(locale: Locale(identifier: settings.language)), r.isAvailable else { return }
         recognizer = r
         onDevice = r.supportsOnDeviceRecognition
@@ -251,22 +252,29 @@ final class CaptionEngine: ObservableObject {
     private func analyzerText(_ raw: String, final: Bool, start: Double, end: Double) {
         guard running else { return }
         let t = CaptionGlossary.apply(raw, corrections)
-        if CaptionEngine.wrongScript(t, language: settings.language) { return }
+        if CaptionEngine.wrongScript(t, language: settings.language) {
+            if final { volatileText = ""; volatileCleared = 0 }        // its sentence is over all the same
+            return
+        }
         lastSpeech = Date()
+        let shown = CaptionEngine.dropping(t, nonSpace: volatileCleared)       // the SRT keeps the whole sentence
         if final {
             volatileText = ""
-            if !t.isEmpty {
-                finals.append((currentBase, t))
+            volatileCleared = 0
+            srt?.write(t, start: start, end: end)
+            if !shown.isEmpty {
+                finals.append((currentBase, shown))
                 currentBase += 1
                 if finals.count > 12 { finals.removeFirst(finals.count - 12) }
-                writeSRT(t, start: start, end: max(end, start + 0.5))
-                finishedLine(t)
+                finishedLine(shown)
             }
         } else {
-            volatileText = t
+            volatileText = shown
+            srt?.hears(t, start: start, end: end)
         }
         rebuildRows()
-        textChanged(volatileText.isEmpty ? t : volatileText)
+        if shown.isEmpty && !t.isEmpty { return }      // all of it was cleared
+        textChanged(shown)
     }
 
     private func beginClassic() {
@@ -289,17 +297,47 @@ final class CaptionEngine: ObservableObject {
         running = false
         pump?.invalidate(); pump = nil
         restartWork?.cancel(); restartWork = nil
-        if #available(macOS 26.0, *) { (analyzerBox as? CaptionAnalyzerSession)?.stop() }
+        if #available(macOS 26.0, *), let s = analyzerBox as? CaptionAnalyzerSession { finishFile(s) }
+        if analyzerBox == nil { commit(taskText) }      // classic engine: up to 50 s were not in the SRT yet
+        taskText = ""; committedChars = 0
+        taskGen &+= 1                                   // a late result of this task belongs to nothing any more
         analyzerBox = nil
-        volatileText = ""
+        volatileText = ""; volatileCleared = 0
         lock.lock(); feeding = false; pending.removeAll(); lock.unlock()
         task?.cancel(); task = nil
         request?.endAudio(); request = nil
-        try? srtFile?.close(); srtFile = nil
+        srt?.close(); srt = nil
         clearRows()
         publish("", "")
         captionsCleared()      // closed captions: the last line doesn't stay on viewers' screens
         status = L("중지됨")
+    }
+
+    /// New engine: the sentence it was in when captions stopped is not final yet. The file waits for it, off the screen.
+    @available(macOS 26.0, *)
+    private func finishFile(_ s: CaptionAnalyzerSession) {
+        s.onVolatile = nil; s.onError = nil; s.onFinal = nil
+        guard let file = srt else { s.stop(); return }
+        srt = nil
+        closing.append(file)
+        let rules = corrections, language = settings.language
+        s.onFinal = { t, a, b in
+            let t = CaptionGlossary.apply(t, rules)
+            if !CaptionEngine.wrongScript(t, language: language) { file.write(t, start: a, end: b) }
+        }
+        let end = { [weak self] in
+            file.close()
+            self?.closing.removeAll { $0 === file }
+        }
+        s.stop(done: end)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: end)
+    }
+
+    /// The app quits: nothing more is waited for.
+    func appQuits() {
+        if running { stop() }
+        for f in closing { f.close() }
+        closing = []
     }
 
     private func startTask() {
@@ -346,6 +384,9 @@ final class CaptionEngine: ObservableObject {
     /// recogniser itself is recreated. Silence also ends requests with an error — that's normal and cheap.
     private func recognitionFailed(_ error: Error) {
         let ns = error as NSError
+        commit(taskText)            // the next task starts empty: what this one heard goes into the SRT now
+        commitPending()
+        taskText = ""; committedChars = 0
         task?.cancel(); task = nil
         request?.endAudio(); request = nil
         // 1110 = "no speech detected" (silence) and 216/301 = request cancelled: normal, restart shortly
@@ -534,13 +575,17 @@ final class CaptionEngine: ObservableObject {
         return CaptionGlossary.apply(rawPendingText, corrections)
     }
     private var rawPendingText: String {
-        var skip = committedChars
-        var idx = taskText.startIndex
-        while skip > 0, idx < taskText.endIndex {
-            if !taskText[idx].isWhitespace { skip -= 1 }
-            idx = taskText.index(after: idx)
+        CaptionEngine.dropping(taskText, nonSpace: committedChars)
+    }
+    /// `s` without its first `n` non-space characters.
+    static func dropping(_ s: String, nonSpace n: Int) -> String {
+        guard n > 0 else { return s.trimmingCharacters(in: .whitespaces) }
+        var skip = n, idx = s.startIndex
+        while skip > 0, idx < s.endIndex {
+            if !s[idx].isWhitespace { skip -= 1 }
+            idx = s.index(after: idx)
         }
-        return String(taskText[idx...]).trimmingCharacters(in: .whitespaces)
+        return String(s[idx...]).trimmingCharacters(in: .whitespaces)
     }
     static func nonSpace(_ s: String) -> Int { s.reduce(0) { $0 + ($1.isWhitespace ? 0 : 1) } }
 
@@ -576,6 +621,8 @@ final class CaptionEngine: ObservableObject {
         finals = []
         currentBase += 1
         committedChars = CaptionEngine.nonSpace(taskText)
+        volatileCleared += CaptionEngine.nonSpace(volatileText)
+        volatileText = ""
         translationText = ""
         translateGen += 1           // a translation still running belongs to the cleared text
         pendingTranslation = nil
@@ -874,35 +921,15 @@ final class CaptionEngine: ObservableObject {
     private func openSRT() {
         guard settings.saveSRT else { return }
         let folder = ("~/Movies/HongMix" as NSString).expandingTildeInPath
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        let path = (folder as NSString).appendingPathComponent("captions_\(f.string(from: Date())).srt")
-        FileManager.default.createFile(atPath: path, contents: nil)
-        srtFile = FileHandle(forWritingAtPath: path)
-    }
-
-    /// New engine: an SRT block with the recogniser's own audio times.
-    private func writeSRT(_ text: String, start: Double, end: Double) {
-        guard let fh = srtFile else { return }
-        srtIndex += 1
-        func ts(_ s: TimeInterval) -> String {
-            let ms = Int((max(0, s) * 1000).rounded())
-            return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
-        }
-        try? fh.write(contentsOf: Data("\(srtIndex)\n\(ts(start)) --> \(ts(end))\n\(text)\n\n".utf8))      // a full disk must not end the app
+        srt = CaptionFile(folder: folder, name: "captions_\(f.string(from: Date()))")
     }
 
     private func commit(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, let fh = srtFile else { return }
+        let t = CaptionGlossary.apply(text, corrections).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let srt else { return }
         let end = Date().timeIntervalSince(sessionStart)
-        srtIndex += 1
-        func ts(_ s: TimeInterval) -> String {
-            let ms = Int((s * 1000).rounded())
-            return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
-        }
-        let block = "\(srtIndex)\n\(ts(segmentStart)) --> \(ts(max(end, segmentStart + 0.5)))\n\(t)\n\n"
-        try? fh.write(contentsOf: Data(block.utf8))
+        srt.write(t, start: segmentStart, end: end)
         segmentStart = end
     }
 }

@@ -21,6 +21,8 @@ struct LiveState: Codable, Equatable {
         me2FTB = try c.decodeIfPresent(Bool.self, forKey: .me2FTB) ?? false
         masterOverlays = try c.decodeIfPresent([Int: UUID].self, forKey: .masterOverlays) ?? [:]
         masterFTB = try c.decodeIfPresent(Bool.self, forKey: .masterFTB) ?? false
+        program = try c.decodeIfPresent(UUID.self, forKey: .program)
+        me2Program = try c.decodeIfPresent(UUID.self, forKey: .me2Program)
     }
 
     struct Media: Codable, Equatable {
@@ -46,6 +48,9 @@ struct LiveState: Codable, Equatable {
     var me2FTB = false
     var masterOverlays: [Int: UUID] = [:]
     var masterFTB = false
+    /// Program of ME 1 and ME 2 (nil: empty, or a file of 3.0.4 and before: the project's own stays)
+    var program: UUID?
+    var me2Program: UUID?
 
     /// Something worth restoring.
     var hasLive: Bool {
@@ -57,7 +62,7 @@ struct LiveState: Codable, Equatable {
     func sameLive(as o: LiveState) -> Bool {
         outputs == o.outputs && multiCorder == o.multiCorder && replay == o.replay && overlays == o.overlays && clean == o.clean
             && ftb == o.ftb && me2Overlays == o.me2Overlays && me2FTB == o.me2FTB
-            && masterOverlays == o.masterOverlays && masterFTB == o.masterFTB
+            && masterOverlays == o.masterOverlays && masterFTB == o.masterFTB && program == o.program && me2Program == o.me2Program
             && media.mapValues(\.playing) == o.media.mapValues(\.playing)
     }
 }

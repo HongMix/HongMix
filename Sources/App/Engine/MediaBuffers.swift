@@ -133,6 +133,13 @@ enum InputFrameSync {
         if d > 0.5 { g.toggle(); d = 0 }
         return Decision(minAge: g ? tick / 2 : 0, danger: d, guarding: g)
     }
+
+    /// Cameras and capture cards: `unseen` pictures came since the one shown last. Two between two ticks (USB hands them over unevenly):
+    /// the first is shown now and the newest at the next tick; without this the first is never seen. One picture waits at most, and
+    /// nothing waits for an even source. A source faster than the program has to skip: the newest, as without the option.
+    static func back(unseen: UInt64, inputInterval: Double, tick: Double) -> Int {
+        unseen >= 2 && tick > 0 && inputInterval >= tick * 0.9 ? 1 : 0
+    }
 }
 
 /// 3.0.2: live pictures by their own time stamps (option `livePictureClock`, on). A live input with sound already keeps
@@ -283,7 +290,7 @@ final class VideoSlot {
     private var delayTimes: [CFTimeInterval] = Array(repeating: 0, count: VideoSlot.delayCapacity)
     private var delayPTS: [Double] = Array(repeating: -1, count: VideoSlot.delayCapacity)      // seconds, -1 = none
     private var clock = PictureClock()
-    private var shownPTS = -1.0
+    private var shownPTS = -1.0, shownAt = 0.0      // ... and the tick it was picked for
     /// When the tick being rendered was due (CACurrentMediaTime's clock), set by the render loop. Render thread only.
     nonisolated(unsafe) static var renderTickAt: Double = 0
     private var delayIndex = 0
@@ -294,10 +301,12 @@ final class VideoSlot {
     static let delayCapacity = 32
 
     /// Seconds the picture is held back (0 = newest frame, as before). Mixer thread; changes rarely.
+    /// Virtual inputs of this one are held back with it: their pictures are the same frames.
     func setAVDelay(_ seconds: Double) {
         let d = max(0, min(seconds, 0.45))
         lock.lock()
-        if d != avDelay {
+        let changed = d != avDelay
+        if changed {
             // 3.0.2: only when it starts or ends. The adaptive buffer changes it every tick while it shrinks; the newest picture,
             // 7 ahead, was then on air for one tick, and the picture went back after it.
             if d == 0 || avDelay == 0 { delayPickTick = .max; delayPick = nil; delayK = -1 }
@@ -305,6 +314,24 @@ final class VideoSlot {
             if d == 0 { clearDelayLocked() }
         }
         lock.unlock()
+        guard changed else { return }
+        mirrorLock.lock()
+        for m in mirrors.values { m.slot?.setAVDelay(currentAVDelay) }
+        mirrorLock.unlock()
+    }
+    /// Arrival - time stamp of a picture that is on time (nil: not known yet).
+    var pictureClockOffset: Double? { lock.lock(); defer { lock.unlock() }; return clock.ready ? clock.offset : nil }
+    /// LiveSoundSync: time stamp of what is on air at `now` (the picture picked last, plus the time since), and that offset. Not drawn lately
+    /// (off air): where it would be.
+    func pictureOnAir(at now: Double, tick: Double) -> (stamp: Double, offset: Double, most: Double)? {
+        lock.lock(); defer { lock.unlock() }
+        guard clock.ready, avDelay > 0 else { return nil }
+        let due = now - avDelay - clock.offset - tick / 2
+        // the one on air, unless it stands (pictures stopped, a source with few of them): the sound goes on
+        let on = shownPTS + now - shownAt
+        let most = Double(VideoSlot.delayCapacity - 4) * clock.interval      // longer than that the pictures are gone (100, 120 fps)
+        if shownPTS >= 0, abs(now - shownAt) < tick * 1.5, abs(on - due) < tick { return (on, clock.offset, most) }
+        return (due, clock.offset, most)
     }
     var currentAVDelay: Double { lock.lock(); defer { lock.unlock() }; return avDelay }
 
@@ -375,7 +402,7 @@ final class VideoSlot {
             if let i = next, clock.goesOn(next: delayPTS[i], want: want, tick: 1 / max(1, VideoSlot.programFPS)) { pick = i }
             else if let i = shown, delayPTS[pick] < shownPTS { pick = i }      // never back
         }
-        shownPTS = delayPTS[pick]
+        shownPTS = delayPTS[pick]; shownAt = VideoSlot.renderTickAt
         for k in 1..<n {                                   // older ones are done with: their buffers go back to the pool
             let i = (pick - k + n) % n
             guard i != delayIndex, delayFrames[i] != nil else { break }
@@ -408,6 +435,7 @@ final class VideoSlot {
     /// the hysteresis advances once a tick, not once per call).
     private var syncPickTick: UInt64 = .max
     private var syncPick: (pb: CVPixelBuffer, at: CFTimeInterval)?
+    private var syncShown: UInt64 = 0         // showsInOrder: number of the picture shown last (lastStoredSequence), 0 = none
     /// Render tick number, set by the render loop at the start of each tick (render thread only).
     nonisolated(unsafe) static var renderTickID: UInt64 = 0
 
@@ -426,9 +454,21 @@ final class VideoSlot {
     private func pickSyncedLocked() -> (pb: CVPixelBuffer, at: CFTimeInterval)? {
         let t = VideoSlot.renderTickID
         if t == syncPickTick { return syncPick }
+        let last = syncPickTick
         syncPickTick = t
-        syncPick = decidePickLocked()
+        syncPick = showsInOrder ? inOrderLocked(sinceLast: t &- last) : decidePickLocked()
         return syncPick
+    }
+
+    /// lock held (render thread, once a tick).
+    private func inOrderLocked(sinceLast ticks: UInt64) -> (pb: CVPixelBuffer, at: CFTimeInterval)? {
+        // not drawn at the tick before (it comes on air now): the newest
+        let unseen = ticks == 1 && syncShown > 0 ? lastStoredSequence &- syncShown : 1
+        let back = unseen < 2 ? 0 : InputFrameSync.back(unseen: unseen, inputInterval: averageInterval(), tick: 1 / max(1, VideoSlot.programFPS))
+        let i = (syncIndex - back + syncFrames.count) % syncFrames.count
+        guard let pb = syncFrames[i] else { return nil }
+        syncShown = lastStoredSequence &- UInt64(back)
+        return (pb, syncTimes[i])
     }
 
     /// With lip sync the picture is a number of frames behind the newest one; frame sync counts from the newest one that is old enough
@@ -468,7 +508,7 @@ final class VideoSlot {
     /// lock held.
     private func clearSyncLocked() {
         for i in 0..<syncFrames.count { syncFrames[i] = nil; syncTimes[i] = 0 }
-        syncPick = nil; syncPickTick = .max
+        syncPick = nil; syncPickTick = .max; syncShown = 0
         syncGuard = false
         syncDanger = 0
     }
@@ -514,6 +554,8 @@ final class VideoSlot {
     var followsProgramRate = false
     /// Frame sync for this source (InputFrameSync); set before its first frame.
     var frameSync = InputFrameSync.enabled
+    /// With `frameSync`: cameras and capture cards show every picture in order (InputFrameSync.back) instead of moving the pick time.
+    var showsInOrder = false
     /// Declared rate of the source stream (0 = unknown → use the measured rate for the label).
     var nominalFPS: Double = 0
     /// Current program frame rate (set by the engine).
@@ -555,15 +597,21 @@ final class VideoSlot {
     /// `slot` receives every frame stored here (the same CVPixelBuffer — no copy, no decode).
     func addMirror(_ slot: VideoSlot) {
         guard slot !== self else { return }
-        mirrorLock.lock(); mirrors[ObjectIdentifier(slot)] = WeakSlot(slot: slot); mirrorLock.unlock()
+        mirrorLock.lock()
+        mirrors[ObjectIdentifier(slot)] = WeakSlot(slot: slot)
+        slot.setAVDelay(currentAVDelay)         // under the lock: a change right now must not be overwritten with the old value
+        mirrorLock.unlock()
         slot.followsProgramRate = followsProgramRate
         slot.frameSync = frameSync
+        slot.showsInOrder = showsInOrder
         slot.nominalFPS = nominalFPS
         if let pb = latest() { slot.store(pb) }
     }
 
     func removeMirror(_ slot: VideoSlot) {
-        mirrorLock.lock(); mirrors[ObjectIdentifier(slot)] = nil; mirrorLock.unlock()
+        mirrorLock.lock()
+        if mirrors.removeValue(forKey: ObjectIdentifier(slot)) != nil { slot.setAVDelay(0) }
+        mirrorLock.unlock()
     }
 
     private func currentMirrors() -> [VideoSlot] {
@@ -579,8 +627,8 @@ final class VideoSlot {
         let now = CACurrentMediaTime()
         lock.lock()
         if lastStoredSequence > 0 {
-            // 3.0.2: with the pictures held for lip sync the one shown counts, not whether a newer one came in
-            let held = avDelay > 0 && !followsProgramRate && renderedArrival > 0
+            // 3.0.2: with the pictures held (lip sync, frame sync) the one shown counts, not whether a newer one came in
+            let held = (avDelay > 0 || frameSync) && !followsProgramRate && renderedArrival > 0
             if held ? renderedArrival == lastProgramArrival : lastProgramSequence == lastStoredSequence { repeatedProgramTicks &+= 1 }
             lastProgramSequence = lastStoredSequence
             lastProgramArrival = held ? renderedArrival : 0
@@ -1130,6 +1178,9 @@ final class AudioRing {
         return got
     }
 
+    /// The next read's rate (input frames per output frame - 1) from the time stamps (LiveSoundSync). Mixer thread only.
+    func steer(_ dev: Double) { mc_audio_drift_steer(drift, dev) }
+
     /// Forget the resampler phase and fill history (after a prime or skip). `keepRate` keeps the learned
     /// clock offset so a re-prime doesn't have to re-converge. Mixer thread only.
     func resetDrift(keepRate: Bool) {
@@ -1150,6 +1201,7 @@ final class AudioRing {
         count = 0
         clearGeneration &+= 1
         hasDue = false
+        stamped = false; leadNow = .infinity; leadBefore = .infinity
         lock.unlock()
     }
 
@@ -1176,6 +1228,31 @@ final class AudioRing {
         lock.lock(); defer { lock.unlock() }
         guard hasDue else { return nil }
         return dueAnchor + Double(written - Int64(count) - dueIndex) / 48000
+    }
+
+    /// LiveSoundSync: the source's time stamp of the next chunk, and how long before its picture it came (the least of the last 2-4 s).
+    /// Decoder thread writes, mixer thread reads.
+    private var stamp = 0.0, stampIndex: Int64 = 0, stamped = false
+    private var leadNow = Double.infinity, leadBefore = Double.infinity, leadAt = 0.0, stampRun = 0
+    func noteStamp(_ pts: Double, pictureOffset: Double?) {
+        let now = CACurrentMediaTime()
+        lock.lock(); defer { lock.unlock() }
+        // new time stamps (the sender started again; a live reconnect does not empty the ring): what was learnt from the old ones is over
+        if stamped, abs(pts - stamp - Double(written - stampIndex) / 48000) > 0.5 { leadNow = .infinity; leadBefore = .infinity; leadAt = now; stampRun &+= 1 }
+        stamp = pts; stampIndex = written; stamped = true
+        // the pictures' clock may still be the one from before: more than 1 s late means nothing. Early is real: a server's backlog at the start.
+        guard let pictureOffset, pts - now + pictureOffset > -1 else { return }
+        if now - leadAt > 2 { leadBefore = now - leadAt > 4 ? .infinity : leadNow; leadNow = .infinity; leadAt = now }
+        leadNow = min(leadNow, pts - now + pictureOffset)
+    }
+    /// The source gives its sound time stamps.
+    var hasStamps: Bool { lock.lock(); defer { lock.unlock() }; return stamped }
+    /// Time stamp of the oldest sample here; `run` counts the times the stamps started anew.
+    var headStamp: (at: Double, lead: Double?, run: Int)? {
+        lock.lock(); defer { lock.unlock() }
+        guard stamped else { return nil }
+        let l = min(leadNow, leadBefore)
+        return (stamp + Double(written - Int64(count) - stampIndex) / 48000, l.isFinite ? l : nil, stampRun)
     }
 
     /// 2.9.6: frames written since the ring was made (AudioUnderflow.Judge; mixer thread, every 0.5 s).
@@ -1388,13 +1465,13 @@ enum Slates {
         let bw = CGFloat(w) / CGFloat(bars.count)
         for (i, c) in bars.enumerated() {
             ctx.setFillColor(CGColor(red: c.0, green: c.1, blue: c.2, alpha: 1))
-            ctx.fill(CGRect(x: CGFloat(i) * bw, y: CGFloat(h) * 0.25, width: bw + 1, height: CGFloat(h) * 0.75))
+            TitleInk.paint { ctx.fill(CGRect(x: CGFloat(i) * bw, y: CGFloat(h) * 0.25, width: bw + 1, height: CGFloat(h) * 0.75)) }
         }
         ctx.setFillColor(CGColor(gray: 0.08, alpha: 1))
-        ctx.fill(CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h) * 0.25))
+        TitleInk.paint { ctx.fill(CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h) * 0.25)) }
         let box = CGRect(x: CGFloat(w) * 0.25, y: CGFloat(h) * 0.42, width: CGFloat(w) * 0.5, height: CGFloat(h) * 0.16)
         ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.85))
-        ctx.fill(box)
+        TitleInk.paint { ctx.fill(box) }
         let font = CTFontCreateWithName("Helvetica-Bold" as CFString, CGFloat(h) * 0.09, nil)
         let attrs: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
@@ -1403,7 +1480,7 @@ enum Slates {
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: "NO SIGNAL", attributes: attrs))
         let b = CTLineGetBoundsWithOptions(line, [])
         ctx.textPosition = CGPoint(x: box.midX - b.width / 2, y: box.midY - b.height / 2 - b.minY)
-        CTLineDraw(line, ctx)
+        TitleInk.line(line, ctx)
     }
 
     private static func make(width: Int, height: Int, draw: (CGContext, Int, Int) -> Void) -> CVPixelBuffer? {
@@ -1418,7 +1495,7 @@ enum Slates {
                                   bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: info) else { return nil }
         ctx.setFillColor(CGColor(gray: 0, alpha: 1))
-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        TitleInk.paint { ctx.fill(CGRect(x: 0, y: 0, width: width, height: height)) }
         draw(ctx, width, height)
         return pb
     }

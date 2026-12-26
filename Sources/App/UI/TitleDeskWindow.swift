@@ -22,6 +22,7 @@ struct TitleDeskWindow: View {
     @ViewState private var canUndo = false
     @ViewState private var undoMark = TitleDeskUndoMark()
     @AppStorage("titleDeskFKeys") private var fKeys = true
+    @AppStorage(TitleDeskEngine.allOutMineKey) private var allOutMine = false
     @ViewState private var preview: CGImage?
     @ViewState private var previewContent: CGRect?       // the visible part of the staged title (0…1 of its frame)
     @ViewState private var arPeople: [CGRect] = []       // AR: what the finder sees in the camera
@@ -79,6 +80,7 @@ struct TitleDeskWindow: View {
         .onChange(of: engine.inputs.map(\.id)) { desk.sync(engine) }
         .onAppear { desk.sync(engine); drawPreview(); refreshUndo() }
         .onChange(of: clickTakeOption) { if !clickTakeOption { unlocked = false } }
+        .onReceive(desk.$doc) { _ in refreshUndo() }   // another project: the history is gone
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidCloseUndoGroup)) { refreshUndo($0) }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { refreshUndo($0) }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { refreshUndo($0) }
@@ -146,6 +148,7 @@ struct TitleDeskWindow: View {
                 Toggle(L("카드 클릭으로 바로 송출"), isOn: $clickTakeOption)
                 Divider()
                 Button(L("모두 내리기 (⇧Esc)")) { desk.allOut(engine) }
+                Toggle(L("모두 내리기: 데스크에서 올린 타이틀만"), isOn: $allOutMine)
                 Divider()
                 Button(L("내보내기…")) { exportDesk() }
                 Button(L("가져오기…")) { importDesk() }
@@ -912,6 +915,7 @@ extension TitleDeskEngine {
     /// restored desk to the inputs as they are now (a title input deleted meanwhile).
     func registerUndo(before: TitleDeskDoc, name: String, undo um: UndoManager?, resync: @escaping () -> Void) {
         guard let um, before != doc else { return }
+        deskUndo = um
         um.registerUndo(withTarget: self) { d in
             let now = d.doc
             d.doc = before

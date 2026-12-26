@@ -81,6 +81,9 @@ struct OutputConfig: Codable, Identifiable, Equatable {
 
     // DeckLink
     var deckLinkIndex: Int = 0
+    /// Which device that is, learned when it opens ("" / 0 = a project from before: only its place in the list).
+    var deckLinkName = ""
+    var deckLinkID: Int64 = 0
     /// Fill & Key through the card's external keyer (fill SDI A + key SDI B)
     var deckLinkKey = false
     /// "none", "straight", or "premultiplied".  deckLinkKey is retained for old project files.
@@ -154,6 +157,9 @@ struct OutputConfig: Codable, Identifiable, Equatable {
         case .decklink: return OutputConfig(kind: .decklink, name: "DeckLink")
         }
     }
+
+    /// SRT takes a passphrase of 10-79 bytes only.
+    var srtPassphraseBad: Bool { !srtPassphrase.isEmpty && !(10...79).contains(srtPassphrase.utf8.count) }
 
     /// The FFmpeg URL for stream outputs.
     func streamURL() -> String {
@@ -234,6 +240,8 @@ extension OutputConfig {
         d.recordContainer = try c.decodeIfPresent(String.self, forKey: .recordContainer) ?? "mov"
         d.ndiName = try c.decodeIfPresent(String.self, forKey: .ndiName) ?? d.ndiName
         d.deckLinkIndex = try c.decodeIfPresent(Int.self, forKey: .deckLinkIndex) ?? d.deckLinkIndex
+        d.deckLinkName = c.value(.deckLinkName, d.deckLinkName)
+        d.deckLinkID = c.value(.deckLinkID, d.deckLinkID)
         d.deckLinkKey = c.value(.deckLinkKey, d.deckLinkKey)
         d.orientation = c.value(.orientation, OutputOrientation())
         d.deckLinkAlphaMode = c.value(.deckLinkAlphaMode,
@@ -559,7 +567,16 @@ struct StreamSample {
 final class OutputChannel: ObservableObject, Identifiable {
     let id: UUID
     @Published var config: OutputConfig {
-        didSet { syncRouting() }
+        didSet {
+            defer { syncRouting() }
+            // on air: it shows another source, so it shares its encoder with nobody until the next start. Before the picture changes:
+            // else its new picture could go into the shared encoder, and the others would leave that
+            guard shareKey != nil, config.source != oldValue.source || (config.source == nil && config.bus != oldValue.bus) else { return }
+            shareKey = nil
+            lock.lock()
+            if let f = ffOut { mc_output_share_moved(f) }
+            lock.unlock()
+        }
     }
     @Published private(set) var running = false
     @Published private(set) var state: Int32 = Int32(MC_STATE_IDLE)
@@ -569,6 +586,11 @@ final class OutputChannel: ObservableObject, Identifiable {
     @Published private(set) var statsText: String = ""
     private static weak var mainRecording: OutputChannel?      // 3.0.2, main thread
     private static weak var firstOther: OutputChannel?         // the first recording of something else than Program
+    /// Shared encode: outputs on this one's encoder, itself included (1 = its own, 0 = not running). About once a second.
+    private(set) var sharedWith = 0
+    private var shareKey: String?                   // main thread: what this run was started with; nil = its own encoder
+    /// Running outputs with the same key need one encoder together (EncodeLoad).
+    var sharedEncoderKey: String? { running ? shareKey : nil }
     private(set) var framesLost: Int64 = 0          // 3.0.2: pictures this output's encoder lost since it started (API)
     @Published private(set) var lastFile: String = ""
     /// Latest encoder bitrate (not published — read by the health history every second).
@@ -642,6 +664,31 @@ final class OutputChannel: ObservableObject, Identifiable {
         }
     }
 
+    // MARK: shared encode (option)
+    /// Bool, default ON: outputs that send the same picture with the same encoder settings are encoded once. Read at each start.
+    static let sharedEncodeKey = "sharedEncode"
+    static var sharedEncode: Bool { UserDefaults.standard.object(forKey: sharedEncodeKey) as? Bool ?? true }
+    /// Says that two outputs show the same picture and are encoded the same; nil = this one gets its own encoder. mc_output.c checks the
+    /// encoder settings again, and with every picture that it is the same one.
+    /// Not shared: ProRes, captions (they are in the picture data), 9:16 / 1:1 (each output moves its crop by itself), CPU encoding.
+    static func shareKey(_ c: OutputConfig, format f: VideoFormat) -> String? {
+        guard sharedEncode, c.kind == .stream || c.kind == .record, c.hardwareEncoder,
+              c.videoCodec == "h264" || c.videoCodec == "hevc", !(c.ccEnabled && c.ccSupported), c.aspect == .original else { return nil }
+        // the header goes into the packets or beside them, so MPEG-TS (SRT, UDP) and RTMP / MOV / MP4 are two kinds
+        let url = c.kind == .stream ? c.streamURL().lowercased() : ""
+        let ts = c.kind == .record ? c.recordContainer == "ts" : ["srt:", "udp:", "rtp:"].contains { url.hasPrefix($0) }
+        let o = c.orientation
+        let source: String = c.source.map { "\($0)" } ?? "bus \(max(1, min(4, c.bus)))"
+        let turn: String = "turn \(o.rotation) \(o.flipH) \(o.flipV)"
+        let program: String = "\(f.width)x\(f.height) \(f.fpsNum)/\(f.fpsDen)"
+        let size: String = "to \(c.outHeight) 1/\(OutputScaler.divisor(c.fpsDivisor, programFPS: f.fps))"
+        // a recording's bitrate limit is wider than a stream's (try_open_video)
+        let rate: String = c.kind == .stream ? (c.cbr ? "stream cbr" : "stream") : "file"
+        let encoder: String = "\(c.videoCodec) \(c.videoKbps) \(c.keyintSeconds) \(rate)"
+        let parts: [String] = [source, turn, program, size, encoder, ts ? "ts" : "global", "delay \(c.effectiveDelaySeconds)"]
+        return parts.joined(separator: "|")
+    }
+
     // MARK: recording auto-retry (eng/core)
     /// UserDefaults key (Bool, default ON): a recording whose file fails (write error, disk gone) starts again into a
     /// NEW file after 2 / 5 / 10 / 10 / 10 s, at most 5 tries per incident. A stop by the user ends it.
@@ -669,7 +716,10 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     /// Started anew by someone: what the last run or try left does not count any more.
-    func newRun() { folderOnce = nil; fault = nil }
+    func newRun() { folderOnce = nil; fault = nil; lateStart.cancel() }
+    private var lateStart = LateStart()
+    /// It starts by itself if its disk answers soon: Stop has something to cancel although it does not run.
+    var waitsForDisk: Bool { !running && lateStart.waits }
 
     /// "Record to another folder": a new file there at once, for as long as this recording runs.
     func recordElsewhere(_ folder: String, format: VideoFormat) {
@@ -735,7 +785,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         }
         let keepStarted = startedAt
         running = false
-        if let err = start(format: format) {
+        if let err = restart() {
             // could not even open the new file: stay "recording" in error and try again (bounded by retryAttempt)
             running = true
             state = Int32(MC_STATE_ERROR)
@@ -754,25 +804,12 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// DisplayVideoFrameSync. Read at start.
     static let deckLinkScheduledKey = "decklinkScheduledOutput"
     private var lastDLBad: Int64 = 0
-    /// Hotplug recovery (DeckLinkHotplug.key): the device this output opened (name as listed, index used).
+    /// Hotplug recovery (DeckLinkHotplug.key): the device this output opened (name as listed).
     private var dlDeviceName: String?
-    private var dlUsedIndex = 0
-    private var dlIndexOverride: Int?
     /// The device was unplugged while this output ran; it re-opens when a device of that name arrives.
     private(set) var dlLost = false
     private var dlRecoverWork: DispatchWorkItem?
     private var dlRecoverTries = 0
-
-    /// Display name of DeckLink device `index` (without the "N: " prefix of mc_decklink_list).
-    static func deckLinkName(at index: Int) -> String? {
-        var buf = [CChar](repeating: 0, count: 8192)
-        mc_decklink_list(&buf, Int32(buf.count))
-        let lines = String(cString: buf).split(separator: "\n", omittingEmptySubsequences: true)
-        guard index >= 0, index < lines.count else { return nil }
-        let line = String(lines[index])
-        if let r = line.range(of: ": ") { return String(line[r.upperBound...]) }
-        return line
-    }
 
     /// Main thread (DeckLinkHotplug): a device arrived or was removed.
     func deckLinkHotplug(arrived: Bool, name: String) {
@@ -800,16 +837,14 @@ final class OutputChannel: ObservableObject, Identifiable {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.dlRecoverWork = nil
-            guard self.running, self.dlLost, self.generation == gen, let name = self.dlDeviceName else { return }
+            guard self.running, self.dlLost, self.generation == gen else { return }
             self.dlRecoverTries += 1
-            let idx = Int(mc_decklink_find_device(name, Int32(self.dlUsedIndex)))
+            let c = self.config
             var err: String? = L("DeckLink 장치를 찾을 수 없음")
-            if idx >= 0 {
+            if DeckLinkDevice.locate(name: c.deckLinkName, id: c.deckLinkID, index: c.deckLinkIndex) != nil {
                 let keepStarted = self.startedAt
                 self.running = false
-                self.dlIndexOverride = idx
-                err = self.start(format: self.format)
-                self.dlIndexOverride = nil
+                err = self.restart()
                 if err == nil {
                     self.startedAt = keepStarted
                     self.dlLost = false
@@ -897,6 +932,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var startedAt = Date()
     /// When the current recording file began (splits start a new file but keep the output running).
     private var fileStartedAt = Date()
+    /// "New file every N minutes" did not work: seconds until the next try (0 = it did), and when that is.
+    private var splitWait: Double = 0
+    private var splitAgainAt = Date.distantPast
     /// When this output started (nil while stopped) — for the bar's elapsed time.
     /// A failed recording stops its timer, so a dead REC doesn't look like it is still counting.
     var liveSince: Date? {
@@ -984,6 +1022,17 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// 3.0.2: this run only, also when it has to reopen by itself; the saved setting stays.
     var codecOnce: String?
 
+    /// What this run was started with. The API stores some settings for the next start; a restart in the middle of a
+    /// run (recording retry, DeckLink re-plugged) and the delay controls go by these, not by what was stored since.
+    private(set) var run: OutputConfig?
+    private var restarting = false
+    var runOrStored: OutputConfig { running ? run ?? config : config }
+    private func restart() -> String? {
+        restarting = true
+        defer { restarting = false }
+        return start(format: format)
+    }
+
     @discardableResult
     func start(format: VideoFormat) -> String? {
         if running { return nil }
@@ -992,6 +1041,11 @@ final class OutputChannel: ObservableObject, Identifiable {
         self.format = format
         syncRouting()
         var c = config
+        if restarting, let r = run {
+            (c.outHeight, c.fpsDivisor, c.orientation, c.delaySeconds) = (r.outHeight, r.fpsDivisor, r.orientation, r.delaySeconds)
+            (c.backupFolder, c.spillToBackupWhenFull, c.spillFolder) = (r.backupFolder, r.spillToBackupWhenFull, r.spillFolder)
+        }
+        run = c
         if let codecOnce { c.videoCodec = codecOnce }
         switch c.kind {
         case .stream, .record:
@@ -1000,6 +1054,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             if c.kind == .stream {
                 url = c.streamURL()
                 if url.isEmpty { return fail(L("스트림 주소가 비어 있음")) }
+                if c.proto == .srt, c.srtPassphraseBad { return fail(L("SRT 암호는 10–79자여야 합니다")) }
             } else {
                 switch nextRecordFile() {
                 case .failure(let e): noteFault("녹화 폴더를 만들 수 없음"); return fail(e.message)
@@ -1064,11 +1119,8 @@ final class OutputChannel: ObservableObject, Identifiable {
             var delayDir: UnsafeMutablePointer<CChar>? = nil
             if c.delayUsesDisk {
                 let folder = c.delayFolderPath
-                do {
-                    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-                } catch {
-                    return fail(Lf("딜레이 버퍼 폴더를 만들 수 없음: %@", folder))
-                }
+                guard let made = SlowDisk.makeFolder(folder) else { return fail(SlowDisk.noAnswer(folder)) }
+                if !made { return fail(Lf("딜레이 버퍼 폴더를 만들 수 없음: %@", folder)) }
                 if !OutputChannel.cleanedDelayFolders.contains(folder) {
                     OutputConfig.cleanupStaleDelayBuffers(in: folder)
                     OutputChannel.cleanedDelayFolders.insert(folder)
@@ -1083,6 +1135,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             defer { free(delayDir) }
             cfg.delay_dir = UnsafePointer(delayDir)
+            cfg.clock_step = c.kind == .record ? Int32(div) : 0      // time of day as timecode
             cfg.extra_audio_tracks = c.kind == .record ? Int32(c.extraBusIndices.count) : 0
             // Recording safety: backup file on a second disk + continue on another disk when full.
             let mirrorPtr: UnsafeMutablePointer<CChar>? = c.backupFolderPath.map { strdup($0) }
@@ -1103,6 +1156,10 @@ final class OutputChannel: ObservableObject, Identifiable {
             cfg.url = UnsafePointer(uPtr)
             cfg.format = UnsafePointer(fPtr)
             cfg.video_codec = UnsafePointer(vPtr)
+            shareKey = Self.shareKey(c, format: format)
+            let kPtr: UnsafeMutablePointer<CChar>? = shareKey.map { strdup($0) }
+            defer { free(kPtr) }
+            cfg.share_key = UnsafePointer(kPtr)
             generation += 1
             let box = Unmanaged.passRetained(OutputStatusBox(channel: self, generation: generation))
             let handle = mc_output_open(&cfg, { user, state, msg in
@@ -1161,17 +1218,22 @@ final class OutputChannel: ObservableObject, Identifiable {
                 return fail(L("출력 크기가 너무 작음"))
             }
             let dlInter = x.interlaced
-            // hotplug recovery re-opens on the index the device has now; otherwise the configured one
-            let dlIndex = dlIndexOverride ?? c.deckLinkIndex
             let dlFlags: Int32 = UserDefaults.standard.bool(forKey: Self.deckLinkScheduledKey) ? MC_DL_OUT_SCHEDULED : 0
             DeckLinkCloser.drain()     // a close still running (stop just before) frees the device first
-            guard let h = mc_decklink_out_open2(Int32(dlIndex), Int32(x.width), Int32(x.height),
+            guard let dev = DeckLinkDevice.locate(name: c.deckLinkName, id: c.deckLinkID, index: c.deckLinkIndex) else {
+                return fail(DeckLinkDevice.missing(c.deckLinkName))      // never another connector
+            }
+            guard let h = mc_decklink_out_open2(Int32(dev.index), Int32(x.width), Int32(x.height),
                                                 Int32(x.num), Int32(x.den * (dlInter ? 2 : 1)), keyOutput ? 1 : 0,
                                                 dlInter ? 1 : 0, dlFlags, &err, Int32(err.count)) else {
                 return fail(String(cString: err))
             }
-            dlUsedIndex = dlIndex
-            dlDeviceName = Self.deckLinkName(at: dlIndex)
+            dlDeviceName = dev.name.isEmpty ? nil : dev.name
+            if (dev.index, dev.name, dev.id) != (c.deckLinkIndex, c.deckLinkName, c.deckLinkID) {
+                var known = config
+                (known.deckLinkIndex, known.deckLinkName, known.deckLinkID) = (dev.index, dev.name, dev.id)
+                config = known
+            }
             if DeckLinkHotplug.enabled { DeckLinkHotplug.shared.register(self) }
             lock.lock()
             weaveOn = dlInter
@@ -1197,11 +1259,13 @@ final class OutputChannel: ObservableObject, Identifiable {
         delayDumped = false
         startedAt = Date()
         fileStartedAt = startedAt
+        splitWait = 0
         resetSafetyAndMonitor()
         return nil
     }
 
     private func resetSafetyAndMonitor() {
+        sharedWith = 0
         backupFile = ""
         backupState = 0
         mainDiskFailed = false
@@ -1223,36 +1287,117 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     struct RecordFileError: Error { let message: String }
 
+    /// "New file every N minutes" is due: the encoder goes on in a new file from its next frame. A recording that runs is never
+    /// stopped for this. Its folder may be gone (disk pulled, it goes on in the backup or on another disk): then the new file goes
+    /// where the current one is. If that does not work either, the current file goes on and it is tried again later.
+    private func splitRecording() {
+        lock.lock(); let f = ffOut; lock.unlock()
+        guard let f else { return }
+        var cur = [CChar](repeating: 0, count: 1024)
+        mc_output_current_file(f, &cur, Int32(cur.count))
+        let here = (String(cString: cur) as NSString).deletingLastPathComponent
+        for folder in [folderNow, here] where !folder.isEmpty {
+            if case .success(let r) = nextRecordFile(in: folder), mc_output_split(f, r.path) == 0 {
+                fileStartedAt = Date()
+                splitWait = 0
+                return
+            }
+        }
+        if splitWait == 0 { pendingSafetyMessages.append(L("다음 녹화 파일을 열 수 없어 현재 파일에 계속 녹화 중")) }
+        splitWait = min(300, max(10, splitWait * 2))
+        splitAgainAt = Date().addingTimeInterval(splitWait)
+        AppLog.warn("Output \(config.name): no new file, the current one goes on; next try in \(Int(splitWait)) s")
+    }
+
     private static let reservedLock = NSLock()
     private static var reservedPaths = Set<String>()       // names handed out this session (see nextRecordFile)
 
-    /// Path + muxer for a new recording file ("HongMix_<date>_<time>.<ext>" in the record folder).
-    private func nextRecordFile() -> Result<(path: String, container: String), RecordFileError> {
-        let c = config
-        let folder = (folderNow as NSString).expandingTildeInPath
-        do {
-            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        } catch {
-            return .failure(RecordFileError(message: Lf("녹화 폴더를 만들 수 없음: %@", "\(folder)")))
+    /// "<folder>/<name>.<ext>", or with _2, _3 … Never overwrite: a split within the same second, or two recordings
+    /// (Record, Record 2 …) started together into one folder. The file doesn't exist yet when the second one asks, so names
+    /// handed out are remembered. (The disk is asked without the lock: one that hangs must not stop a recording to another.)
+    static func freeFile(_ folder: String, _ name: String, _ ext: String) -> String {
+        var path = (folder as NSString).appendingPathComponent("\(name).\(ext)")
+        var n = 2
+        while FileManager.default.fileExists(atPath: path) || !reserve(path) {
+            path = (folder as NSString).appendingPathComponent("\(name)_\(n).\(ext)")
+            n += 1
         }
+        return path
+    }
+    /// false = handed out already.
+    private static func reserve(_ path: String) -> Bool {
+        reservedLock.lock(); defer { reservedLock.unlock() }
+        if reservedPaths.contains(path) { return false }
+        if reservedPaths.count > 512 { reservedPaths.removeAll() }
+        reservedPaths.insert(path)
+        return true
+    }
+
+    /// Main thread: the record folder's disk answered after all (it was asleep): the recording that was asked for starts.
+    private func diskAnswered(_ id: Int) {
+        guard lateStart.take(id), !running, config.kind == .record else { return }
+        AppLog.info("Output \(config.name): the disk answered, recording starts now")
+        _ = start(format: SwitcherEngine.main?.format ?? format)
+        SwitcherEngine.main?.switchEvents.send()
+    }
+
+    /// Path + muxer for a new recording file ("HongMix_<date>_<time>.<ext>" in the record folder, or in `other`).
+    private func nextRecordFile(in other: String? = nil) -> Result<(path: String, container: String), RecordFileError> {
+        let c = config
+        let folder = ((other ?? folderNow) as NSString).expandingTildeInPath
+        // bounded: on a disk that hangs this froze the whole app, at "New file every" also in the middle of a show
+        let starts = other == nil && !restarting, id = starts ? lateStart.ask() : 0
+        var late: (@MainActor () -> Void)?
+        if starts { late = { [weak self] in self?.diskAnswered(id) } }
+        let answer = SlowDisk.makeFolder(folder, timeout: starts ? 2 : 1, late: late)
+        if starts, answer != nil { lateStart.cancel() }
+        guard let made = answer else {
+            return .failure(RecordFileError(message: SlowDisk.noAnswer(folder, startsLate: starts)))
+        }
+        if !made { return .failure(RecordFileError(message: Lf("녹화 폴더를 만들 수 없음: %@", "\(folder)"))) }
         let df = DateFormatter()
         df.dateFormat = "yyyyMMdd_HHmmss"
         var ext = c.recordContainer
         if c.videoCodec == "prores" { ext = "mov" }
         let stamp = df.string(from: Date())
-        var path = (folder as NSString).appendingPathComponent("HongMix_\(stamp).\(ext)")
-        var n = 2
-        // Never overwrite: a split within the same second, or two recordings (Record, Record 2 …) started together
-        // into one folder. The file doesn't exist yet when the second one asks, so names handed out are remembered.
-        Self.reservedLock.lock()
-        while FileManager.default.fileExists(atPath: path) || Self.reservedPaths.contains(path) {
-            path = (folder as NSString).appendingPathComponent("HongMix_\(stamp)_\(n).\(ext)")
-            n += 1
+        return .success((Self.freeFile(folder, "HongMix_\(stamp)", ext), ext == "ts" ? "mpegts" : (ext == "mp4" ? "mp4" : "mov")))
+    }
+
+    /// Recordings of this output that still write their end after the stop (a long delay: up to minutes). It may record again meanwhile:
+    /// that is a new file of its own.
+    struct Finishing: Identifiable {
+        let id: OpaquePointer, file: String, since = Date()
+        var left: Int64 = 0, stalled = 0, told = false
+        var text: String {
+            Lf("마무리 중: %@ · %@ 남음", file, OutputConfig.bytesText(left)) + (stalled >= 3 ? " · " + Lf("디스크가 %@초째 쓰지 못하고 있습니다", "\(stalled)") : "")
         }
-        Self.reservedPaths.insert(path)
-        if Self.reservedPaths.count > 512 { Self.reservedPaths.removeAll(); Self.reservedPaths.insert(path) }
-        Self.reservedLock.unlock()
-        return .success((path, ext == "ts" ? "mpegts" : (ext == "mp4" ? "mp4" : "mov")))
+    }
+    @Published private(set) var finishing: [Finishing] = []
+
+    private func followFinishing() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+            guard !finishing.isEmpty else { return }
+            for i in finishing.indices {
+                var ms: Int32 = 0
+                finishing[i].left = max(0, mc_output_finishing(finishing[i].id, &ms))
+                finishing[i].stalled = Int(ms) / 1000
+                if !finishing[i].told, Date().timeIntervalSince(finishing[i].since) > 2 {
+                    finishing[i].told = true
+                    SwitcherEngine.main?.lastMessage = "\(config.name): \(finishing[i].text)"
+                }
+            }
+            followFinishing()
+        }
+    }
+
+    /// Main thread: its file is closed. `run`: the generation it was stopped in (another one = started again since).
+    private func finished(_ h: OpaquePointer, _ st: mc_output_stats, run: Int, say: Bool) {
+        guard let i = finishing.firstIndex(where: { $0.id == h }) else { return }
+        let f = finishing.remove(at: i), good = st.end_lost == 0 && st.close_errors == 0
+        if f.told, good { SwitcherEngine.main?.lastMessage = "\(config.name): \(Lf("저장됨: %@", f.file))" }
+        guard say, !running, generation == run else { return }
+        message = good ? Lf("저장됨: %@", f.file) : Lf("파일의 끝부분이 빠졌습니다: %@", f.file)
+        if !good { state = Int32(MC_STATE_ERROR) }
     }
 
     private func fail(_ msg: String) -> String {
@@ -1265,7 +1410,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// gives up in time (2.9.3: a recording on a stalled disk or NAS hung the quit for ever and the app never exited).
     func stop(closing: DispatchGroup? = nil) {
         codecOnce = nil; folderOnce = nil; fault = nil
-        var failedBefore = state == Int32(MC_STATE_ERROR)    // 2.9.3: keep the error, don't say "Saved"
+        let waited = waitsForDisk          // only waited for its disk: "it starts by itself" is not true any more
+        lateStart.cancel()
+        var failedBefore = !waited && state == Int32(MC_STATE_ERROR)    // 2.9.3: keep the error, don't say "Saved"
         retryWork?.cancel(); retryWork = nil   // a stop ends any pending auto-retry
         dlRecoverWork?.cancel(); dlRecoverWork = nil
         dlLost = false
@@ -1307,9 +1454,15 @@ final class OutputChannel: ObservableObject, Identifiable {
                 box?.release()
             }
         } else if let f = f {
+            let run = generation, say = !failedBefore, file = config.kind == .record && !lastFile.isEmpty
+            if file {
+                finishing.append(Finishing(id: f, file: (lastFile as NSString).lastPathComponent))
+                if finishing.count == 1 { followFinishing() }
+            }
             EncoderLoss.closeLater {
-                EncoderLoss.close(lossKind, f, name: lossName)   // joins the output thread → no more callbacks
+                let st = EncoderLoss.close(lossKind, f, name: lossName)   // joins the output thread → no more callbacks
                 box?.release()
+                if file { DispatchQueue.main.async { self.finished(f, st, run: run, say: say) } }
             }
         } else {
             box?.release()
@@ -1322,6 +1475,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             DeckLinkCloser.close { mc_decklink_out_close(d) }
         }
         running = false
+        sharedWith = 0
         remainingSeconds = nil
         backupRemainingSeconds = nil
         connectedSince = nil
@@ -1330,8 +1484,9 @@ final class OutputChannel: ObservableObject, Identifiable {
         if failedBefore && config.kind == .record {
             // the error message stays (it says why); the file, if any, may be incomplete
         } else {
-            let saved = config.kind == .record && !lastFile.isEmpty     // (no stat on main: a hung NAS would stall the UI)
-            message = saved ? Lf("저장됨: %@", "\((lastFile as NSString).lastPathComponent)") : L("중지됨")
+            let saved = !waited && config.kind == .record && !lastFile.isEmpty     // (no stat on main: a hung NAS would stall the UI)
+            let name = (lastFile as NSString).lastPathComponent
+            message = !saved ? L("중지됨") : finishing.contains { $0.id == f } ? Lf("마무리 중: %@", name) : Lf("저장됨: %@", name)
         }
         statsText = ""
     }
@@ -1448,7 +1603,9 @@ final class OutputChannel: ObservableObject, Identifiable {
             width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
         if let f = ffOut, wantsFF, let pb = ffFrame {
-            mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
+            // the program's own buffer names the picture: a scaled or turned copy is a new buffer in every output
+            mc_output_push_pixelbuffer_id(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor),
+                                          UInt64(UInt(bitPattern: Unmanaged.passUnretained(source).toOpaque())))
         }
         if wantsConv {
             guard let pb = convFrame else { lock.unlock(); return }
@@ -1570,18 +1727,10 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     func refreshStats() {
         guard running else { return }
-        if config.kind == .record && config.splitMinutes > 0 &&
-            Date().timeIntervalSince(fileStartedAt) >= Double(config.splitMinutes) * 60 {
-            // "New file every N minutes": the encoder switches files on its next frame (forced keyframe)
-            // without stopping — no lost frames or audio at the boundary. Restart only if it can't.
-            lock.lock(); let f = ffOut; lock.unlock()
-            if let f = f, case .success(let r) = nextRecordFile(), mc_output_split(f, r.path) == 0 {
-                fileStartedAt = Date()
-            } else {
-                stop()
-                start(format: format)
-                return
-            }
+        // one that failed is started again by noteRecordState, with its own file
+        if config.kind == .record && config.splitMinutes > 0 && state == Int32(MC_STATE_RUNNING) &&
+            Date().timeIntervalSince(fileStartedAt) >= Double(config.splitMinutes) * 60 && (splitWait == 0 || Date() >= splitAgainAt) {
+            splitRecording()
         }
         lock.lock()
         let f = ffOut, n = ndiOut
@@ -1608,6 +1757,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         if let f {
             EncoderLoss.note(config.kind == .stream ? .stream : .recording, output: f, name: config.name, stats: st)
             framesLost = st.frames_lost
+            sharedWith = max(1, Int(st.shared_with))
+            if st.share_left != 0 { shareKey = nil }
             if config.kind == .record, cur[0] != 0 {   // follows the split once the new file is open
                 let path = String(cString: cur)
                 if path != lastFile { lastFile = path }
@@ -1675,13 +1826,13 @@ extension OutputChannel {
         guard running else { return [] }
         var all: [(path: String, spill: String?, writer: DiskForecast.Writer)] = []
         if config.kind == .record, !lastFile.isEmpty, writeBytesPerSecond > 0 {
-            all.append((lastFile, config.spillFolderPath, .init(id: "rec:\(id)", disk: 0, rate: writeBytesPerSecond)))
+            all.append((lastFile, runOrStored.spillFolderPath, .init(id: "rec:\(id)", disk: 0, rate: writeBytesPerSecond)))
             if backupState == 1, !backupFile.isEmpty { all.append((backupFile, nil, .init(id: "bak:\(id)", disk: 0, rate: writeBytesPerSecond))) }
         }
         if delayOnDisk {
             let rate: Double = max(1, config.kind == .record ? Double(writeBytesPerSecond) : Double(lastKbps) * 125)
-            all.append((config.delayFolderPath, nil, .init(id: "delay:\(id)", disk: 0, rate: rate,
-                                                           most: max(0, rate * Double(config.effectiveDelaySeconds) - Double(delayDiskBytes)), isRecording: false)))
+            all.append((runOrStored.delayFolderPath, nil, .init(id: "delay:\(id)", disk: 0, rate: rate,
+                                                           most: max(0, rate * Double(runOrStored.effectiveDelaySeconds) - Double(delayDiskBytes)), isRecording: false)))
         }
         return all
     }
@@ -1973,6 +2124,21 @@ final class DeckLinkHotplug {
     }
 }
 
+
+/// The device a project was saved with. The list is only in the order the driver finds them, so one card missing moves the others up.
+struct DeckLinkDevice {
+    var index: Int, name: String, id: Int64
+
+    /// Where it is now; no name (projects from before) = the device at that place. nil = not connected.
+    static func locate(name: String = "", id: Int64 = 0, index: Int) -> DeckLinkDevice? {
+        var found = [CChar](repeating: 0, count: 256), foundID: Int64 = 0
+        let i = mc_decklink_locate(name, id, Int32(clamping: index), &found, Int32(found.count), &foundID)
+        return i >= 0 ? DeckLinkDevice(index: Int(i), name: String(cString: found), id: foundID) : nil
+    }
+    static func missing(_ name: String) -> String {
+        Lf("DeckLink 장치 '%@'을(를) 찾을 수 없음 — 연결을 확인하거나 장치를 다시 고르세요", name)
+    }
+}
 
 /// 2.9.5: DeckLink closes run here, one at a time, off the main thread (a scheduled output's close waits up to
 /// 1 s; a removed card can make the SDK slow). An open first waits for closes still running (`drain`), so a stop

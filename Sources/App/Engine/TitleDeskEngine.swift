@@ -20,6 +20,9 @@ final class TitleDeskEngine: ObservableObject {
     private var timed: Set<Int> = []
     /// What the desk keyed in, per overlay: the card and (AR) the camera it follows. For "out on the next cut".
     private(set) var taken: [Int: (card: UUID, camera: UUID?)] = [:]
+    /// The title the desk put up, per overlay (its card may be deleted meanwhile). For ALL OUT.
+    private var put: [Int: UUID] = [:]
+    func recovered(_ overlays: [Int: UUID]) { put = TitleDeskPlan.recovered(overlays, groups: doc.groups) }
     /// AR: the object the operator clicked in the PREVIEW (picture 0…1, top left); nil = the biggest person.
     @Published var arPick: CGRect?
     /// Digits typed in the desk (page number), ↩ makes that card NEXT.
@@ -28,6 +31,8 @@ final class TitleDeskEngine: ObservableObject {
     private(set) var holdUntil: [Int: (card: UUID, until: Date, token: UUID)] = [:]
     private var cutWatch: AnyCancellable?
     private var lastProgram: UUID?
+    /// The desk window's undo history (set when a step is registered): emptied when another project loads.
+    weak var deskUndo: UndoManager?
     private var syncedTitles: [UUID] = []
 
     static var ar: TitleDeskARHost? { TitleDeskARLink.host }
@@ -86,9 +91,13 @@ final class TitleDeskEngine: ObservableObject {
 
     /// The card as it goes on air: data cards with the text of their row now.
     func effective(_ card: TitleDeskCard, group g: Int, _ e: SwitcherEngine) -> TitleDeskCard {
-        guard card.row != nil, let src = source(group: g, e) else { return card }
-        var c = card
-        c.values = TitleDeskPlan.resolved(card, data: doc.groups[g].data, headers: src.headers, rows: src.rows)
+        guard card.row != nil, doc.groups.indices.contains(g) else { return card }
+        let src = source(group: g, e), o = doc.groups[g].overlay, ch = channel(o, e)
+        var c = card, now: [String: String]?
+        if TitleDeskPlan.rowMissing(card, rows: src?.rows), taken[o]?.card == card.id, ch.on, ch.input == card.title {
+            now = (e.input(withID: card.title) as? TitleInput).map(Self.texts)
+        }
+        c.values = TitleDeskPlan.resolved(card, data: doc.groups[g].data, headers: src?.headers ?? [], rows: src?.rows, current: now)
         return c
     }
 
@@ -163,16 +172,10 @@ final class TitleDeskEngine: ObservableObject {
         return !TitleDeskPlan.isOnAir(eff, channel: TitleDeskChannel(input: t.id, on: true), current: Self.texts(t))
     }
 
-    /// ms until channel `o` has faded out (0 = not fading).
+    /// ms until channel `o` is out of the picture (0 = it is).
     private func fadeLeftMs(_ o: Int, _ e: SwitcherEngine) -> Int {
-        let c = o - 1
-        guard !e.overlayOn[c], e.overlayOutAt[c] > 0 else { return 0 }
-        let left = fadeMs(o, e) - Int((CACurrentMediaTime() - e.overlayOutAt[c]) * 1000)
-        return max(0, left)
-    }
-
-    private func fadeMs(_ o: Int, _ e: SwitcherEngine) -> Int {
-        e.overlaySettings[o - 1].effect == .cut ? 0 : e.overlaySettings[o - 1].durationMs
+        guard !e.overlayOn[o - 1] else { return 0 }
+        return e.overlayLeftMs(o)           // as the picture has it: a title's own Out counts too
     }
 
     /// Key `card` in once the channel has faded out (after `ms`); a later TAKE in the meantime replaces it.
@@ -186,51 +189,74 @@ final class TitleDeskEngine: ObservableObject {
         }
     }
 
-    /// An on/off card: in if it isn't on air, out if it is. NEXT stays where it is.
-    func toggle(_ id: UUID, _ e: SwitcherEngine) {
-        guard let at = find(id) else { return }
-        if isOnAir(doc.groups[at.group].cards[at.card], group: at.group, e) { out(doc.groups[at.group].overlay, e) }
-        else { take(id, e, advance: false) }
+    /// An on/off card: in if it isn't on air, out if it is. NEXT stays where it is. Returns why it refused.
+    @discardableResult
+    func toggle(_ id: UUID, _ e: SwitcherEngine) -> String? {
+        guard let at = find(id) else { return nil }
+        if isOnAir(doc.groups[at.group].cards[at.card], group: at.group, e) { out(doc.groups[at.group].overlay, e); return nil }
+        return take(id, e, advance: false)
     }
 
     /// TAKE the NEXT card (or `id`). Then NEXT moves on to the following card of its section.
-    func take(_ id: UUID? = nil, _ e: SwitcherEngine, advance: Bool = true) {
-        guard let id = id ?? next, let at = find(id) else { return }
+    /// Returns why it refused (also shown on screen), for the API.
+    @discardableResult
+    func take(_ id: UUID? = nil, _ e: SwitcherEngine, advance: Bool = true) -> String? {
+        guard let id = id ?? next, let at = find(id) else { return "No card" }
+        func refuse(_ why: String) -> String { e.lastMessage = why; return why }
         let group = doc.groups[at.group], card = effective(group.cards[at.card], group: at.group, e)
         guard let t = e.input(withID: card.title) as? TitleInput else {
-            e.lastMessage = L("H 타이틀 데스크: 이 카드의 타이틀 입력이 없습니다")
-            return
+            return refuse(L("H 타이틀 데스크: 이 카드의 타이틀 입력이 없습니다"))
         }
         if TitleDeskPlan.rowMissing(group.cards[at.card], rows: source(group: at.group, e)?.rows) {
-            e.lastMessage = L("H 타이틀 데스크: 이 카드의 데이터 행이 없어 TAKE하지 않았습니다")
-            return
+            return refuse(L("H 타이틀 데스크: 이 카드의 데이터 행이 없어 TAKE하지 않았습니다"))
         }
         let ch = channel(group.overlay, e)
-        // the text is written into the input: refuse if that input is also on air somewhere else (Program, another overlay)
-        let elsewhere = e.programID == t.id || (0..<SwitcherEngine.overlayCount).contains {
-            $0 != group.overlay - 1 && e.overlayOn[$0] && e.overlayIDs[$0] == t.id
-        }
+        // the text is written into the input: refuse if that input is also on air somewhere else
+        let elsewhere = onAirElsewhere(t.id, overlay: group.overlay, e)
+        var refused: String?
         switch TitleDeskPlan.take(card, channel: ch, current: Self.texts(t)) {
         case .nothing:
             break
         case .writeAndIn:
             guard !elsewhere || TitleDeskPlan.isOnAir(card, channel: TitleDeskChannel(input: t.id, on: true), current: Self.texts(t)) else {
-                e.lastMessage = L("H 타이틀 데스크: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
-                return
+                return refuse(L("H 타이틀 데스크: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다"))
             }
             // still fading out (an OUT, a timer, an earlier TAKE): writing now would change the fading title
             let left = fadeLeftMs(group.overlay, e)
             if left > 0 { queue(card.id, pick: arPick, group.overlay, afterMs: left, e) }
-            else { keyIn(card, group: at.group, pick: arPick, overlay: group.overlay, t, e) }
+            else if let why = keyIn(card, group: at.group, pick: arPick, overlay: group.overlay, t, e) { refused = why }
         case .outThenIn:
             if elsewhere {
-                e.lastMessage = L("H 타이틀 데스크: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
-                return
+                return refuse(L("H 타이틀 데스크: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다"))
             }
             e.overlayOut(group.overlay)
-            queue(card.id, pick: arPick, group.overlay, afterMs: fadeMs(group.overlay, e), e)
+            queue(card.id, pick: arPick, group.overlay, afterMs: fadeLeftMs(group.overlay, e), e)
         }
         if advance, !group.toggle, let n = doc.groups[at.group].card(after: id) { next = n }
+        return refused
+    }
+
+    /// The title's picture is on air other than through the desk's own channel (and ME 2's copy of it): Program of
+    /// either ME, another overlay, a Master overlay, or a layer / MultiLayout box of one of those.
+    private func onAirElsewhere(_ id: UUID, overlay: Int, _ e: SwitcherEngine) -> Bool {
+        if e.leavesElsewhere(id, overlay: overlay) { return true }
+        let own = overlay - 1
+        var stack = [e.programID, e.me2?.programID].compactMap { $0 }
+        for i in 0..<SwitcherEngine.overlayCount where i != own && e.overlayOn[i] { stack += [e.overlayIDs[i]].compactMap { $0 } }
+        if let m = e.me2 {
+            for i in 0..<MEPanel.overlayCount where m.overlayOn[i] && !(i == own && m.overlayIDs[i] == id) {
+                stack += [m.overlayIDs[i]].compactMap { $0 }
+            }
+        }
+        for i in 0..<MasterState.overlayCount where e.master.overlayOn[i] { stack += [e.master.overlayIDs[i]].compactMap { $0 } }
+        var seen: Set<UUID> = []
+        while let cur = stack.popLast() {
+            if cur == id { return true }
+            guard seen.insert(cur).inserted, let i = e.input(withID: cur) else { continue }
+            if let source = (i as? VirtualInput)?.source { stack.append(source.id) }
+            stack += (i is MultiLayoutInput ? i.layersSnapshot : i.layers).compactMap { $0.visible ? $0.inputID : nil }
+        }
+        return false
     }
 
     /// UPDATE: the NEXT card is the one on air and was edited: write the new text live (no out / in).
@@ -243,7 +269,7 @@ final class TitleDeskEngine: ObservableObject {
             e.lastMessage = L("H 타이틀 데스크: UPDATE는 방송 중인 카드에만 됩니다")
             return false
         }
-        write(card, into: t)
+        write(card, into: t, e)
         return true
     }
 
@@ -251,14 +277,15 @@ final class TitleDeskEngine: ObservableObject {
         let left = fadeLeftMs(overlay, e)   // an earlier timer, and the channel went out again since: wait on
         if left > 0, let p = pending[overlay] { queue(p.card, pick: p.pick, overlay, afterMs: left, e); return }
         guard let p = pending.removeValue(forKey: overlay), let at = find(p.card) else { return }
+        if TitleDeskPlan.rowMissing(doc.groups[at.group].cards[at.card], rows: source(group: at.group, e)?.rows) {      // gone while it waited
+            e.lastMessage = L("H 타이틀 데스크: 이 카드의 데이터 행이 없어 TAKE하지 않았습니다"); return
+        }
         let card = effective(doc.groups[at.group].cards[at.card], group: at.group, e)   // the data as it is now
         // someone keyed the channel in meanwhile (a Stream Deck, the main window): leave it alone
         guard !e.overlayOn[overlay - 1], let t = e.input(withID: card.title) as? TitleInput else { return }
         // while it waited the operator may have put that title on Program or another overlay: don't rewrite live text
         let tid: UUID = t.id
-        var elsewhere = e.programID == tid
-        for i in 0..<SwitcherEngine.overlayCount where i != overlay - 1 && e.overlayOn[i] && e.overlayIDs[i] == tid { elsewhere = true }
-        if elsewhere {
+        if onAirElsewhere(tid, overlay: overlay, e) {
             e.lastMessage = L("H 타이틀 데스크: 그 타이틀이 이미 다른 곳에 나가고 있어 TAKE하지 않았습니다"); return
         }
         keyIn(card, group: at.group, pick: p.pick, overlay: overlay, t, e)
@@ -266,19 +293,21 @@ final class TitleDeskEngine: ObservableObject {
 
     /// Write the card's text and key it in. AR (experimental): first find the object in the camera (now, it moves)
     /// and start following it; nothing found = no TAKE (a title floating nowhere is worse than none).
-    private func keyIn(_ card: TitleDeskCard, group g: Int, pick: CGRect?, overlay: Int, _ t: TitleInput, _ e: SwitcherEngine) {
+    @discardableResult
+    private func keyIn(_ card: TitleDeskCard, group g: Int, pick: CGRect?, overlay: Int, _ t: TitleInput, _ e: SwitcherEngine) -> String? {
         guard let host = Self.ar, doc.groups[g].ar != nil else {
             pending[overlay] = nil
             Self.ar?.stop(graphic: t.id)   // the title may have followed an earlier AR page
-            write(card, into: t)
+            write(card, into: t, e)
             e.overlayIn(overlay, t.id)
-            taken[overlay] = (card.id, nil)
+            taken[overlay] = (card.id, nil); put[overlay] = t.id
             startHold(card, overlay, e)
-            return
+            return nil
         }
         guard let cam = arCamera(group: g, e), cam.id != t.id, let pb = cam.video.latest() else {
-            e.lastMessage = L("H 타이틀 데스크 AR: 카메라 화면이 없습니다")
-            return
+            let why = L("H 타이틀 데스크 AR: 카메라 화면이 없습니다")
+            e.lastMessage = why
+            return why
         }
         let ar = doc.groups[g].ar ?? TitleDeskAR()
         pending[overlay] = (card.id, pick)   // while the camera is searched: OUT or a newer TAKE cancels this one
@@ -296,12 +325,13 @@ final class TitleDeskEngine: ObservableObject {
                     e.lastMessage = L("H 타이틀 데스크 AR: 동시에 따라갈 수 있는 수를 넘었습니다")
                     return
                 }
-                self.write(card, into: t)
+                self.write(card, into: t, e)
                 e.overlayIn(overlay, t.id)
-                self.taken[overlay] = (card.id, cam.id)
+                self.taken[overlay] = (card.id, cam.id); self.put[overlay] = t.id
                 self.startHold(card, overlay, e)
             }
         }
+        return nil   // AR: a refusal after the camera search only shows on screen
     }
 
     /// "Show for N s": out by itself after the time, if this card is still what the overlay shows.
@@ -322,22 +352,31 @@ final class TitleDeskEngine: ObservableObject {
         guard let o = overlay ?? next.flatMap({ find($0) }).map({ doc.groups[$0.group].overlay }),
               (1...SwitcherEngine.overlayCount).contains(o) else { return }
         pending[o] = nil
-        taken[o] = nil
+        taken[o] = nil; put[o] = nil
         holdUntil[o] = nil
         let title = e.overlayIDs[o - 1]
         if !e.overlayOn[o - 1], fadeLeftMs(o, e) > 0 { e.overlayOffImmediate(o) }
         e.overlayOut(o)
         // AR: stop following once the fade is over (stopping now would jump the title back while it fades)
         guard let title, let host = Self.ar, host.isFollowing(title) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(fadeMs(o, e) + 40)) { [weak e] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(fadeLeftMs(o, e) + 40)) { [weak e] in
             guard let e, !(e.overlayOn[o - 1] && e.overlayIDs[o - 1] == title) else { return }
             host.stop(graphic: title)
         }
     }
 
+    /// Option (⋯ menu, off): ALL OUT leaves what the desk did not put up.
+    static let allOutMineKey = "titleDeskAllOutMine"
+
     /// All the desk's overlays out.
     func allOut(_ e: SwitcherEngine) {
-        for o in Set(doc.groups.map(\.overlay)) { out(o, e) }
+        let r = TitleDeskPlan.allOut(overlays: Set(doc.groups.map(\.overlay)), mineOnly: UserDefaults.standard.bool(forKey: Self.allOutMineKey),
+                                     put: put, channel: { channel($0, e) })
+        for o in r.out { out(o, e) }
+        for o in r.stays { pending[o] = nil }
+        if !r.stays.isEmpty {
+            e.lastMessage = Lf("데스크에서 올리지 않아 그대로 둔 오버레이: %@", r.stays.map(String.init).joined(separator: ", "))
+        }
     }
 
     /// NEXT / PREV: the following / previous card, on into the next / previous section.
@@ -348,12 +387,13 @@ final class TitleDeskEngine: ObservableObject {
         if all.indices.contains(n) { next = all[n] }
     }
 
-    private func write(_ card: TitleDeskCard, into t: TitleInput) {
+    private func write(_ card: TitleDeskCard, into t: TitleInput, _ e: SwitcherEngine) {
         var d = t.document
         for i in d.fields.indices where d.fields[i].kind == .text && d.fields[i].mode == .plain {
             if let v = card.values[d.fields[i].id] { d.fields[i].text = v }
         }
-        if d != t.document { t.document = d }
+        if d != t.document { t.writeLive(d) }
+        e.dataSources.deskWrote(t.id)       // before the In: a plate that kept this name goes empty
     }
 
     /// A new title input from the library (a built-in design or a ★ template): it gets its own section.
@@ -384,10 +424,11 @@ final class TitleDeskEngine: ObservableObject {
     }
 
     func load(_ d: TitleDeskDoc?, inputs: [InputSource]) {
+        deskUndo?.removeAllActions(withTarget: self)   // ⌘Z must not bring back the old project's cards
         doc = d ?? TitleDeskDoc()
         syncedTitles = []
         pending = [:]
-        taken = [:]
+        taken = [:]; put = [:]
         next = doc.groups.first?.cards.first?.id
     }
 

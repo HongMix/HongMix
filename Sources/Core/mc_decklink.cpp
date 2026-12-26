@@ -1048,10 +1048,45 @@ extern "C" void mc_decklink_hotplug_stop(void) {
     }
 }
 
-extern "C" int mc_decklink_find_device(const char *name, int prev_index) {
-    std::vector<char> buf(8192);
-    mc_decklink_list(buf.data(), (int)buf.size());
-    return mc_dl_match_device(buf.data(), name, prev_index);
+extern "C" int mc_decklink_locate(const char *name, int64_t id, int index, char *found, int found_len, int64_t *found_id) {
+    if (found && found_len > 0) found[0] = 0;
+    if (found_id) *found_id = 0;
+    std::vector<std::string> names;
+    std::vector<int64_t> ids;
+    if (IDeckLinkIterator *it = CreateDeckLinkIteratorInstance()) {
+        IDeckLink *dev = nullptr;
+        while (it->Next(&dev) == S_OK) {
+#ifdef __APPLE__
+            CFStringRef s = nullptr;
+#else
+            const char *s = nullptr;
+#endif
+            names.push_back(dev->GetDisplayName(&s) == S_OK ? dl_string(s) : std::string("DeckLink"));
+            int64_t v = 0;
+#if defined(BLACKMAGIC_DECKLINK_API_VERSION) && BLACKMAGIC_DECKLINK_API_VERSION >= 0x0b000000
+            IDeckLinkProfileAttributes *attr = nullptr;
+            if (dev->QueryInterface(IID_IDeckLinkProfileAttributes, (void **)&attr) == S_OK && attr) {
+#else
+            IDeckLinkAttributes *attr = nullptr;
+            if (dev->QueryInterface(IID_IDeckLinkAttributes, (void **)&attr) == S_OK && attr) {
+#endif
+                if (attr->GetInt(BMDDeckLinkPersistentID, &v) != S_OK) v = 0;
+                attr->Release();
+            }
+            ids.push_back(v);
+            dev->Release();
+        }
+        it->Release();
+    }
+    std::vector<const char *> p;
+    for (auto &n : names) p.push_back(n.c_str());
+    int n = (int)p.size();
+    int at = name && name[0] ? mc_dl_pick(p.data(), ids.data(), n, name, id, index) : index;
+    if (at >= 0 && at < n) {
+        if (found && found_len > 0) snprintf(found, (size_t)found_len, "%s", p[(size_t)at]);
+        if (found_id) *found_id = ids[(size_t)at];
+    }
+    return at;
 }
 
 #else /* !MC_HAVE_DECKLINK */
@@ -1084,6 +1119,10 @@ extern "C" void mc_decklink_out_stats(mc_dl_out *, mc_dl_out_stats *s) {
 extern "C" void mc_decklink_out_close(mc_dl_out *) {}
 extern "C" int mc_decklink_hotplug_start(mc_decklink_hotplug_cb, void *) { return 0; }
 extern "C" void mc_decklink_hotplug_stop(void) {}
-extern "C" int mc_decklink_find_device(const char *, int) { return -1; }
+extern "C" int mc_decklink_locate(const char *name, int64_t, int index, char *found, int found_len, int64_t *found_id) {
+    if (found && found_len > 0) found[0] = 0;
+    if (found_id) *found_id = 0;
+    return name && name[0] ? -1 : index;
+}
 
 #endif

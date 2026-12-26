@@ -265,7 +265,10 @@ struct DisplaySettingsPanel: View {
                     .help(L("스위처를 가리지 않도록 이 화면은 꺼져 있습니다. 출력 창 1의 초록 버튼으로 이 화면을 채울 수 있습니다."))
             } else {
                 sourcePicker(source) { new in
-                    if foHere { fo.setSource(new, engine: engine) } else { map.set(source: new, for: s, turnOn: on) }
+                    DelaySourceConfirm.pick(custom.isEmpty ? s.localizedName : custom, running: on, from: source, to: new, engine: engine,
+                                            kept: { displayOutput.objectWillChange.send() }) {
+                        if foHere { fo.setSource(new, engine: engine) } else { map.set(source: new, for: s, turnOn: on) }
+                    }
                 }
                 if !foHere {
                     OrientationControls(orientation: Binding(get: { a?.orientation ?? OutputOrientation() },
@@ -298,7 +301,10 @@ struct DisplaySettingsPanel: View {
         return row(icon: AnyView(WindowBadge(on: fo.showsWindow)),
                    name: NameField(text: custom, placeholder: L("출력 창 1")) { OutputWindows.windowOneName = $0; displayOutput.objectWillChange.send() },
                    detail: (custom.isEmpty ? "" : L("출력 창 1") + " · ") + L("하단 Display 버튼")) {
-            sourcePicker(fo.source) { fo.setSource($0, engine: engine) }
+            sourcePicker(fo.source) { new in
+                DelaySourceConfirm.pick(custom.isEmpty ? L("출력 창 1") : custom, running: fo.showsWindow || fo.fillsScreen, from: fo.source, to: new, engine: engine,
+                                        kept: { displayOutput.objectWillChange.send() }) { fo.setSource(new, engine: engine) }
+            }
             OrientationControls(orientation: Binding(get: { fo.orientation },
                                                      set: { fo.orientation = $0; displayOutput.objectWillChange.send() }), compact: true)
             Menu {
@@ -318,7 +324,10 @@ struct DisplaySettingsPanel: View {
         row(icon: AnyView(WindowBadge(on: item.on)),
             name: NameField(text: item.name, placeholder: item.defaultName) { v in windows.update(item.id) { $0.name = v } },
             detail: item.name.isEmpty ? nil : item.defaultName) {
-            sourcePicker(item.source) { s in windows.update(item.id) { $0.source = s } }
+            sourcePicker(item.source) { s in
+                DelaySourceConfirm.pick(item.displayName, running: item.on, from: item.source, to: s, engine: engine,
+                                        kept: { windows.objectWillChange.send() }) { windows.update(item.id) { $0.source = s } }
+            }
             OrientationControls(orientation: Binding(get: { item.orientation },
                                                      set: { o in windows.update(item.id) { $0.orientation = o } }), compact: true)
             Menu {

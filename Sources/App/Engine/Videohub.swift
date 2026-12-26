@@ -40,6 +40,9 @@ final class VideohubDevice: ObservableObject, Identifiable {
         if outputLayout != o { outputLayout = o }
     }
     private let client = VideohubClient()
+    private var linkedHost: String?      // the address the link was opened with
+    /// The screen shows one address, commands go to another.
+    var addressNotApplied: Bool { status != .off && VideohubLogic.notApplied(typed: host, connected: linkedHost) }
 
     init(_ c: VideohubDeviceConfig) {
         id = c.id; name = c.name; host = c.host; enabled = c.enabled
@@ -56,9 +59,9 @@ final class VideohubDevice: ObservableObject, Identifiable {
     func start() {
         guard VideohubEngine.enabled, enabled else { return }
         let (h, p) = VideohubLogic.address(host)
-        if !h.isEmpty { client.connect(host: h, port: p) }
+        if !h.isEmpty { linkedHost = host; client.connect(host: h, port: p) }
     }
-    func connect() { if !enabled { enabled = true }; message = nil; let (h, p) = VideohubLogic.address(host); client.connect(host: h, port: p) }
+    func connect() { if !enabled { enabled = true }; message = nil; let (h, p) = VideohubLogic.address(host); linkedHost = host; client.connect(host: h, port: p) }
     func disconnect() { client.disconnect(); pending = [:] }
 
     /// Main thread. Output ← input (0-based); nil, or why it can't.

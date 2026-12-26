@@ -35,6 +35,46 @@ enum APIProcessor {
         }
     }
 
+    /// Input values that always meant "no input": Cut, Fade… then take what is on Preview.
+    private static let noInputWords: Set<String> = ["", "0", "-1", "preview", "program", "active"]
+
+    /// A layer / backup / replay camera reference that means "none" (clears); any other unknown name is refused.
+    private static func meansNone(_ ref: String) -> Bool { ["", "0", "none"].contains(ref.lowercased()) }
+
+    /// Media, sound and countdown commands that did nothing without an input, and still answered OK.
+    private static let inputRequired: Set<String> = [
+        "play", "pause", "playpause", "restart", "loop", "loopon", "loopoff", "markreset", "markresetin",
+        "markresetout", "autoplayon", "autoplayoff", "autopauseon", "autopauseoff", "autorestarton",
+        "autorestartoff", "resetinput", "mirroron", "mirroroff", "deinterlaceon", "deinterlaceoff", "sharpenon",
+        "sharpenoff", "colourcorrectionreset", "colorcorrectionreset", "startcountdown", "stopcountdown",
+        "pausecountdown", "suspendcountdown", "pauserender", "resumerender", "audio", "audioon", "audiooff",
+        "audioauto", "audioautoon", "audioautooff", "solo", "soloon", "solooff"]
+
+    /// Commands that act on something else when Input names nothing (Preview, the last overlay, deck 1…).
+    private static func actsWithoutInput(_ fn: String, _ q: [String: String]) -> Bool {
+        if ["cut", "cutboth", "autoboth", "arfollowstop"].contains(fn) { return true }
+        if let t = TransitionType.named(fn), t != .dip { return true }
+        if numberSuffix(fn, "transition") != nil || numberSuffix(fn, "stinger") != nil { return true }
+        if fn.hasPrefix("masteroverlay") { return !fn.hasSuffix("out") && !fn.hasSuffix("off") }
+        if fn.hasPrefix("multilayout") { return true }
+        if fn.hasPrefix("ccu") || fn.hasPrefix("virtualptz") { return true }   // else the selected camera
+        if fn.hasPrefix("videocue") { return (q["player"] ?? "").isEmpty }
+        if fn.hasPrefix("hyperdeck") { return (q["device"] ?? "").isEmpty && !fn.hasSuffix("all") }
+        if fn == "setmonitoroutput" || fn == "monitoroutput" { return !(q["value"] ?? "").contains(",") }
+        return false
+    }
+
+    /// Would `child` as a layer of `parent` show `parent` inside itself, directly or through its layers / boxes?
+    private static func loops(_ child: UUID, in parent: UUID, _ e: SwitcherEngine) -> Bool {
+        var seen: Set<UUID> = [], stack = [child]
+        while let id = stack.popLast() {
+            if id == parent { return true }
+            guard seen.insert(id).inserted, let i = e.input(withID: id) else { continue }
+            stack += (i is MultiLayoutInput ? i.layersSnapshot : i.layers).compactMap(\.inputID)
+        }
+        return false
+    }
+
     /// Parses "Input=1&Value=50" (URL-escaped) into lowercase keys.
     static func parseQuery(_ q: String) -> [String: String] {
         var out: [String: String] = [:]
@@ -112,7 +152,8 @@ enum APIProcessor {
     /// The same for an output's message: without its stream key and password.
     static func publicText(_ o: OutputChannel) -> String {
         var t = publicText(o.message)
-        for secret in [o.config.streamKey, o.config.rtmpPassword, o.config.srtPassphrase] where secret.count >= 4 {
+        // the running key too: StreamingSetKey may have stored the next one
+        for secret in [o.config, o.runOrStored].flatMap({ [$0.streamKey, $0.rtmpPassword, $0.srtPassphrase] }) where secret.count >= 4 {
             t = t.replacingOccurrences(of: secret, with: "••••")
         }
         return t
@@ -217,17 +258,27 @@ enum APIProcessor {
 
     static func perform(_ function: String, _ q: [String: String], _ e: SwitcherEngine) -> String? {
         lastCommand = CACurrentMediaTime()
-        defer { StatePush.shared.wake() }
+        // a state read right after this command must see it (not every command sends a switch event)
+        defer {
+            if Thread.isMainThread { APIState.invalidate() }
+            StatePush.shared.wake()
+        }
         let fn = function.lowercased()
         let input = resolveInput(q["input"], e)
         let value = q["value"] ?? ""
         let durationMs = apiInt(q["duration"] ?? "")
         let title = input as? TitleInput
         func needInput() -> String { "Input not found" }
+        // An Input that names nothing must not end up acting on Preview (on air).
+        if input == nil {
+            let ref = (q["input"] ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            if inputRequired.contains(fn) || (!noInputWords.contains(ref) && actsWithoutInput(fn, q)) { return needInput() }
+        }
 
         // --- Instant Replay (vMix-style Replay… functions)
         if fn == "replaysetsource" {     // HongMix: Input=… (empty/0 = none), Value=CAM 1–4
             guard let k = apiInt(value), (1...ReplaySettings.maxCameras).contains(k) else { return "Value=1…\(ReplaySettings.maxCameras)" }
+            guard input != nil || meansNone((q["input"] ?? "").trimmingCharacters(in: .whitespaces)) else { return needInput() }
             ReplayEngine.shared.setSource(k - 1, input?.id)
             return nil
         }
@@ -395,7 +446,7 @@ enum APIProcessor {
             i.name = value
         case "removeinput":
             guard let i = input else { return needInput() }
-            if e.delayInUse(i) { return "Not removed: an output shows this Delay channel. Choose another picture for that output first." }
+            if e.delayInUse(i) { return "Not removed: an output shows this Delay channel, or an input with a Delay in it. Choose another picture for that output first." }
             e.removeInput(i)
         case "moveinput":
             guard let i = input, let to = apiInt(value) else { return "Input/Value required" }
@@ -449,7 +500,7 @@ enum APIProcessor {
             }
         case "setcrop":
             guard let i = input else { return needInput() }
-            let v = value.split(separator: ",").compactMap { float($0) }
+            let v = value.split(separator: ",").compactMap { float($0) }.map { max(0, min(1, $0)) }
             guard v.count == 4 else { return "Value=X1,Y1,X2,Y2" }
             i.adjust.cropL = v[0]; i.adjust.cropT = v[1]; i.adjust.cropR = 1 - v[2]; i.adjust.cropB = 1 - v[3]
         case "colourcorrectionreset", "colorcorrectionreset":   // 2.9.5: US spelling alias (docs/api/CONSISTENCY.md)
@@ -655,7 +706,7 @@ enum APIProcessor {
             guard let b = p.first.flatMap(busIndex), b > 0 else { return "Value=bus (A…G),text" }
             let v = p.count > 1 ? p[1] : ""
             if fn == "setbusname" { e.busSettings[b].name = v } else {
-                guard v.isEmpty || HexColor.parse(v) != nil else { return "Colour as #RRGGBB" }
+                guard v.isEmpty || HexColor.parse(v) != nil else { return "Color as #RRGGBB" }
                 e.busSettings[b].color = v
             }
         case "audiopluginmanager":     // HongMix: opens the Audio Unit plugin manager
@@ -762,11 +813,11 @@ enum APIProcessor {
         case "stopstreaming":
             e.setOutputs(kind: .stream, running: false, filter: streamFilter(value))
         case "startstopstreaming":
-            let on = e.outputs.contains { $0.config.kind == .stream && $0.running && (streamFilter(value)?($0) ?? true) }
+            let on = e.outputs.contains { $0.config.kind == .stream && $0.running && (streamFilter(value)?($0) ?? !$0.config.returnFeed) }
             e.setOutputs(kind: .stream, running: !on, filter: streamFilter(value))
         case "startsrtoutput", "stopsrtoutput", "startstopsrtoutput":
             let filter: (OutputChannel) -> Bool = { o in
-                o.config.proto == .srt && (apiInt(value).map { o.config.bus == $0 } ?? true)
+                srtFilter(value)(o)
             }
             let on: Bool
             switch fn {
@@ -981,13 +1032,13 @@ enum APIProcessor {
             guard let i = input else { return needInput() }
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
             guard let n = apiInt(parts.first ?? ""), (1...10).contains(n) else { return "Value=LayerNumber,Input" }
-            let ref = parts.count > 1 ? resolveInput(parts[1], e)?.id : nil
+            let arg = parts.count > 1 ? parts[1] : ""
+            let ref = resolveInput(arg, e)?.id
+            if ref == nil && !meansNone(arg) { return "Input not found: \(arg)" }
+            if let r = ref, loops(r, in: i.id, e) { return "An input can't be its own layer (also not through another input's layers)" }
             if let r = ref, e.input(withID: r)?.neverOnAir == true { return "Input is never on air (MultiView / monitor only)" }
             while i.layers.count < n { i.layers.append(InputLayer(x: 0.6, y: 0.6, w: 0.3, h: 0.3)) }
             i.layers[n - 1].inputID = ref
-        case "multiviewoverlayon", "multiviewoverlayoff", "multiviewoverlay":   // Value=LayerNumber
-            guard let i = input, let n = apiInt(value), i.layers.indices.contains(n - 1) else { return "Input / Value=LayerNumber" }
-            i.layers[n - 1].visible = fn == "multiviewoverlayon" ? true : (fn == "multiviewoverlayoff" ? false : !i.layers[n - 1].visible)
         case "layerlayout":       // HongMix extension: Input=target Value=quad|nine|split2|onePlus3|pipBR …
             if value.lowercased() == "none", let i = input { i.layers = []; return nil }
             guard let i = input, let layout = LayerLayout(rawValue: value) else { return "Value=" + LayerLayout.allCases.map(\.rawValue).joined(separator: "|") }
@@ -998,37 +1049,9 @@ enum APIProcessor {
                 l.x = r.0; l.y = r.1; l.w = r.2; l.h = r.3; l.fill = r.4
                 out.append(l)
             }
-            var pool = e.inputs.filter { c in c.id != i.id && !c.kind.isAudioOnly && !out.contains { $0.inputID == c.id } }
+            var pool = e.inputs.filter { c in !loops(c.id, in: i.id, e) && !c.kind.isAudioOnly && !out.contains { $0.inputID == c.id } }
             for k in out.indices where out[k].inputID == nil && !pool.isEmpty { out[k].inputID = pool.removeFirst().id }
             i.layers = out
-        // List input (vMix List): NextItem / PreviousItem / SelectIndex Value=n (1-based) / ListAdd / ListRemove …
-        case "nextitem":
-            guard let f = input as? FFmpegInput else { return needInput() }
-            f.nextItem()
-        case "previousitem":
-            guard let f = input as? FFmpegInput else { return needInput() }
-            f.previousItem()
-        case "selectindex":
-            if let s = input as? SlideDeckInput {      // Photos / PDF Slides: Value=n (1-based)
-                guard let n = apiInt(value), n >= 1, n <= s.count else { return "Value=1…\(s.count)" }
-                s.select(n - 1)
-                return nil
-            }
-            guard let f = input as? FFmpegInput, let n = apiInt(value) else { return "List input + Value=n" }
-            f.selectItem(n - 1, play: f.playing)
-        case "listadd":
-            guard let f = input as? FFmpegInput, !value.isEmpty else { return "List input + Value=path" }
-            guard remotePathOK(value) else { return pathRefused }
-            f.addItems([(value as NSString).expandingTildeInPath])
-        case "listremove":
-            guard let f = input as? FFmpegInput, let n = apiInt(value) else { return "List input + Value=n" }
-            f.removeItem(n - 1)
-        case "listremoveall":
-            guard let f = input as? FFmpegInput else { return needInput() }
-            f.playlist = f.playlist.indices.contains(f.playlistIndex) ? [f.playlist[f.playlistIndex]] : []
-        case "listshuffle":
-            guard let f = input as? FFmpegInput else { return needInput() }
-            f.shuffleList()
         // HongMix auto ducking
         case "duckingon": e.ducking.enabled = true
         case "duckingoff": e.ducking.enabled = false
@@ -1038,6 +1061,8 @@ enum APIProcessor {
             if fn == "setducktrigger" { i.audioFX.duckTrigger = on } else { i.audioFX.ducked = on }
         case "setrecordaudiotracks":   // HongMix multitrack: Value=buses for extra tracks, e.g. "AB" ("" = off)
             let v = AudioBus.all.filter { value.uppercased().contains($0) }.joined()
+            // the file's track count is fixed at start: "AB" → "B" would put bus B on A's track
+            guard !e.outputs.contains(where: { $0.running && $0.config.kind == .record }) else { return outputBusy }
             for o in e.outputs where o.config.kind == .record { o.config.extraAudioBuses = v }
         case "setrecordingformat":     // HongMix: Value=[recording name,]format — Project, 1080p, 720p50, 1080p25 …
                                        // (only smaller than the project; frame rate = project or half). Applies from the next start.
@@ -1118,7 +1143,7 @@ enum APIProcessor {
             let sec = min(v, OutputConfig.maxDelaySeconds)
             for o in e.outputs where o.config.kind == .stream || o.config.kind == .record { o.config.delaySeconds = sec }
         case "delaydump":         // HongMix: dump the broadcast delay of every running delayed output
-            for o in e.outputs where o.running && o.config.delaySeconds > 0 { o.dumpDelay() }
+            for o in e.outputs where o.running && o.runOrStored.delaySeconds > 0 { o.dumpDelay() }
         case "scheduleadd":       // HongMix extension: Value="HH:MM[:SS],Function[,Input[,Value]]" (daily)
             let parts = value.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
             let t = (parts.first ?? "").split(separator: ":").compactMap { apiInt($0) }
@@ -1137,7 +1162,9 @@ enum APIProcessor {
             else { e.scheduler.actions.removeAll { $0.name == value } }
         case "setbackupinput":    // HongMix extension: Input=live input, Value=backup input ("" = none)
             guard let i = input else { return needInput() }
-            i.backupInputID = value.isEmpty ? nil : resolveInput(value, e)?.id
+            let arg = value.trimmingCharacters(in: .whitespaces), backup = resolveInput(arg, e)?.id
+            if backup == nil && !meansNone(arg) { return "Input not found: \(arg)" }
+            i.backupInputID = backup
         // HongMix: module columns in the main window (ModuleLayout.swift). Value=videoCue|talentCue|scoreboard|replay|ptz
         case "moduleadd", "moduleclose", "moduletoggle":
             guard let k = ModuleKind.allCases.first(where: { $0.rawValue.caseInsensitiveCompare(value) == .orderedSame }) else {
@@ -1424,10 +1451,11 @@ enum APIProcessor {
             if value.hasPrefix("edge=") { ReplayEngine.qcEdge = Int64(value.dropFirst(5)); return "set" }
             if value.hasPrefix("block=") { let v = value.dropFirst(6).split(separator: ",").compactMap { Int32($0) }; mc_output_debug_block(v.first ?? 0, v.count > 1 ? v[1] : 1); return "set" }   // block=<ms>,<mask>
             if value.hasPrefix("slowdelete=") { mc_replay_debug_slow_deletes(Int32(value.dropFirst(11)) ?? 0); return "set" }
-            if value.hasPrefix("slowread=") {      // slowread=<ms>,<every n-th read>
+            if value.hasPrefix("slowread=") {      // slowread=<ms>,<every n-th read>, pictures and sound
                 let v = value.dropFirst(9).split(separator: ",").compactMap { Int32($0) }
                 mc_replay_debug_slow_reads(v.first ?? 0, v.count > 1 ? v[1] : 1); return "set"
             }
+            if value.hasPrefix("slowopen=") { mc_replay_debug_slow_opens(Int32(value.dropFirst(9)) ?? 0); return "set" }
             return ReplayTrace.dump(value) ? "written" : "write failed"
         case "testreplaydelaypending":   // HongMix test hook (3.0.2 QC close-ups): Value=A|B,change|live|toobig|clear
             let p = value.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -1684,7 +1712,7 @@ enum APIProcessor {
                     return String(format: "%.5f,%.5f,%.5f", b.cx, b.cy, b.w)
                 }
                 let raw = value.lowercased().hasPrefix("raw:")
-                let n = value.dropFirst(raw ? 4 : 0).split(separator: ",").compactMap { Double($0) }
+                let n = value.dropFirst(raw ? 4 : 0).split(separator: ",").compactMap { apiDouble(String($0)) }
                 guard n.count == 3, n.allSatisfy(\.isFinite) else { return "Value=x,y,z or raw:x,y,z" }
                 if raw { vp.joystick(v, x: n[0], y: n[1], z: n[2], e: e); return "ok" }
                 if APIProcessor.testDrive?.input !== v {
@@ -1980,6 +2008,15 @@ enum APIProcessor {
         // ===== List input (vMix List): Input = the list, Value = 1-based index / file path
         case "nextitem", "previousitem", "selectindex", "listadd", "listremove", "listremoveall", "listshuffle":
             guard let i = input else { return needInput() }
+            if let s = i as? SlideDeckInput, ["nextitem", "previousitem", "selectindex"].contains(fn) {   // Photos / PDF Slides
+                if fn == "nextitem" { s.next() }
+                else if fn == "previousitem" { s.previous() }
+                else {
+                    guard let n = apiInt(value), n >= 1, n <= s.count else { return "Value=1…\(s.count)" }
+                    s.select(n - 1)
+                }
+                return nil
+            }
             guard let list = i as? FFmpegInput, list.kind == .media else { return "Input is not a List" }
             switch fn {
             case "nextitem": list.nextItem()
@@ -1988,9 +2025,10 @@ enum APIProcessor {
                 guard let n = apiInt(value), list.playlist.indices.contains(n - 1) else { return "Value=1…\(list.playlist.count)" }
                 list.selectItem(n - 1, play: list.playing)
             case "listadd":
+                guard !value.isEmpty else { return "Value=path" }
                 guard remotePathOK(value) else { return pathRefused }
                 let path = (value as NSString).expandingTildeInPath
-                switch SlowDisk.exists(path) {      // 3.0.1: bounded (a disk that stopped answering froze the app)
+                switch path.contains("://") ? true : SlowDisk.exists(path) {   // 3.0.1: bounded (a disk that stopped answering froze the app)
                 case false?: return "File not found: \(value)"
                 case nil: return VideoCueEngine.diskSlow
                 default: break
@@ -2012,26 +2050,6 @@ enum APIProcessor {
             case "layeron", "multiviewoverlayon": i.layers[n - 1].visible = true
             case "layeroff", "multiviewoverlayoff": i.layers[n - 1].visible = false
             default: i.layers[n - 1].visible.toggle()
-            }
-        case "setlayer", "setmultiviewoverlay":
-            // Value = "layer,input" (input by number, name or key); creates the layer if it's the next free one
-            guard let i = input else { return needInput() }
-            let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard p.count == 2, let n = apiInt(p[0]), (1...10).contains(n) else { return "Value=layer,input" }
-            let src: UUID?
-            if p[1].isEmpty || p[1] == "0" { src = nil }
-            else if let s = resolveInput(p[1], e) { src = s.id }
-            else { return "Input not found: \(p[1])" }
-            if src == i.id { return "An input can't be its own layer" }
-            if let r = src, e.input(withID: r)?.neverOnAir == true { return "Input is never on air (MultiView / monitor only)" }
-            if i.layers.indices.contains(n - 1) {
-                i.layers[n - 1].inputID = src
-            } else if n == i.layers.count + 1 {
-                // new layer: same default box as "+" in the Layers editor
-                let k = Double(i.layers.count % 4)
-                i.layers.append(InputLayer(inputID: src, x: 0.6 - k * 0.04, y: 0.6 - k * 0.04, w: 0.3, h: 0.3))
-            } else {
-                return "Layer \(n) doesn't exist (next free layer is \(i.layers.count + 1))"
             }
         case "movelayer", "movemultiviewoverlay":
             // Value = "from,to" (1-based): changes stacking order (higher = in front)
@@ -2087,7 +2105,7 @@ enum APIProcessor {
             let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             guard let cam = resolveInput(p.first, e), cam.id != g.id else { return "Value=camera[,x,y,w,h]" }
             if fn == "arfollow" {
-                let n = p.dropFirst().compactMap { Double($0) }
+                let n = p.dropFirst().compactMap { apiDouble(String($0)) }
                 guard n.count == 4, n.allSatisfy({ $0.isFinite }), n[2] > 0, n[3] > 0 else { return "Value=camera,x,y,w,h (0…1)" }
                 let box = CGRect(x: n[0], y: n[1], width: n[2], height: n[3]).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
                 guard !box.isEmpty else { return "Box outside the picture" }
@@ -2127,7 +2145,7 @@ enum APIProcessor {
                 d.next = c
             }
             guard d.next != nil else { return "No card" }
-            d.take(nil, e)
+            return d.take(nil, e)
         case "titledeskout":       // HongMix extension: OUT the NEXT card's overlay (Value = 1…8: that overlay)
             TitleDeskEngine.shared.out(apiInt(value).flatMap { (1...SwitcherEngine.overlayCount).contains($0) ? $0 : nil }, e)
         case "titledeskallout":    // HongMix extension: every overlay the desk uses out
@@ -2147,7 +2165,7 @@ enum APIProcessor {
         case "titledesktoggle":    // HongMix extension: Value = page number / card name: in if it isn't on air, out if it is
             TitleDeskEngine.shared.sync(e)
             guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
-            TitleDeskEngine.shared.toggle(c, e)
+            return TitleDeskEngine.shared.toggle(c, e)
         case "titledeskselect":    // HongMix extension: Value = page number / card name
             TitleDeskEngine.shared.sync(e)
             guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
@@ -2292,7 +2310,10 @@ enum APIProcessor {
         var doc = t.document
         switch fn {
         case "settext": doc.fields[idx].text = value
-        case "settextcolour", "settextcolor", "setcolor", "setcolour": doc.fields[idx].color = colorValue(value)
+        case "settextcolour", "settextcolor", "setcolor", "setcolour":
+            let c = colorValue(value)
+            guard HexColor.parse(c) != nil else { return "Color as #RRGGBB" }      // (it went on air white)
+            doc.fields[idx].color = c
         case "settextvisible", "setimagevisible": doc.fields[idx].visible.toggle()
         case "settextvisibleon", "setimagevisibleon": doc.fields[idx].visible = true
         case "settextvisibleoff", "setimagevisibleoff": doc.fields[idx].visible = false
@@ -2301,7 +2322,7 @@ enum APIProcessor {
             doc.fields[idx].imagePath = value
         default: return "Unknown title function"
         }
-        t.document = doc
+        t.writeLive(doc)
         return nil
     }
 
@@ -2327,12 +2348,19 @@ enum APIProcessor {
         return s.hasPrefix("#") ? s : "#" + s
     }
 
-    private static func streamFilter(_ value: String) -> ((OutputChannel) -> Bool)? {
+    static func srtFilter(_ value: String) -> (OutputChannel) -> Bool {
+        return { o in o.runOrStored.proto == .srt && (apiInt(value).map { o.config.bus == $0 } ?? true) }
+    }
+
+    static func streamFilter(_ value: String) -> ((OutputChannel) -> Bool)? {
         guard let idx = apiInt(value) else { return nil }
         return { o in o.config.bus == idx + 1 || o.config.name.hasSuffix("\(idx)") }
     }
 
     /// StreamingSetURL / Key / Username / Password. Value = "text" or "index,text" (0-based stream output).
+    /// A setting that would change the running file half way (other settings are stored for the next start).
+    private static let outputBusy = "Stop that output first"
+
     private static func streamingSet(_ fn: String, _ value: String, _ e: SwitcherEngine) -> String? {
         if !e.outputs.contains(where: { $0.config.kind == .stream }) {
             e.addOutput(OutputConfig.defaultConfig(kind: .stream))
@@ -2468,8 +2496,11 @@ enum APIProcessor {
     }
 
     private static func isDirectory(_ path: String) -> Bool {
-        var dir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: (path as NSString).expandingTildeInPath, isDirectory: &dir) && dir.boolValue
+        let full = (path as NSString).expandingTildeInPath
+        return SlowDisk.run(key: "dir:" + full) {
+            var dir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: full, isDirectory: &dir) && dir.boolValue
+        } ?? false
     }
 
     private static func snapshotAllWindows(_ folder: String) -> Bool {
@@ -2658,6 +2689,7 @@ enum APIProcessor {
             x += "<hmReplayDelay channel=\"\(d["channel"] ?? "")\" mode=\"\(d["mode"] ?? "")\" delay=\"\(d["delay"] ?? 0)\" "
             x += "distance=\"\(d["distance"] ?? 0)\" held=\"\(tf(d["held"] as? Bool ?? false))\" building=\"\(tf(d["building"] as? Bool ?? false))\" "
             x += "locked=\"\(tf(d["locked"] as? Bool ?? false))\" onAir=\"\(tf(d["onAir"] as? Bool ?? false))\" camera=\"\(d["camera"] ?? 1)\" "
+            x += "late=\"\(d["late"] ?? 0)\" lateLongest=\"\(d["lateLongest"] ?? 0)\" lateSound=\"\(d["lateSound"] ?? 0)\" "
             x += "max=\"\(d["max"] ?? -1)\">\(esc(d["warning"] as? String ?? ""))</hmReplayDelay>"
         }
         x += "<fullscreen>\(tf(FullscreenOutput.shared.isShowing))</fullscreen>"
@@ -2801,7 +2833,7 @@ enum APIProcessor {
         }
         x += "</hmOutputs>"
         for o in e.outputs where o.running {
-            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(publicText(o)))\" stats=\"\(esc(o.statsText))\" framesLost=\"\(o.framesLost)\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(safeInt($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(safeInt($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
+            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(publicText(o)))\" stats=\"\(esc(o.statsText))\" framesLost=\"\(o.framesLost)\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(safeInt($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(safeInt($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" sharedWith=\"\(o.sharedWith)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
         }
         for b in e.inputs.compactMap({ $0 as? BrowserInput }) {
             let st = b.video.stats
@@ -2820,7 +2852,7 @@ enum APIProcessor {
             x += "<fileWriting output=\"\(esc(f.name))\" behindMs=\"\(f.w.nowMs)\" mostMs=\"\(f.w.mostMs)\" waitingBytes=\"\(f.w.bytes)\" />"
         }
         let load = { (l: Double?) in l.map { String(Int(($0 * 100).rounded())) } ?? "unknown" }, ask = EncodeWarning.shared.ask
-        x += "<encodeLoad now=\"\(load(e.encodeLoad(adding: nil)))\" settings=\"\(load(e.encodeLoadOfSettings()))\" asking=\"\(ask.map { "\($0.place)" } ?? "")\" asked=\"\(ask.map { load($0.load) } ?? "")\" hevc=\"\(ask?.hevc ?? false)\" asks=\"\(EncodeWarning.shared.asked)\" />"
+        x += "<encodeLoad now=\"\(load(e.encodeLoad(adding: nil)))\" nowApart=\"\(load(e.encodeLoad(adding: nil, apart: true)))\" settings=\"\(load(e.encodeLoadOfSettings()))\" asking=\"\(ask.map { "\($0.place)" } ?? "")\" asked=\"\(ask.map { load($0.load) } ?? "")\" hevc=\"\(ask?.hevc ?? false)\" asks=\"\(EncodeWarning.shared.asked)\" />"
         let stop = RecordingStop.shared
         x += "<hmRecordingStop rec=\"\(tf(stop.rec))\" text=\"\(esc(stop.fullText))\">" + stop.items.map {
             "<item kind=\"\($0.kind)\" name=\"\(esc($0.title))\" why=\"\($0.why.rawValue)\" tries=\"\($0.tries)\" gaveUp=\"\(tf($0.gaveUp))\" fileThere=\"\(tf($0.fileThere))\" />"
@@ -2828,7 +2860,10 @@ enum APIProcessor {
         let notice = FrameLossNotice.shared
         x += "<frameLossNotice look=\"\(notice.look.rawValue)\" total=\"\(notice.detail.total)\" />"
         let reads = ReplayEngine.shared.deckReads
-        x += "<replayDecks early=\"\(reads.early)\" missing=\"\(reads.missing)\" />"
+        let late = ReplayEngine.shared.lateReads         // a running Delay: pictures that stayed on air for another tick, the longest stay, frames without sound
+        x += "<replayDecks early=\"\(reads.early)\" missing=\"\(reads.missing)\" late=\"\(late[0].pictures + late[1].pictures)\""
+        for (n, l) in zip(["A", "B"], late) { x += " late\(n)=\"\(l.pictures)\" longest\(n)=\"\(l.longest)\" sound\(n)=\"\(l.sound)\"" }
+        x += " />"
         x += "<schedule>"
         let now = Date()
         let iso = ISO8601DateFormatter()

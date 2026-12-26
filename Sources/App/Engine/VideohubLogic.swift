@@ -80,6 +80,11 @@ struct VideohubState: Equatable {
 enum VideohubLogic {
     static let port: UInt16 = 9990
     /// "192.168.1.20" → port 9990; "192.168.1.20:9991" → that port.
+    /// The typed address is not the one the link was opened with (Return not pressed yet).
+    static func notApplied(typed: String, connected: String?) -> Bool {
+        guard let connected else { return false }
+        return address(typed) != address(connected)
+    }
     static func address(_ s: String) -> (host: String, port: UInt16) {
         let t = s.trimmingCharacters(in: .whitespaces)
         let p = t.split(separator: ":")

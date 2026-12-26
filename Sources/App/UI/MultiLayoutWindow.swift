@@ -132,7 +132,7 @@ struct MultiLayoutEditor: View {
             }
             .cueKey(editing != nil && edited != live ? Theme.live : nil, prominent: true, cleanTint: .red)
             .disabled(edited == live)
-            .keyboardShortcut(.return, modifiers: [])
+            .toolShortcut(.return)
             .help(L("미리보기 장면을 방송으로 (Enter)"))
             HStack(spacing: 6) {
                 Button { ml.previous() } label: { Image(systemName: "chevron.left").frame(maxWidth: .infinity) }
@@ -150,8 +150,7 @@ struct MultiLayoutEditor: View {
                 .frame(width: 20).foregroundColor(isLive ? .white : .secondary)
             MLThumb(scene: s).frame(width: 48, height: 27)
             if renaming == i {
-                TextField("", text: Binding(get: { ml.multiLayout.scenes[i].name },
-                                            set: { ml.multiLayout.scenes[i].name = $0 }))
+                TextField("", text: $ml.multiLayout.scenes.row(i).name)
                     .textFieldStyle(.roundedBorder).onSubmit { renaming = nil }
             } else {
                 Text(s.name.isEmpty ? Lf("장면 %@", "\(i + 1)") : s.name).lineLimit(1)
@@ -234,7 +233,8 @@ struct MultiLayoutEditor: View {
     private var animationBar: some View {
         HStack(spacing: 12) {
             Text(L("이 장면으로 바뀔 때")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
-            Picker("", selection: $ml.multiLayout.scenes[edited].appear) {
+            let scene = $ml.multiLayout.scenes.row(edited)     // by id: the scene may be deleted under the cursor
+            Picker("", selection: scene.appear) {
                 Text(L("날아오기")).tag(MLAppear.fly)
                 Text(L("커지기")).tag(MLAppear.grow)
                 Text(L("페이드")).tag(MLAppear.fade)
@@ -243,8 +243,8 @@ struct MultiLayoutEditor: View {
             .pickerStyle(.segmented).labelsHidden().frame(width: 300)
             .help(L("새로 나타나거나 사라지는 상자의 움직임"))
             Text(L("시간")).foregroundColor(.secondary)
-            ReplaySlider(value: Binding(get: { ml.multiLayout.scenes[edited].seconds },
-                                        set: { ml.multiLayout.scenes[edited].seconds = ($0 * 10).rounded() / 10 }), range: 0...3)
+            ReplaySlider(value: Binding(get: { scene.wrappedValue.seconds },
+                                        set: { scene.wrappedValue.seconds = ($0 * 10).rounded() / 10 }), range: 0...3)
                 .frame(width: 140)
             Text(ml.multiLayout.scenes[edited].seconds == 0 ? L("컷") : String(format: "%.1f s", ml.multiLayout.scenes[edited].seconds))
                 .font(.system(size: 11, design: .monospaced)).frame(width: 40, alignment: .leading)
@@ -256,7 +256,7 @@ struct MultiLayoutEditor: View {
     // MARK: Right: the selected box, the MultiLayout
 
     private var boxInspector: some View {
-        let sb = $ml.multiLayout.scenes[edited].boxes[box]
+        let sb = $ml.multiLayout.scenes.row(edited).boxes[box]
         let b = $ml.multiLayout.boxes[box]
         return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
@@ -491,11 +491,11 @@ struct MultiLayoutEditor: View {
     private var sceneKeys: some View {
         ZStack {
             ForEach(0..<9, id: \.self) { k in
-                Button("") { key(Character("\(k + 1)")) { take(k) } }
-                    .keyboardShortcut(KeyEquivalent(Character("\(k + 1)")), modifiers: [])
+                Button("") { key { take(k) } }
+                    .toolShortcut(KeyEquivalent(Character("\(k + 1)")))
             }
-            Button("") { arrow(left: true) }.keyboardShortcut(.leftArrow, modifiers: [])
-            Button("") { arrow(left: false) }.keyboardShortcut(.rightArrow, modifiers: [])
+            Button("") { arrow(left: true) }.toolShortcut(.leftArrow)
+            Button("") { arrow(left: false) }.toolShortcut(.rightArrow)
         }
         .opacity(0).allowsHitTesting(false)
     }
@@ -505,13 +505,13 @@ struct MultiLayoutEditor: View {
         return field
     }
 
-    private func key(_ c: Character, _ action: () -> Void) {
-        if let f = typingField() { f.insertText(String(c), replacementRange: f.selectedRange()); return }
+    private func key(_ action: () -> Void) {
+        if TypingKeys.toField() { return }
         action()
     }
 
     private func arrow(left: Bool) {
-        if let f = typingField() { if left { f.moveLeft(nil) } else { f.moveRight(nil) }; return }
+        if TypingKeys.toField() { return }
         if left { ml.previous() } else { ml.next() }
         editing = nil
     }

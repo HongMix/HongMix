@@ -196,6 +196,21 @@ enum TitleDeskPlan {
         return TitleDeskDoc(groups: out)
     }
 
+    /// ALL OUT: the overlays it takes out, and those it leaves on air. `mineOnly`: only titles the desk put up (`put`: per overlay); what
+    /// someone else keyed there (a logo from the main window) stays. Off (as before): every overlay a section uses.
+    static func allOut(overlays: Set<Int>, mineOnly: Bool, put: [Int: UUID], channel: (Int) -> TitleDeskChannel) -> (out: [Int], stays: [Int]) {
+        let stays = !mineOnly ? [] : overlays.filter { o in
+            let ch = channel(o)
+            return ch.on && (ch.input == nil || ch.input != put[o])
+        }.sorted()
+        return (overlays.subtracting(stays).sorted(), stays)
+    }
+
+    /// After a crash nobody knows who keyed what: an overlay that shows a title of the desk's own section for it counts as put up by the desk.
+    static func recovered(_ overlays: [Int: UUID], groups: [TitleDeskGroup]) -> [Int: UUID] {
+        overlays.filter { o, id in groups.contains { $0.overlay == o && ($0.title == id || $0.cards.contains { $0.title == id }) } }
+    }
+
     /// Page numbers: 1, 2, 3… across the desk in section order (what the operator types to jump to a card).
     static func numbers(_ desk: TitleDeskDoc) -> [UUID: Int] {
         var n = 0, out: [UUID: Int] = [:]
@@ -235,6 +250,15 @@ enum TitleDeskPlan {
         for c in data.columns where !card.typed.contains(c.field) {
             if let k = headers.firstIndex(of: c.column), rows[r].indices.contains(k) { v[c.field] = rows[r][k] }
         }
+        return v
+    }
+
+    /// The same for a card that is on air, `current` = the texts there: when its row or the whole source (`rows` nil) is gone, UPDATE
+    /// leaves what the row had put there. (The card's own text may be from long ago.)
+    static func resolved(_ card: TitleDeskCard, data: TitleDeskData?, headers: [String], rows: [[String]]?, current: [String: String]?) -> [String: String] {
+        guard let current, rowMissing(card, rows: rows) else { return resolved(card, data: data, headers: headers, rows: rows ?? []) }
+        var v = card.values
+        for c in data?.columns ?? [] where !card.typed.contains(c.field) { if let t = current[c.field] { v[c.field] = t } }
         return v
     }
 
