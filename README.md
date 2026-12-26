@@ -20,6 +20,8 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.5 (2026-12-27)**: fixes for stability, titles and sound. USB cameras no longer stay black, a slow disk no longer costs pictures, and network sources play in sync. Streams and recordings with the same settings are encoded once. DeckLink and UltraStudio support, missing from the 3.0.1 to 3.0.4 downloads, is back (**not tested with real hardware yet**). [What changed](CHANGELOG.md)
+>
 > **HongMix 3.0.4 (2026-12-25), hotfix**: **Update Now** installs new versions from inside HongMix, and the Pre-show Check no longer says "up to date" from an old check. Install 3.0.4 by hand once; later versions can update from inside.
 >
 > **HongMix 3.0.3 (2026-12-25)**: a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.
@@ -28,7 +30,7 @@
 >
 > **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.4/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.4/hongmix-switcher-0.7.1.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.5/HongMix-3.0.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.5/HongMix-3.0.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.5/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.5/hongmix-switcher-0.7.2.tgz)
 
 ## 3.0.4: update with one button
 
@@ -270,7 +272,7 @@ Since December 21 we have logged **more than 200 test runs, about 30 hours in to
 - **Cameras and capture cards** (Add Input › Camera, ⌘I): built-in and Continuity cameras and UVC capture devices. **Auto** format matches the program frame rate; camera and audio device can be paired automatically.
 - **Files**: drag videos, images, a photo folder or a PDF onto the input area. Option-drop several videos for one **List** input. MP4, MOV (incl. ProRes 4444 with alpha), MXF, TS, MKV, AVI, MP3 and WAV. PowerPoint, Keynote and ODP slides are converted with Quick Look (no Office needed; animations are not kept).
 - **SRT / RTMP / URL**: SRT caller, listener or rendezvous with passphrase and Stream ID; RTMP server to receive a push; RTMP / HLS / HTTP / RTSP / UDP / TCP URLs. Recent and saved SRT connections; while connected, the settings show RTT, loss and a recommended latency (**Use Recommended**).
-- **NDI®** (NDI 6 runtime included) with low-bandwidth mode and extra discovery IPs for other subnets. **OMT** needs two libraries you install yourself (see Extra installs).
+- **NDI®** (NDI 6 runtime included) with low-bandwidth mode and extra discovery IPs for other subnets. If a receiver finds HongMix but stays black, set **Settings › Network › NDI connection** to **TCP only** (default: Automatic; takes effect at the next start; your own NDI config file is not changed). **OMT** needs two libraries you install yourself (see Extra installs).
 - **Desktop / window capture** with app or system audio and cursor; needs Screen & System Audio Recording.
 - **Web browser**: built-in Chromium with sound and transparent backgrounds; click and type into the page on a monitor.
 - **Color, Clock and Test Signal**: color bars, solid or transparent color; a clock / countdown / stopwatch / studio clock that is **never on air** by default (MultiView and monitors only); the **Test Signal** (bars, sweep / flash A/V sync with L/R, countdown).
@@ -375,7 +377,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.4** (latest release, hotfix): update with one button from inside HongMix, and a correct "up to date" answer right after launch.<br>
+> **3.0.5** (latest release): fixes for stability, titles and sound, one encode for outputs with the same settings, DeckLink and UltraStudio support back (not tested with real hardware yet), Companion module 0.7.2.<br>
+> **3.0.4** (hotfix): update with one button from inside HongMix, and a correct "up to date" answer right after launch.<br>
 > **3.0.3**: a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.<br>
 > **3.0.2**: Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, Encoding Test with a question before too much, Frames lost and REC STOPPED notices, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests, Companion module 0.7.0.<br>
 > **3.0.1**: H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>

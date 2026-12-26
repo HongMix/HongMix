@@ -101,6 +101,16 @@ Based on PR #141 by Niels Gietelink (@otiumvisuals). Thank you!
 > [!TIP]
 > After an event, back up your recordings and then clean up here. Plenty of free disk space before the next show is what lets the recording safety features work properly.
 
+## Added in 3.0.5
+
+- **Ask before shortcuts for recording, streaming and black (FTB)** (Settings › General, on by default): a shortcut that starts or stops a recording or a stream, or goes to black, asks first. Return and Esc cancel. The API and Companion never ask.
+- **Ask before a running output changes from a Delay to another source** (Settings › General, on by default): keeps the live picture from going out at once by mistake.
+- **Keys of the tool window in front come first** (shortcut window, off by default): when on, a window like Replay, PTZ or Teleprompter gets the keys it uses while it is in front.
+- **Encode outputs with the same settings once** (Settings › Engine › Recording · outputs, on by default): streams that send the same picture with the same settings share one encoder, and so do recordings. An output with another size or bitrate gets its own encoder. If the encoder has a problem, all the outputs that share it can break up for a moment. Applies the next time an output starts.
+- **NDI connection** (Settings › Network): if a receiver finds HongMix but stays black, choose **TCP only**. Takes effect the next time HongMix starts.
+- **Keep live sound out** (Replay settings › Delay, off by default): while Program shows a Delay, only the Delay's own sound goes out.
+- **Low memory warning**: shown at the top right of the main window when the Mac runs short of memory. Close other apps or use fewer inputs.
+
 ## Added in 3.0.3
 
 - **Pin tools to the bottom bar**: in **Turn On Features** (⌘N), click **[Pin]** next to a tool to put its button on the main window's bottom bar (blue edge). Click it again (**Pinned**), or right-click the button › **Remove from bar**, to take it off. This is separate from **Show used tools on the bottom bar** (3.0.2): pinned tools show even with that option off.

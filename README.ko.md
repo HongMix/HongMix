@@ -20,6 +20,8 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.5 (2026-12-27)**: 안정성, 타이틀, 소리를 고친 버전입니다. USB 카메라가 검게 남던 문제, 디스크가 느릴 때 그림이 빠지던 문제, 네트워크 소스의 소리 밀림을 고쳤습니다. 같은 설정의 송출과 녹화는 한 번만 압축합니다. 3.0.1~3.0.4 다운로드에서 빠졌던 DeckLink·UltraStudio 지원도 돌아왔습니다(**실제 장비로는 아직 시험하지 못함**). [변경 내역](CHANGELOG.ko.md)
+>
 > **HongMix 3.0.4 (2026-12-25), 핫픽스**: **지금 업데이트**로 HongMix 안에서 새 버전을 설치합니다. 시작 전 점검이 예전 결과로 "최신입니다"라고 하던 문제도 고쳤습니다. 3.0.4는 한 번 직접 설치하세요. 그다음 버전부터 안에서 업데이트할 수 있습니다.
 >
 > **HongMix 3.0.3 (2026-12-25)**: 새 리플레이 창, 카메라마다 고르는 소리, 저장한 클립의 IN · OUT 고치기, 아래 바에 도구 고정, 브라우저 입력과 보안 수정.
@@ -28,7 +30,7 @@
 >
 > **업데이트 전에:** 녹화 파일이 최대 약 1.4배 커질 수 있고, 리플레이가 디스크에 30 GB를 남겨 두며, 이 맥에서 Companion을 함께 쓰면 모듈 0.7.0이 필요합니다.
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.4/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.4/hongmix-switcher-0.7.1.tgz)
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.5/HongMix-3.0.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.5/HongMix-3.0.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.5/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.5/hongmix-switcher-0.7.2.tgz)
 
 ## 3.0.4: 버튼으로 업데이트
 
@@ -270,7 +272,7 @@
 - **카메라·캡처카드**(입력 추가 › Camera, ⌘I): 내장·연속성 카메라와 UVC 캡처 장치. **Auto** 형식은 프로젝트 프레임레이트에 맞추고, 카메라와 오디오 장치를 자동으로 짝지을 수 있습니다.
 - **파일**: 영상, 이미지, 사진 폴더, PDF를 입력 영역에 끌어 놓습니다. 여러 영상을 Option을 누른 채 놓으면 **List** 입력 하나가 됩니다. MP4, MOV(알파 있는 ProRes 4444 포함), MXF, TS, MKV, AVI, MP3, WAV. PowerPoint·Keynote·ODP 슬라이드는 Quick Look으로 변환합니다(오피스 불필요, 애니메이션은 빠짐).
 - **SRT / RTMP / URL**: SRT 콜러·리스너·랑데부(암호, Stream ID), 푸시를 받는 RTMP 서버, RTMP / HLS / HTTP / RTSP / UDP / TCP 주소. 최근·저장한 SRT 연결 목록, 연결 중에는 RTT·손실과 권장 지연을 보여 주고 **권장값 넣기**로 바로 적용합니다.
-- **NDI®**(NDI 6 런타임 내장): 저대역폭 모드, 다른 서브넷용 추가 검색 IP. **OMT**는 라이브러리 두 개를 직접 설치해야 합니다(“추가 설치” 참고).
+- **NDI®**(NDI 6 런타임 내장): 저대역폭 모드, 다른 서브넷용 추가 검색 IP. 수신 장비가 HongMix를 찾는데 화면이 검으면 **설정 › 네트워크 › NDI 연결 방식**에서 **TCP만**을 고릅니다(기본은 자동 선택, 다음에 켤 때부터 적용, 내 NDI 설정 파일은 바꾸지 않음). **OMT**는 라이브러리 두 개를 직접 설치해야 합니다(“추가 설치” 참고).
 - **화면·창 캡처**: 앱 소리나 시스템 소리, 마우스 포인터 포함. 화면 및 시스템 오디오 녹음 권한이 필요합니다.
 - **웹 브라우저**: 내장 Chromium, 소리와 투명 배경 지원. 모니터에서 페이지를 바로 클릭하고 입력할 수 있습니다.
 - **색·시계·테스트 신호**: 컬러바, 단색, 투명. 시계·카운트다운·스톱워치·스튜디오 시계는 기본으로 **방송 금지**(MultiView와 모니터에만 표시). **테스트 신호**(컬러바, 스윕·플래시 A/V 싱크와 L/R, 카운트다운).
@@ -375,7 +377,8 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 최신 버전
 
-> **3.0.4**(최신 릴리스, 핫픽스): HongMix 안에서 버튼 한 번으로 업데이트, 켠 직후 잘못 나오던 "최신입니다" 수정.<br>
+> **3.0.5**(최신 릴리스): 안정성, 타이틀, 소리 수정, 같은 설정의 출력은 한 번만 압축, DeckLink·UltraStudio 지원 복구(실제 장비 시험 전), Companion 모듈 0.7.2.<br>
+> **3.0.4**(핫픽스): HongMix 안에서 버튼 한 번으로 업데이트, 켠 직후 잘못 나오던 "최신입니다" 수정.<br>
 > **3.0.3**: 새 리플레이 창, 카메라별 소리, 클립 IN · OUT 고치기, 아래 바 도구 고정, 브라우저 입력과 보안 수정.<br>
 > **3.0.2**: 리플레이 딜레이(채널별, PokerGO의 Doug 아이디어)와 채널별 CAM 버튼, 인코딩 테스트와 넘기 전 질문, 프레임 빠짐·REC 멈춤 알림, 스트림·녹화 출력마다 숨김 자막(CEA-608), 첫 실행 때 기능 켜기 안내, [새로 만들기] 뒤 기능 켜기 창 열기 옵션, PTZ Control의 가상 PTZ, 아래 막대 도구 버튼, 원격 게스트 하드웨어 H.264 리턴, Companion 모듈 0.7.0.<br>
 > **3.0.1**: H 타이틀(PSD / AI / Lottie / AE 가져오기), 체험 프로젝트, 데이터 소스 경로 찾기, 가상 PTZ 조이스틱, 최근 프로젝트, 이전 세션 되살리기, 기능 켜기(⌘N), 먼저 묻는 [새로 만들기] 버튼, 안정성 수정.<br>

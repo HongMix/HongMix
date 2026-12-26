@@ -55,14 +55,14 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [MultiView, Monitors & MultiLayout](#multiview-monitors--multilayout) | 15 | 17 | 12 |
 | [ME 2 & Master Overlays](#me-2--master-overlays) | 10 | 21 | 21 |
-| [Replay](#replay) | 44 | 57 | 13 |
+| [Replay](#replay) | 45 | 58 | 14 |
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 15 | 15 | 12 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
-| [Test hooks](#appendix-test-hooks) | 69 | 69 | 69 |
-| **Total** | **619** | **813** | **408** |
+| [Test hooks](#appendix-test-hooks) | 70 | 70 | 70 |
+| **Total** | **621** | **815** | **410** |
 
 ## Transition
 
@@ -107,20 +107,20 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `StartMultiCorder` |  | Starts ISO recording of the inputs ticked for MultiCorder. |
 | `StopMultiCorder` |  | Stops MultiCorder. |
 | `StartStopMultiCorder` |  | Toggles MultiCorder. |
-| `SetMultiCorder` <sup>HM</sup> | Input, Value=On\|Off | Ticks or unticks the input for MultiCorder (anything but Off = on). |
+| `SetMultiCorder` <sup>HM</sup> | Input, Value=On\|Off | Ticks or unticks the input for MultiCorder (anything but Off = on). Takes effect at the next start. |
 | `SetOutput2–4` | Value=Output\|Preview\|Clean\|MultiView\|Input, [Input] | Sets what Output 2–4 carries; Input (or an unknown Value with Input=) picks an input. |
 | `SetOutputSource` <sup>HM</sup> | Value=output,source | Sets one output's source: Output/Output2–4, Preview, Clean, MultiView, MultiView2… or name, or an input (name/number, or Input=). |
 | `SetOutputOverlays` <sup>HM</sup> | Value=output[,overlay,…] | Leaves the listed overlays (1–8) off one output that shows Program; no list = all overlays on. |
-| `SetOutputOrientation` <sup>HM</sup> | Value=output,0\|90\|180\|270[,h][,v] | Rotates an output and optionally flips it horizontally (h) or vertically (v). |
+| `SetOutputOrientation` <sup>HM</sup> | Value=output,0\|90\|180\|270[,h][,v] | Rotates an output and optionally flips it horizontally (h) or vertically (v). Takes effect at the next start. |
 | `SetOutputCrop` <sup>HM</sup> | Value=output,left\|center\|right\|0–1 | Moves the crop of a 9:16 or 1:1 output, live. |
 | `SetOutputExternal2` | Value=Output\|Output2–4 | Sets which Output bus the second NDI/DeckLink output sends. |
 | `SetCanvas` <sup>HM</sup> | Value=WxH[@num/den] | Changes the project size and frame rate (1–120 fps), e.g. 1080x1920 or 1920x1080@50/1; all outputs must be stopped. |
-| `SetRecordingFormat` <sup>HM</sup> | Value=[recording name,]Project\|1080p\|720p50… | Sets a recording's size (smaller than the project) and frame rate (same or half), from the next start. |
-| `SetRecordAudioTracks` <sup>HM</sup> | Value=bus letters, e.g. AB (empty = off) | Records the listed buses as extra audio tracks in every recording. |
-| `SetRecordBackup` <sup>HM</sup> | Value=folder (empty = off) | Sets a backup recording folder for every recording output (next start). |
-| `SetRecordSpill` <sup>HM</sup> | Value=on\|off[,folder] | Continues recording on another disk when the main disk is full (next start). |
+| `SetRecordingFormat` <sup>HM</sup> | Value=[recording name,]Project\|1080p\|720p50… | Sets a recording's size (smaller than the project) and frame rate (same or half). Takes effect at the next start. |
+| `SetRecordAudioTracks` <sup>HM</sup> | Value=bus letters, e.g. AB (empty = off) | Records the listed buses as extra audio tracks in every recording. Refused while any recording is running. |
+| `SetRecordBackup` <sup>HM</sup> | Value=folder (empty = off) | Sets a backup recording folder for every recording output. Takes effect at the next start. |
+| `SetRecordSpill` <sup>HM</sup> | Value=on\|off[,folder] | Continues recording on another disk when the main disk is full. Takes effect at the next start. |
 | `RecordDiskWarning` <sup>HM</sup> | Value=10\|30\|60\|0 | Warns when recording time left drops below that many minutes (0 = off). |
-| `SetDelay` <sup>HM</sup> | Value=seconds | Sets the broadcast delay of all stream and recording outputs (up to 6 hours, from the next start). |
+| `SetDelay` <sup>HM</sup> | Value=seconds | Sets the broadcast delay of all stream and recording outputs (up to 6 hours). Takes effect at the next start. |
 | `DelayDump` <sup>HM</sup> |  | Throws away the delayed part of every running delayed output and goes live. |
 | `Snapshot` | [Value=file] | Saves Program as PNG (default ~/Pictures/HongMix). From another device only a file name in ~/Pictures/HongMix. |
 | `SnapshotInput` | Input, [Value=file] | Saves the input's picture as PNG (same rules as Snapshot). |
@@ -130,16 +130,16 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | Function | Parameters | What it does |
 |---|---|---|
 | `StartStreaming` | [Value=n] | Starts the stream outputs; with Value only the matching one (name ending in n, or sending Output n+1). |
-| `StopStreaming` | [Value=n] | Stops the stream outputs (Value as StartStreaming). |
+| `StopStreaming` | [Value=n] | Stops the stream outputs (Value as StartStreaming). Note: Value=0 stops every stream that sends Output 1, not only the first one (also a stream whose name ends in 0). |
 | `StartStopStreaming` | [Value=n] | Stops streaming if a matching stream runs, else starts it. |
 | `StartSRTOutput` <sup>HM</sup> | [Value=Output number] | Starts only the SRT stream outputs (with Value, those sending that Output); error if none is set up. |
 | `StopSRTOutput` <sup>HM</sup> | [Value=Output number] | Stops the SRT stream outputs. |
 | `StartStopSRTOutput` <sup>HM</sup> | [Value=Output number] | Toggles the SRT stream outputs. |
-| `StreamingSetURL` | Value=URL or index,URL | Sets the server of stream output index (0-based, default 0); srt:// sets an SRT address, anything else an RTMP server. Adds a stream output if there is none. |
-| `StreamingSetKey` | Value=key or index,key | Sets the stream key. |
-| `StreamingSetUsername` | Value=name or index,name | Sets the RTMP user name. |
-| `StreamingSetPassword` | Value=password or index,password | Sets the RTMP password. |
-| `StreamingSetVerifyTLS` <sup>HM</sup> | Value=On/Off or index,On/Off | Turns TLS certificate checking for RTMPS/HTTPS on or off (default On). Off only for a server with a self-signed certificate. |
+| `StreamingSetURL` | Value=URL or index,URL | Sets the server of stream output index (0-based, default 0); srt:// sets an SRT address, anything else an RTMP server. Adds a stream output if there is none. Takes effect at the next start. |
+| `StreamingSetKey` | Value=key or index,key | Sets the stream key. Takes effect at the next start. |
+| `StreamingSetUsername` | Value=name or index,name | Sets the RTMP user name. Takes effect at the next start. |
+| `StreamingSetPassword` | Value=password or index,password | Sets the RTMP password. Takes effect at the next start. |
+| `StreamingSetVerifyTLS` <sup>HM</sup> | Value=On/Off or index,On/Off | Turns TLS certificate checking for RTMPS/HTTPS on or off (default On). Off only for a server with a self-signed certificate. Takes effect at the next start. |
 
 ## Audio
 
@@ -520,6 +520,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ReplayDelayNudge` <sup>HM</sup> | Channel=A\|B, Value=seconds (+/-) | Changes the Delay by seconds (+ = more delay, as far back as the recording goes). |
 | `ReplayDelayLock` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | Locks the Delay (value, Hold and LIVE can't be changed). |
 | `ReplayDelayBoth` <sup>HM</sup> | Value=seconds | Sets the same Delay on every channel in Delay mode. |
+| `ReplayDelaySoundOnly` <sup>HM</sup> | Value=On\|Off\|Toggle | While Program, ME 2 or Preview shows a Delay, outputs of that picture with Master sound send only the Delay's sound (off by default; saved with the project). |
 | `ReplayTrimIn` <sup>HM</sup> | Value=seconds, [Value2=clip number] | Moves the IN point of a saved clip by seconds (+ = later). Value2 empty = the last clip. |
 | `ReplayTrimOut` <sup>HM</sup> | Value=seconds, [Value2=clip number] | Moves the OUT point of a saved clip by seconds (+ = later). Value2 empty = the last clip. |
 | `ReplaySetEventName` <sup>HM</sup> | [Value=name], [Value2=clip number] | Names a saved clip (up to 80 characters; empty = no name). Value2 empty = the last clip. |
@@ -835,3 +836,4 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `ScrollWindowToEnd` <sup>HM</sup> | Value=window title | Scrolls the window's first scroll view to the end (UI check). | this Mac only |
 | `TestBlockMain` <sup>HM</sup> | Value=ms (1–20000) | Holds the main thread for that long (a stand-in for a stuck disk), to check the hang watchdog's record and that the outputs keep running. | this Mac only |
 | `TestSlowDisk` <sup>HM</sup> | Value=ms (0 = off, ≤ 60000) | Makes every bounded file check take that much longer (a stand-in for a disk that stopped answering), to check that the app and the API stay responsive. 0 = off. | this Mac only |
+| `TestUpdate` <sup>HM</sup> | Value=state\|start\|cancel\|install\|later\|back | Does what the update bar's buttons do; state reports the updater's state. | this Mac only |

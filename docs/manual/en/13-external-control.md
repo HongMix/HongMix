@@ -41,6 +41,8 @@ In Companion, use the **HongMix module** (hongmix-switcher). Every HongMix funct
 
 > [!IMPORTANT]
 > **Companion on the same Mac as HongMix needs module 0.7.0 (3.0.2).** Commands from an older module are treated as coming from another device: files outside the allowed folders do not open, and changing a stream to a different server address clears the saved stream key.
+>
+> **0.7.2 (3.0.5):** reconnects by itself, and input numbers follow the project. Install the new module from the release.
 
 > [!NOTE]
 > HongMix's HTTP and TCP API also works with tools made for vMix, so Companion and Stream Deck buttons you already have keep working after changing only the IP.

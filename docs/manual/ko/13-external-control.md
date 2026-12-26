@@ -41,6 +41,8 @@ Companion에서는 **HongMix 모듈**(hongmix-switcher)을 씁니다. HongMix의
 
 > [!IMPORTANT]
 > **HongMix와 같은 맥에서 Companion을 쓰면 모듈 0.7.0이 필요합니다 (3.0.2).** 예전 모듈의 명령은 다른 기기에서 온 것으로 다룹니다. 허용된 폴더 밖의 파일은 열리지 않고, 스트림을 다른 서버 주소로 바꾸면 저장된 스트림 키가 지워집니다.
+>
+> **0.7.2 (3.0.5):** 연결이 끊기면 스스로 다시 연결하고, 입력 번호가 프로젝트를 따라갑니다. 릴리스의 새 모듈을 설치하세요.
 
 > [!NOTE]
 > HongMix의 HTTP·TCP API는 vMix용 도구와도 호환되므로, 예전에 만든 Companion·Stream Deck 버튼은 IP만 바꿔 그대로 씁니다.

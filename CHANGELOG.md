@@ -2,6 +2,58 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.5 — Stability, titles and sound
+
+_2026-12-27_
+
+**Before you update**
+- **DeckLink and UltraStudio** support was missing from the 3.0.1 to 3.0.4 downloads because of a packaging mistake on our side. It is back. We do not have one of these devices, so this part has **not been tested with real hardware yet**: please try it before you rely on it in a live show, and tell us how it goes ([issue](https://github.com/HongMix/HongMix/issues/159)). If you do not use a Blackmagic device, nothing changes for you.
+- Shortcuts that start or stop recording and streaming, or cut to black, now ask first. Turn this off in Settings › General.
+- Shortcuts saved on Space, Return, the arrow keys or F1–F12 never worked before. They do now, so check for old ones you forgot. A tool window in front that uses such a key itself, like Replay or Teleprompter, still gets it first.
+- Replay with auto-delete **off** now stops at its maximum size. Before, it deleted the oldest footage.
+- A replaced DeckLink card must be chosen again, even one of the same model.
+- Streams that send the same picture with the **same settings** are now encoded once, and so are recordings. In our test (3 streams, 2 recordings) the estimated encoder load fell from 99% to 33%. If the encoder has a problem, all the outputs that share it can break up for a moment. You can turn this off in Settings › Engine › Recording · outputs.
+- Replay in HEVC together with many outputs can overload the encoder. ProRes Proxy leaves more room.
+- Clips in 4K that loop use more memory, for a clean loop point.
+
+**Fixed: picture**
+- USB cameras no longer stay black after you change the project or a camera's format, also with two cameras of the same model. A camera without a picture says so and is opened again.
+- Recordings and Delay no longer hold or lose pictures when the disk is slow for a moment.
+- Clips start, loop, seek and end cleanly: 4K files, long still pictures, variable frame rate, Mark In and Out, Restart near the end.
+- Opening many inputs at once no longer freezes HongMix.
+- CUT to an input that does not exist is refused, with a message.
+- When a camera stands in for another one and works, plugging the original in again no longer changes the picture on air.
+- If pictures from a camera arrive unevenly, “Input frame sync” in Settings › Engine can show them in order. It is off by default.
+
+**Fixed: sound**
+- **SRT, RTMP and other network sources**: sound plays together with its picture. In our test it was about 0.06 s late before.
+- 44.1 kHz files stay in sync however long they play.
+- The short gap in the sound at the first CUT to a 23.976, 24 or 25 fps clip is gone.
+- No more clicks when an equalizer, a compressor or Fade to Black moves.
+- Guests hear microphones that are routed to buses.
+
+**Fixed: titles and captions**
+- Titles, tickers and countdowns move evenly at 59.94 and 60.
+- vMix GT titles: timing per field, tickers, tables and In and Out animations are closer to vMix.
+- A title that is taken out while it is still coming in turns round smoothly.
+- Data sources: changed columns, empty tables and time cells from Excel are handled correctly. Time cells now follow the format of the cell.
+- A changed ticker text waits until the running text has gone out. An option applies it at once.
+- Closed captions recover by themselves, and caption files are complete.
+
+**Fixed: control**
+- While you type, shortcut letters go to the text field. To give letters and digits to the tool window in front as well, turn on “Keys of the tool window in front come first” in the Shortcuts window.
+- HyperDeck, camera control and Video Cue API calls that name an input HongMix does not know are refused instead of acting on the first device.
+- **Companion module 0.7.2**: it reconnects by itself, and input numbers follow the project. You need to install the new module for both.
+- Changing a live output from Delay to the live picture asks first.
+- The web remote and the API no longer stall now and then for 5 to 20 seconds when used from another computer.
+- HongMix quits even when a disk or a camera does not respond. If a project is not saved yet, it asks before quitting.
+- HongMix warns you at the top right of the main window when the Mac runs short of memory.
+- NDI: choose the connection type (automatic, or TCP only) in Settings › Network. It applies the next time HongMix opens.
+
+**Known limits**
+- Not tested with real devices in this version: DeckLink and UltraStudio, HyperDeck, Videohub, X-Touch, PTZ cameras and camera control.
+- A USB camera that hangs can hold up the other USB cameras for up to 10 seconds. Unplug it and plug it in again.
+
 ## 3.0.4 — Update with one button
 
 _2026-12-25_
