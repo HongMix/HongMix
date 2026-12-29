@@ -12,7 +12,9 @@ struct LiveSoundSync {
     static let least = 0.120          // what pictures and sound of a live source wait anyway (AudioMixer.liveInputCushion)
     static let quickLeast = 0.050     // "Shortest delay" of one input (a return feed): 3 pictures at 60 in reserve
     static let most = 0.400           // the slot keeps 0.5 s of pictures at 60
-    static let margin = 0.020          // a packet group later than any before it (seen: 11 ms)
+    /// Room for a packet group later than any before it (seen: 23 ms over the first minute). The hold grows only when less than `spare` of
+    /// it is left: it grew with every such group, and each frame it grows by on air is a picture shown twice (3 of 5 streams, 12-27).
+    static let margin = 0.035, spare = 0.010
     static let giveUp = 1.6           // s: its sound comes, but never with its picture (wrong stamps): the fixed cushion, until it starts afresh
     static let again = 60.0           // s until it looks whether they fit now; twice as long each time
     static let ahead = 1.5            // stamps further ahead than this: not worth a silence (the ring keeps 2 s) ...
@@ -31,13 +33,13 @@ struct LiveSoundSync {
     private(set) var error = 0.0      // s, sound after its picture, smoothed (for the statistics)
     private var began = -1.0, asked = -1.0, quick = 0.0, offset = 0.0, pace = 0.0, avgOK = false, dry = false, bad = 0, calmSince = 0.0, calm = 20.0
     private var lost = 0.0, gaveUp = false, retryAt = 0.0, retry = LiveSoundSync.again, run = 0
-    private var floor = LiveSoundSync.least, early = true, clockAt = 0.0, movedAt = 0.0, lastDelay = 0.0
+    private var goal = 0.0, floor = LiveSoundSync.least, early = true, clockAt = 0.0, movedAt = 0.0, lastDelay = 0.0
 
     /// A gap was heard: the hold takes all it needs at once, one gap instead of several.
     mutating func ranDry() { avgOK = false; dry = true }
     /// The source starts afresh (reconnect: another clock, again a backlog). What it needed before stays.
     mutating func restarted() { afresh(); gaveUp = false; retry = Self.again }
-    private mutating func afresh() { began = -1; asked = -1; early = true; avgOK = false; bad = 0; offset = 0; pace = 0; lost = 0 }
+    private mutating func afresh() { began = -1; goal = 0; asked = -1; early = true; avgOK = false; bad = 0; offset = 0; pace = 0; lost = 0 }
 
     /// One block. `head`: time stamp of the oldest sample in the ring; `lead`: how long before its picture's arrival the latest sound of
     /// the last seconds came (< 0 = after it); `picture`: time stamp of the picture on air in this block; `clock`: PictureClock.offset; `delay`: the
@@ -50,7 +52,7 @@ struct LiveSoundSync {
             // looked at only, nothing heard or seen of it: could they meet now?
             if run != self.run { restarted() }
             else if now < retryAt { return .old }
-            else if let head, let lead, let picture, len + Self.margin - lead <= min(Self.most, most), head - picture <= ahead { afresh(); gaveUp = false }
+            else if let head, let lead, let picture, len + Self.spare - lead <= min(Self.most, most), head - picture <= ahead { afresh(); gaveUp = false }
             else { retryAt = now + retry; retry *= 2; return .old }
         }
         self.run = run
@@ -67,15 +69,18 @@ struct LiveSoundSync {
         if settled { early = false }
         let need = min(Self.most, most, max(floor, len + Self.margin - lead))
         let before = hold
-        if need > hold {
-            if !onAir || early || (dry && !primed) { hold = need; pace = 0 } else {
-                pace = min(Self.slow, pace + Self.slew * len, (2 * Self.slew * (need - hold)).squareRoot() + 1e-4)
-                hold = min(need, hold + pace * len)
+        // unseen, in its first second and after a gap: all the room at once. On air only when little is left, and then only a little.
+        let free = !onAir || now - began <= 1 || (dry && !primed), want = free ? need : min(need, max(floor, len + Self.spare + 0.005 - lead))
+        if want > hold, free || want - 0.005 > hold || goal > hold { goal = min(Self.most, most, max(goal, want)) }
+        if goal > hold {
+            if !onAir || early || (dry && !primed) { hold = goal; pace = 0 } else {
+                pace = min(Self.slow, pace + Self.slew * len, (2 * Self.slew * (goal - hold)).squareRoot() + 1e-4)
+                hold = min(goal, hold + pace * len)
             }
             if !early, now - calmSince > 1 { calm = min(600, calm * 2) }        // it does come now and then: keep it longer
             calmSince = now
         } else {
-            pace = 0
+            pace = 0; goal = 0
             if need > hold - 0.020 { calmSince = now }
             else if now - calmSince > calm { hold = max(need, hold - 0.005 / (onAir ? 2 : 1) * len) }
         }

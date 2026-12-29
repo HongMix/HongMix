@@ -545,7 +545,7 @@ final class MetalMixer {
     /// first wait takes the time and the rest return at once; each is still checked, never assumed.
     private func waitPending() {
         guard !pending.isEmpty else { return }
-        for c in pending { c.waitUntilCompleted() }
+        for c in pending { waitNoted(c) }
         pending.removeAll(keepingCapacity: true)
     }
 
@@ -560,6 +560,16 @@ final class MetalMixer {
         return c
     }
 
+    /// 3.0.6: waits over 6 ms of this tick, in seconds: until the GPU began, its work, until this thread went on (render thread).
+    var slowWaits: [(queue: Double, gpu: Double, wake: Double)] = []
+
+    private func waitNoted(_ c: MTLCommandBuffer) {
+        let from = CACurrentMediaTime()
+        c.waitUntilCompleted()
+        let to = CACurrentMediaTime()
+        if to - from > 0.006, slowWaits.count < 8 { slowWaits.append((c.gpuStartTime - from, c.gpuEndTime - c.gpuStartTime, to - c.gpuEndTime)) }
+    }
+
     private func submit(_ cmd: MTLCommandBuffer, keep: [CVMetalTexture], wait: Bool? = nil) {
         if !SwitcherEngine.legacyGPUWaits {
             gpuOrderValue &+= 1
@@ -569,7 +579,7 @@ final class MetalMixer {
         if !mustWait, !keep.isEmpty { cmd.addCompletedHandler { _ in withExtendedLifetime(keep) {} } }  // before commit
         cmd.commit()
         if mustWait {
-            cmd.waitUntilCompleted()
+            waitNoted(cmd)
             withExtendedLifetime(keep) {}
             waitPending()          // earlier ones are done by now (same queue): only empties the list
         } else {

@@ -491,6 +491,7 @@ final class ReplayInput: InputSource {
     fileprivate var upcoming: [Upcoming] = []     // upcomingLock
     fileprivate let upcomingLock = NSLock()
     fileprivate var countsHolds = false           // upcomingLock
+    fileprivate var givenThrough: UInt64 = 0      // upcomingLock: the tick whose picture the render thread took itself last
     fileprivate var lastPicture: UnsafeRawPointer?, hold = 0      // render thread; the slot keeps that picture alive until it has a new one
     var channel: Int { max(0, min(1, config.replayChannel)) }
     override func start() {
@@ -518,9 +519,13 @@ extension ReplayInput {
         upcomingLock.lock(); upcoming = []; countsHolds = false; video.clear(); upcomingLock.unlock()
     }
 
-    /// The player was on time for that tick.
-    func dropUpcoming(through due: UInt64) {
-        upcomingLock.lock(); upcoming.removeAll { $0.due <= due }; upcomingLock.unlock()
+    /// The player's picture for tick `due`. `running` (a Delay or a replay that moves on with every tick): not when the render thread has taken that
+    /// tick's picture itself already, or a later one. A player that was late put the older one back on air: one repeat, one skip.
+    func show(_ pb: CVPixelBuffer, due: UInt64, running: Bool) {
+        upcomingLock.lock(); defer { upcomingLock.unlock() }
+        if running, givenThrough >= due { return }
+        video.ingest(pixelBuffer: pb)
+        upcoming.removeAll { $0.due <= due }
     }
 
     /// The player, end of its tick. `counts`: a running Delay, whose picture has to change with every tick from here on.
@@ -531,7 +536,7 @@ extension ReplayInput {
         upcomingLock.lock()
         let now = VideoSlot.renderTickID, u = upcoming.first { $0.due == now }, counts = countsHolds
         upcoming.removeAll { $0.due <= now }
-        if let u { video.ingest(pixelBuffer: u.pb) }        // under the lock: dropPictures() cannot come in between
+        if let u { video.ingest(pixelBuffer: u.pb); givenThrough = now }        // under the lock: dropPictures() cannot come in between
         upcomingLock.unlock()
         if let u { ReplayTrace.note(channel == 0 ? .rescue : .rescueB, u.frame) }
         // what goes out now, not what the player meant to do: the same picture as a tick ago is one that came late
@@ -2020,9 +2025,11 @@ final class ReplayEngine: ObservableObject {
         var finished = false
         var edge: (pos: Double, cam: Int)?
         let cam = min(s.camera, Self.cams - 1)
-        func show(_ pb: CVPixelBuffer) {
+        /// `plain`: the next picture of a replay that plays at normal speed.
+        func show(_ pb: CVPixelBuffer, plain: Bool = false) {
+            let running = plain || s.delay && !s.held && !s.building && s.target > 0
             deckSlots[c].ingest(pixelBuffer: pb)
-            for i in ins { i.video.ingest(pixelBuffer: pb); i.dropUpcoming(through: tickID &+ 1) }
+            for i in ins { i.show(pb, due: tickID &+ 1, running: running) }
         }
         // what the read-ahead gets next (-1 = nothing), and how (mc_replay_store_ahead_lane)
         var nextPicture: Int64 = -1, nextSound: Int64 = -1, how: Int32 = 0
@@ -2138,7 +2145,8 @@ final class ReplayEngine: ObservableObject {
                 mode = s.smoothing
             } else if f != s.shown || s.camera != s.shownCamera || s.shownSmooth {
                 if let pb = frame(f, cam: cam, st: st, deck: d, kind: kind) {
-                    show(pb)
+                    show(pb, plain: s.playing && !s.reverse && abs(s.speed - 1) < 0.001 && sameRate && s.camera == s.shownCamera
+                            && !s.shownSmooth && f > s.shown && f - s.shown <= Int64(max(1, steps)))
                     s.shown = f; s.shownCamera = s.camera; s.shownSmooth = false
                 }
             }

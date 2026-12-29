@@ -258,7 +258,7 @@ struct OutputRow: View {
                      : String(output.message.split(separator: "\n", maxSplits: 1).first ?? ""))
                     .font(.system(size: 11))
                     // 2.9.6: `health` keeps a reconnecting stream in error colour between tries (was green-ish "연결 중…")
-                    .foregroundColor(output.health == .failing ? .red : (output.health == .connecting ? .orange : .secondary))
+                    .foregroundColor(output.health == .failing ? .red : (output.health == .connecting || (output.running && output.lineSlow) ? .orange : .secondary))
                     .lineLimit(output.health == .failing ? 3 : 2)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(output.message)
@@ -728,8 +728,8 @@ struct OutputEditor: View {
                     }
                     .pickerStyle(.segmented)
                     Text(output.config.cbr
-                         ? L("항상 설정한 비트레이트로 보냅니다. SRT는 빈 데이터를 채워 전송량을 일정하게 맞춥니다.")
-                         : L("설정한 비트레이트를 넘지 않게 보냅니다. 단순한 화면에서는 더 적게 나갑니다."))
+                         ? L("설정한 비트레이트를 지킵니다. 인터넷이 느려져도 낮추지 않습니다.")
+                         : L("설정한 비트레이트에 맞춰 보냅니다. 인터넷이 느려지면 화질을 낮출 수 있습니다."))
                         .font(.caption).foregroundColor(.secondary)
                 }
                 DecimalField(L("키프레임 간격"), value: $output.config.keyintSeconds, in: 1...10, unit: L("초"), step: 1)

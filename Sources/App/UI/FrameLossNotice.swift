@@ -210,7 +210,7 @@ struct FrameLossBorder: View {
     var body: some View {
         if notice.marked.contains(button) {
             RoundedRectangle(cornerRadius: AppSkin.isMono && button != .tools ? 15 : Theme.radius, style: .continuous)
-                .strokeBorder(Color.orange, lineWidth: 2)
+                .strokeBorder(BlinkingLabel.orange, lineWidth: 2)
                 .allowsHitTesting(false)
         }
     }

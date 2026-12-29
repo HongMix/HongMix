@@ -32,6 +32,9 @@ struct mc_srt {
     double win_loss_pct;
     uint8_t pend[1500];          // remainder of a message when the caller asked for less than 1316 bytes
     int pend_off, pend_len;
+    int64_t given;               // sender, its own thread only: bytes handed to libsrt
+    int limited;
+    int64_t maxbw;               // before mc_srt_limit
     int64_t tr_rx_ns, tr_wait_us;   // QC picture trace (input thread only)
     int port_held;               // listener: its port in g_ports, else 0
     char port_host[64];
@@ -143,6 +146,20 @@ static int set_opts(SRTSOCKET s, const char *q, int is_sender, int *latency_ms_o
     if (*v) srt_setsockflag(s, SRTO_STREAMID, v, (int)strlen(v));
     url_param(q, "maxbw", v, sizeof(v));
     if (*v) { int64_t bw = atoll(v); srt_setsockflag(s, SRTO_MAXBW, &bw, sizeof(bw)); }
+    /* 3.0.6: more of libsrt's own settings, by its names, for those who know them (as OBS and ffmpeg take them). Left out = its defaults.
+       inputbw in bytes a second as there. A value libsrt refuses is left out and noted. */
+    static const struct { const char *name; SRT_SOCKOPT opt; int wide; } more[] = {
+        { "inputbw", SRTO_INPUTBW, 1 }, { "mininputbw", SRTO_MININPUTBW, 1 }, { "oheadbw", SRTO_OHEADBW, 0 }, { "snddropdelay", SRTO_SNDDROPDELAY, 0 },
+        { "rcvlatency", SRTO_RCVLATENCY, 0 }, { "peerlatency", SRTO_PEERLATENCY, 0 }, { "lossmaxttl", SRTO_LOSSMAXTTL, 0 }, { "fc", SRTO_FC, 0 },
+        { "sndbuf", SRTO_SNDBUF, 0 }, { "rcvbuf", SRTO_RCVBUF, 0 }, { "iptos", SRTO_IPTOS, 0 }, { "ipttl", SRTO_IPTTL, 0 } };
+    for (size_t i = 0; i < sizeof(more) / sizeof(more[0]); i++) {
+        url_param(q, more[i].name, v, sizeof(v));
+        if (!*v) continue;
+        int64_t w = atoll(v); if (w > 10000 && (strstr(more[i].name, "latency") || strstr(more[i].name, "delay"))) w /= 1000;      /* FFmpeg-style µs, as latency above */
+        int n = (int)w;
+        if (srt_setsockflag(s, more[i].opt, more[i].wide ? (void *)&w : (void *)&n, more[i].wide ? (int)sizeof(w) : (int)sizeof(n)) == SRT_ERROR)
+            fprintf(stderr, "mc_srt: %s=%s was not taken: %s\n", more[i].name, v, srt_getlasterror_str());
+    }
     int conntimeo = 4000;
     srt_setsockflag(s, SRTO_CONNTIMEO, &conntimeo, sizeof(int));
     int to = 200;
@@ -318,6 +335,15 @@ int mc_srt_read(mc_srt *s, uint8_t *buf, int size) {
     }
 }
 
+void mc_srt_limit(mc_srt *s, int kbps) {
+    if (!s || s->sock == SRT_INVALID_SOCK || (kbps <= 0 && !s->limited)) return;
+    int len = sizeof(s->maxbw);
+    if (!s->limited && srt_getsockflag(s->sock, SRTO_MAXBW, &s->maxbw, &len) != 0) return;
+    int64_t bw = kbps > 0 ? kbps * 125LL : s->maxbw;
+    if (kbps > 0 && s->maxbw > 0 && s->maxbw < bw) bw = s->maxbw;
+    if (srt_setsockflag(s->sock, SRTO_MAXBW, &bw, sizeof(bw)) == 0) s->limited = kbps > 0;
+}
+
 int mc_srt_write(mc_srt *s, const uint8_t *buf, int size) {
     int done = 0;
     while (done < size) {
@@ -330,6 +356,7 @@ int mc_srt_write(mc_srt *s, const uint8_t *buf, int size) {
             return AVERROR(EIO);
         }
         done += chunk;
+        s->given += chunk;
     }
     return size;
 }
@@ -354,6 +381,9 @@ void mc_srt_get_stats(mc_srt *s, mc_srt_stats *o) {
         if (s->is_sender) {
             o->rate_mbps = st.mbpsSendRate;
             o->pkts = pkts = st.pktSentTotal;
+            /* libsrt counts 44 bytes of headers with each packet that waits or was thrown away */
+            o->given = s->given;
+            o->taken = s->given - ((int64_t)st.byteSndBuf - 44LL * st.pktSndBuf) - ((int64_t)st.byteSndDropTotal - 44LL * st.pktSndDropTotal);
             o->lost = loss = st.pktSndLossTotal;
             o->retransmitted = st.pktRetransTotal;
             o->dropped = st.pktSndDropTotal;
@@ -420,6 +450,7 @@ mc_srt *mc_srt_open(const char *u, int s, int (*i)(void *), void *o, char *e, in
 }
 int mc_srt_read(mc_srt *s, uint8_t *b, int n) { (void)s; (void)b; (void)n; return AVERROR(ENOSYS); }
 int mc_srt_write(mc_srt *s, const uint8_t *b, int n) { (void)s; (void)b; (void)n; return AVERROR(ENOSYS); }
+void mc_srt_limit(mc_srt *s, int kbps) { (void)s; (void)kbps; }
 void mc_srt_get_stats(mc_srt *s, mc_srt_stats *o) { (void)s; memset(o, 0, sizeof(*o)); }
 void mc_srt_close(mc_srt *s) { (void)s; }
 int mc_srt_backlog_ms(mc_srt *s) { (void)s; return 0; }

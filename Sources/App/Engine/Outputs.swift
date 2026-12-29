@@ -571,8 +571,8 @@ final class OutputChannel: ObservableObject, Identifiable {
             defer { syncRouting() }
             // on air: it shows another source, so it shares its encoder with nobody until the next start. Before the picture changes:
             // else its new picture could go into the shared encoder, and the others would leave that
-            guard shareKey != nil, config.source != oldValue.source || (config.source == nil && config.bus != oldValue.bus) else { return }
-            shareKey = nil
+            guard startedKey != nil, config.source != oldValue.source || (config.source == nil && config.bus != oldValue.bus) else { return }
+            shareKey = nil; startedKey = nil
             lock.lock()
             if let f = ffOut { mc_output_share_moved(f) }
             lock.unlock()
@@ -589,6 +589,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// Shared encode: outputs on this one's encoder, itself included (1 = its own, 0 = not running). About once a second.
     private(set) var sharedWith = 0
     private var shareKey: String?                   // main thread: what this run was started with; nil = its own encoder
+    private var startedKey: String?                 // main thread: the same, whatever happened since
     /// Running outputs with the same key need one encoder together (EncodeLoad).
     var sharedEncoderKey: String? { running ? shareKey : nil }
     private(set) var framesLost: Int64 = 0          // 3.0.2: pictures this output's encoder lost since it started (API)
@@ -631,7 +632,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     @Published private(set) var reconnectCount = 0
     /// When the current connection came up (nil while not connected).
     @Published private(set) var connectedSince: Date?
-    private var wasConnected = false
+    private(set) var wasConnected = false
     private var lostConnection = false
     private var lastDroppedTotal: Int64 = 0
     private var lastRetrans: Int64?
@@ -641,6 +642,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// 2.9.6: an error was reported since the last good connection. Stays set while a stream reconnects
     /// (CONNECTING ↔ ERROR), so a failing stream is never shown as running/green between tries.
     @Published private(set) var failing = false
+    /// 3.0.6: connected, but the line takes less than the stream's bitrate, now or in the last five seconds: STREAM blinks orange.
+    @Published private(set) var lineSlow = false
+    private var lineSlowAt: Date?
     enum Health { case idle, connecting, live, failing }
     /// What every status view shows (Statistics checklist, status dot, output list): one rule everywhere.
     var health: Health {
@@ -657,10 +661,12 @@ final class OutputChannel: ObservableObject, Identifiable {
             if lostConnection { reconnectCount += 1 }
             lostConnection = false
             wasConnected = true
-            connectedSince = Date()
+            if connectedSince == nil { connectedSince = Date() }      // a warning comes with the state it is in
         } else if s == Int32(MC_STATE_CONNECTING) || s == Int32(MC_STATE_ERROR) {
             if wasConnected { lostConnection = true }
             connectedSince = nil
+            lineSlowAt = nil
+            if lineSlow { lineSlow = false }      // the next connection is measured anew
         }
     }
 
@@ -668,6 +674,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// Bool, default ON: outputs that send the same picture with the same encoder settings are encoded once. Read at each start.
     static let sharedEncodeKey = "sharedEncode"
     static var sharedEncode: Bool { UserDefaults.standard.object(forKey: sharedEncodeKey) as? Bool ?? true }
+    /// Bool, default ON (3.0.6): a stream whose line is slower than its bitrate makes less until it catches up. Read all the time.
+    static let followLineKey = "streamFollowsLine"
+    static var followLine: Bool { UserDefaults.standard.object(forKey: followLineKey) as? Bool ?? true }
     /// Says that two outputs show the same picture and are encoded the same; nil = this one gets its own encoder. mc_output.c checks the
     /// encoder settings again, and with every picture that it is the same one.
     /// Not shared: ProRes, captions (they are in the picture data), 9:16 / 1:1 (each output moves its crop by itself), CPU encoding.
@@ -682,7 +691,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         let turn: String = "turn \(o.rotation) \(o.flipH) \(o.flipV)"
         let program: String = "\(f.width)x\(f.height) \(f.fpsNum)/\(f.fpsDen)"
         let size: String = "to \(c.outHeight) 1/\(OutputScaler.divisor(c.fpsDivisor, programFPS: f.fps))"
-        // a recording's bitrate limit is wider than a stream's (try_open_video)
+        // a recording is not opened like a stream (above 1080p it has no bitrate limit; try_open_video)
         let rate: String = c.kind == .stream ? (c.cbr ? "stream cbr" : "stream") : "file"
         let encoder: String = "\(c.videoCodec) \(c.videoKbps) \(c.keyintSeconds) \(rate)"
         let parts: [String] = [source, turn, program, size, encoder, ts ? "ts" : "global", "delay \(c.effectiveDelaySeconds)"]
@@ -1156,7 +1165,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             cfg.url = UnsafePointer(uPtr)
             cfg.format = UnsafePointer(fPtr)
             cfg.video_codec = UnsafePointer(vPtr)
-            shareKey = Self.shareKey(c, format: format)
+            shareKey = Self.shareKey(c, format: format); startedKey = shareKey
             let kPtr: UnsafeMutablePointer<CChar>? = shareKey.map { strdup($0) }
             defer { free(kPtr) }
             cfg.share_key = UnsafePointer(kPtr)
@@ -1275,6 +1284,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         writeBytesPerSecond = 0
         writeRate.reset()
         lastWarningSeq = 0
+        lineSlowAt = nil
+        if lineSlow { lineSlow = false }
         history = []
         reconnectCount = 0
         failing = false
@@ -1739,6 +1750,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         var bak = [CChar](repeating: 0, count: 1024)
         var warn = [CChar](repeating: 0, count: 256)
         if let f = f {
+            if config.kind == .stream { mc_output_follow_line(Self.followLine ? 1 : 0) }
             mc_output_get_stats(f, &st)
             if config.kind == .record {
                 mc_output_current_file(f, &cur, Int32(cur.count))
@@ -1758,7 +1770,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             EncoderLoss.note(config.kind == .stream ? .stream : .recording, output: f, name: config.name, stats: st)
             framesLost = st.frames_lost
             sharedWith = max(1, Int(st.shared_with))
-            if st.share_left != 0 { shareKey = nil }
+            if st.share_left != 0 { shareKey = nil } else if shareKey == nil, st.shared_with > 1 { shareKey = startedKey }   // 3.0.6: back on it with a new connection
             if config.kind == .record, cur[0] != 0 {   // follows the split once the new file is open
                 let path = String(cString: cur)
                 if path != lastFile { lastFile = path }
@@ -1773,6 +1785,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             if delayDiskBytes != st.delay_disk_bytes { delayDiskBytes = st.delay_disk_bytes }
             statsText = String(format: L("%@ · %.0f kbps · %.1f MB · 드롭 %lld · 대기 %d/%d"),
                                enc, st.kbps, mb, st.frames_lost, st.queue_depth, st.queue_size)
+            if st.rate_kbps > 0 { statsText += " · " + Lf("느린 인터넷: 화질 %@ kbps", "\(st.rate_kbps)") }
             if config.kind == .record {
                 updateRecordSafety(st, backup: String(cString: bak),
                                    warning: st.warning_seq != lastWarningSeq ? String(cString: warn) : nil)
@@ -1848,6 +1861,9 @@ extension OutputChannel {
 
     /// Once a second (refreshStats) for network outputs: one sample of the 60-s monitor history.
     fileprivate func appendStreamSample(_ st: mc_output_stats) {
+        if st.line_slow != 0 { lineSlowAt = Date() }
+        let slow = running && lineSlowAt.map { Date().timeIntervalSince($0) < 5 } ?? false
+        if lineSlow != slow { lineSlow = slow }
         let srt = srtStats()
         let dropped = Int(max(0, st.frames_lost - lastDroppedTotal))
         lastDroppedTotal = st.frames_lost

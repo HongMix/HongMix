@@ -62,11 +62,26 @@ enum SlowDisk {
         var after: (@MainActor (Bool) -> Void)?
         if let late { after = { _ in late() } }
         return run(key: "folder:" + path, timeout: timeout, all: true, late: after) {
-            do { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true); return true } catch { return false }
+            do { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) } catch { return false }
+            // 3.0.6: a folder that is there already says nothing about writing. The first write to an external disk waits for as long as
+            // macOS asks "allow access?" (again after every update), and Replay's first write is on the main thread: wait here instead.
+            let probe = path + "/.hongmix-" + UUID().uuidString, fd = open(probe, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+            if fd >= 0 { close(fd); unlink(probe) }
+            return true
         }
     }
+    /// Opens the folder for reading and closes it again. nil = the disk (or macOS, asking for access) did not answer in time; `late` then
+    /// runs on main when it does.
+    static func canRead(folder: String, timeout: TimeInterval = 0.5, late: (@MainActor (Bool) -> Void)? = nil) -> Bool? {
+        run(key: "read:" + folder, timeout: timeout, all: true, late: late) {
+            guard let d = opendir(folder) else { return false }
+            defer { closedir(d) }
+            return readdir(d) != nil
+        }
+    }
+
     static func noAnswer(_ path: String, startsLate: Bool = false) -> String {
-        Lf("디스크가 응답하지 않음: %@ — 연결을 확인하고 다시 해 보세요", path) + (startsLate ? " " + L("(15초 안에 응답하면 저절로 시작합니다)") : "")
+        Lf("디스크가 응답하지 않음: %@ — 연결을 확인하세요. macOS가 접근 허용을 묻고 있으면 허용을 누르고 다시 해 보세요", path) + (startsLate ? " " + L("(15초 안에 응답하면 저절로 시작합니다)") : "")
     }
 
     /// `FileManager.fileExists`, bounded. nil = the disk didn't answer in time.

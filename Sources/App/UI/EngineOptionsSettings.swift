@@ -112,6 +112,7 @@ struct EngineOptionsSettings: View {
     @ViewState private var displayHz: Double = 0
     @AppStorage(OutputChannel.recordAutoRetryKey) private var recordAutoRetry = true
     @AppStorage(OutputChannel.sharedEncodeKey) private var sharedEncode = true
+    @AppStorage(OutputChannel.followLineKey) private var followLine = true
     @AppStorage(OutputChannel.deckLinkScheduledKey) private var dlScheduled = false
     @AppStorage(DeckLinkHotplug.key) private var dlHotplug = false
     @AppStorage(InputFrameSync.key) private var frameSync = false
@@ -131,6 +132,7 @@ struct EngineOptionsSettings: View {
     @AppStorage(ChromiumLoad.outOfProcessKey) private var chromiumOOP = false
     @AppStorage(TileGridAppKit.key) private var tileAppKit = true
     @AppStorage(TileGrid.key) private var tileMetal = false
+    @ViewState private var macModeAuto = MacAppearance.changesByItself      // read again when the operator comes back from System Settings
 
     var body: some View {
         Form {
@@ -142,6 +144,19 @@ struct EngineOptionsSettings: View {
                         .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            Section(L("맥 화면 모드")) {
+                HStack(spacing: 10) {
+                    Label(macModeAuto ? L("지금: 자동 — '다크'로 고정하는 것이 안전합니다") : L("지금: 고정됨"),
+                          systemImage: macModeAuto ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundColor(macModeAuto ? .orange : .green)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button(L("설정 열기")) { NSWorkspace.shared.open(MacAppearance.settings) }.fixedSize()
+                }
+                Text(L("왜 필요한가: 맥이 밝은 모드와 어두운 모드 사이를 바꾸면 열려 있는 모든 창을 한꺼번에 다시 그립니다. 그 순간 방송 화면이 1~4장 늦을 수 있습니다. '자동'이면 해가 뜨고 질 때 방송 중에도 바뀝니다. HongMix 창은 맥의 모드와 상관없이 항상 어둡습니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in macModeAuto = MacAppearance.changesByItself }
             Section(L("입력 타일")) {
                 Toggle(L("AppKit 타일 (빠른 스크롤)"), isOn: $tileAppKit)
                 Text(L("켜면 입력 타일 스크롤이 훨씬 부드럽습니다(끊김 98% 감소). 끄면 2.9.5 방식."))
@@ -171,6 +186,9 @@ struct EngineOptionsSettings: View {
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("같은 설정의 출력은 한 번만 인코딩"), isOn: $sharedEncode)
                 Text(L("같은 화면을 같은 인코딩 설정으로 내보내는 스트림끼리, 녹화끼리 인코더 하나를 함께 씁니다. 받는 곳 하나가 느리거나 끊겨도 나머지는 그대로 나갑니다. 설정이 하나라도 다르면 따로 인코딩합니다. 이미 켜진 출력과 함께 쓰면 시작이 최대 1초 늦을 수 있습니다. 인코더에 문제가 생기면 함께 쓰는 출력이 모두 잠깐 끊길 수 있습니다. 출력을 다음에 시작할 때부터 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle(L("인터넷이 느리면 VBR 스트림 화질 자동으로 낮추기"), isOn: $followLine)
+                Text(L("인터넷이 스트림의 비트레이트보다 느려지면 화면을 건너뛰는 대신 비트레이트를 낮추고, 다시 빨라지면 천천히 되돌립니다. 녹화와 다른 스트림은 그대로입니다. CBR, UDP, 30초 넘는 지연 송출은 낮추지 않습니다."))
                     .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle(isOn: $dlScheduled.offGuard("dlscheduled")) { untested(L("DeckLink 예약 재생 (카드 클럭, 실험적)")) }
                 Text(L("DeckLink 출력을 카드 클럭으로 내보냅니다 (3프레임 미리 채움, 모자라면 마지막 프레임 반복). 출력을 다시 시작하면 적용됩니다."))

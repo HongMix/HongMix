@@ -211,6 +211,16 @@ struct mc_output {
     // stats (lock)
     mc_output_stats stats;
     int64_t kbps_bytes, kbps_t0;
+    /* a stream on a line slower than its rate (rate_follow); output thread but for net_kbps */
+    int64_t srt_t0, srt_drop, srt_at[5], srt_given[5], srt_taken[5], srt_sent[5], srt_lost[5]; double srt_rtt; const void *srt_for; int srt_n, srt_bad, srt_good, srt_broke, srt_least, srt_said;       /* srt_look */
+    int64_t net_t0, net_bytes, net_wait, net_since, rate_at, rate_up, rate_calm, rate_hold, key_at; int rate_line;
+    atomic_int srt_leave;     /* SRT on a line too slow, sharing an encoder: needs its own to make less */
+    atomic_int net_kbps;      /* what the line takes, while it takes less than it is given; 0 = it takes all */
+    atomic_int srt_slow;      /* SRT: the line has been too slow for a second */
+    int64_t line_said, line_good; int line_told;        /* output thread: when it was said that the line is too slow; that is what the user reads now, and since when it is good again */
+    atomic_int net_slow;      /* ... and for half a second already */
+    int rate_shown;           /* ... as the app was told */
+    int rate_now;             /* kbit/s its own encoder makes instead of cfg.video_kbps, 0 = that */
 
     int64_t io_deadline_us;
     pthread_mutex_t srt_lock;
@@ -254,6 +264,9 @@ struct mc_output {
     mc_share *sh;             // set and cleared by the output thread, under the lock
     mc_share *fan;            // the shared encoder's own mc_output only: where write_packets hands the packets
     pk_ent *pk; int pk_cap, pk_head, pk_n; int64_t pk_bytes;
+    _Atomic int64_t net_from;     /* a stream: since when the packet being written now is on its way, 0 = none is */
+    int stand; int64_t stood_us; int stood_n, stood_top; _Atomic int64_t dq_due;           /* lock: pk_stands; since when, or when it last got nearer, and how many waited then */
+    int64_t late_us;              /* output thread: so old is what is written now (a shared encoder's, after the line stood still) */
     int pk_wait;              // takes nothing before a keyframe
     int sh_slow;              // leaves because this queue was full: first what is in it, with its sound
     int64_t sh_end;           // no picture of the shared encoder from this tick on
@@ -304,6 +317,8 @@ typedef struct osession_s {
     AVStream *xst[MC_MAX_XTRACKS];
     int64_t xpts[MC_MAX_XTRACKS];
     float *xchunk;
+    int rate_seen;
+    int rate_set;                           // rate_follow: what its encoder was told last, 0 = the full rate
     int64_t last_dts[2 + MC_MAX_XTRACKS];   // per stream, muxer time base (INT64_MIN = none yet)
 
     /* Seamless file split: the encoders keep running; at a forced keyframe the muxer switches files.
@@ -389,13 +404,34 @@ static int mux_write_now(mc_output *o, osession *s, AVPacket *p);
 static int mux_write(mc_output *o, osession *s, AVPacket *p) {
     int was = atomic_exchange(&o->stage, 2);
     int64_t t = mc_now_us();
+    if (o->is_network) atomic_store(&o->net_from, t);
     int r = mux_write_now(o, s, p);
+    atomic_store(&o->net_from, 0);
     if (o->is_network && mc_now_us() - t > 50000) atomic_store(&o->disk_us, mc_now_us());    /* give_way: behind because of this until the queue is short again */
-    o->t_mux_now += mc_now_us() - t;
+    int64_t took = mc_now_us() - t; o->t_mux_now += took;
+    if (took > o->t_mux_max) o->t_mux_max = took;       /* sound too: write_max missed a line that stood still at a packet of sound */
     atomic_store(&o->stage, was);
     return r;
 }
 
+/* After each packet that went out: `us` = how long the line made it wait. A line that takes all hardly ever does. */
+static int net_full(const mc_output *o) { return o->cfg.video_kbps + (o->cfg.audio_kbps > 0 ? o->cfg.audio_kbps : 160) * (1 + o->nx); }
+static void net_note(mc_output *o, int64_t bytes, int64_t us) {
+    int64_t now = mc_now_us();
+    if (!o->net_t0) o->net_t0 = now - us;
+    o->net_bytes += bytes; o->net_wait += us;
+    int64_t t = now - o->net_t0;
+    if (t < 250000) return;
+    int kbps = (int)(o->net_bytes * 8000 / t), slow = o->net_wait * 10 >= t * 7 && kbps > 0;
+    atomic_store(&o->net_kbps, slow ? kbps : 0);
+    if (!slow || kbps * 100LL >= net_full(o) * 97LL) o->net_since = 0;          /* taking more than that: it catches up by itself */
+    else if (!o->net_since) o->net_since = now;
+    atomic_store(&o->net_slow, o->net_since && now - o->net_since >= 500000);
+    o->net_t0 = now; o->net_bytes = o->net_wait = 0;
+}
+
+static void srt_look(mc_output *o, osession *s, int64_t now);
+static int rate_least(const mc_output *o) { return o->cfg.video_kbps / 8; }
 static int wq_put(mc_output *o, osession *w, AVPacket *p);
 static int mux_write_now(mc_output *o, osession *s, AVPacket *p) {
     int i = p->stream_index;
@@ -596,6 +632,14 @@ static void qc_note_encoder(const mc_output *o, const AVCodecContext *c, const c
     if (f) fprintf(f, "%s %s %dx%d %s %s\n", o->is_network ? "stream" : "file", name, c->width, c->height, hw, id), fclose(f);
 }
 
+/* The most a stream's hardware encoder may make in one second. The encoder stays about a third below its limit, so with the limit at
+   the set rate only 60-70 % of it was sent. */
+static int64_t stream_cap(int64_t br) {
+    static int pct = -1;
+    if (pct < 0) { const char *q = getenv("HONGMIX_QC_STREAMCAP"); pct = q ? atoi(q) : 150; if (pct < 100 || pct > 400) pct = 150; }
+    return br * pct / 100;
+}
+
 static AVCodecContext *try_open_video(mc_output *o, const char *name, const enum AVPixelFormat *fmts,
                                       int global_header) {
     const AVCodec *codec = avcodec_find_encoder_by_name(name);
@@ -634,11 +678,14 @@ static AVCodecContext *try_open_video(mc_output *o, const char *name, const enum
             c->rc_buffer_size = (int)(br * (o->is_network ? 1 : 2));
             /* 3.0.2: files of H.264 / HEVC recordings and MultiCorder. With the 1-second limit equal to the average, only about 70 % of
                the set rate was written, and at 4K the encoder also fell behind. Up to 1080p the limit is 1.5 x the rate; above that there
-               is none. Streams and Replay (packet_cb) keep the limit. */
+               is none. Replay (packet_cb) keeps the limit. */
             if (!o->is_network && !o->cfg.packet_cb && !o->cfg.cbr) {
                 if ((int64_t)o->cfg.width * o->cfg.height > 1920 * 1088) c->rc_max_rate = 0, c->rc_buffer_size = 0;
                 else if (br < 1000000000) c->rc_max_rate = br + br / 2, c->rc_buffer_size = (int)(2 * (br + br / 2) < INT32_MAX ? 2 * (br + br / 2) : INT32_MAX);
             }
+            /* 3.0.6: streams too. YouTube got 6 of the 9 Mbit/s that were set. */
+            /* Constant rate too: with the limit at the rate itself Apple silicon made 67 % of it. */
+            if (o->is_network && !o->cfg.packet_cb && strstr(name, "videotoolbox")) c->rc_max_rate = stream_cap(br);
             if (!o->is_network && getenv("HONGMIX_QC_NOCAP")) c->rc_max_rate = 0, c->rc_buffer_size = 0;
             if (o->cfg.cbr && !o->cbr_fallback) c->rc_min_rate = br;
         }
@@ -1118,6 +1165,7 @@ static int write_trailer_safely(AVFormatContext *oc) {
 static void dq_clear(mc_output *o);
 static void old_close(mc_output *o);
 static int dq_flush(mc_output *o, osession *s, int all);
+static int pk_first(mc_output *o);
 static void split_finish(mc_output *o, osession *s, int force);
 static void keep_clear(osession *s);
 static int sink_close(AVFormatContext **poc, int trailer, const char *path, int64_t truncate_to);
@@ -1251,14 +1299,8 @@ static void file_mux_opts(mc_output *o, AVFormatContext *oc, AVDictionary **mopt
         av_dict_set(mopts, "movflags", atomic_load(&g_index_in_memory) ? "+frag_custom+empty_moov+delay_moov+default_base_moof+hybrid_fragmented"
                                                                        : "+frag_custom+empty_moov+delay_moov+default_base_moof", 0);
     }
-    if (o->is_network && o->cfg.cbr && strcmp(muxname, "mpegts") == 0) {
-        // CBR transport stream: null-pad to a fixed rate (video + audio + ~12 % TS/PES overhead).
-        int64_t vk = o->cfg.video_kbps > 0 ? o->cfg.video_kbps : 6000;
-        int64_t ak = o->cfg.audio_kbps > 0 ? o->cfg.audio_kbps : 160;
-        char rate[32];
-        snprintf(rate, sizeof(rate), "%lld", (long long)((vk + ak) * 1000 * 112 / 100));
-        av_dict_set(mopts, "muxrate", rate, 0);
-    }
+    /* 3.0.6: a constant-rate transport stream is no longer filled up to a fixed rate (muxrate) with null packets. That rate was 1.12 x the
+       set one, a busy second takes more, and then the pictures came after their time: VLC threw away 234 of 1,900, now 0 to 5. */
 }
 
 // ---- recording safety: backup mirror, continue on another disk, checkpoints (files only) ----
@@ -2342,6 +2384,8 @@ static int dq_flush(mc_output *o, osession *s, int all) {
     int64_t now = mc_now_us();
     int popped = 0;
     while (o->dq_count > 0 && (all || o->dq[o->dq_head].release <= now)) {
+        if (!all && pk_first(o)) break;
+        atomic_store(&o->dq_due, all ? 0 : o->dq[o->dq_head].release);
         AVRational etb = o->dq[o->dq_head].tb;
         int si = o->dq[o->dq_head].stream_index;
         osession *t = o->dq[o->dq_head].old ? o->dq[o->dq_head].old : s;     // a split's old file gets what belongs to it
@@ -2361,7 +2405,10 @@ static int dq_flush(mc_output *o, osession *s, int all) {
         }
         int size = p->size;
         o->io_deadline_us = o->is_network ? mc_now_us() + 5000000 : 0;
+        int64_t sent = mc_now_us();
         int ret = mux_write(o, t, p);
+        if (s->srt) srt_look(o, s, mc_now_us());
+        else if (o->is_network) net_note(o, size, mc_now_us() - sent);
         o->io_deadline_us = 0;
         av_packet_free(&p);
         if (ret < 0) return ret;
@@ -2375,6 +2422,7 @@ static int dq_flush(mc_output *o, osession *s, int all) {
         }
         pthread_mutex_unlock(&o->lock);
     }
+    atomic_store(&o->dq_due, !all && o->dq_count > 0 && o->dq[o->dq_head].release <= now ? o->dq[o->dq_head].release : 0);
     if (popped) spool_gc(o);
     if (o->old) old_close(o);
     pthread_mutex_lock(&o->lock);
@@ -2511,13 +2559,16 @@ static int write_one(mc_output *o, osession *s, AVStream *st, AVRational tb, AVP
     int size = pkt->size;
     if (o->cfg.delay_ms > 0 && !o->delay_off) {
         // broadcast delay: hold the encoded packet (RAM, or disk segments for long delays; no re-encode, no quality loss)
-        dq_push(o, pkt, st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO, st->time_base, mc_now_us() + (int64_t)o->cfg.delay_ms * 1000, dst->is_prev ? dst : NULL);
+        dq_push(o, pkt, st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO, st->time_base, mc_now_us() + (int64_t)o->cfg.delay_ms * 1000 - o->late_us, dst->is_prev ? dst : NULL);
         av_packet_unref(pkt);
         if (s->is_prev) return 0;       // the end of an old file's sound: written when its time comes
         return dq_flush(o, s, 0);
     }
     o->io_deadline_us = o->is_network ? mc_now_us() + 5000000 : 0;
+    int64_t sent = o->is_network ? mc_now_us() : 0;
     int ret = mux_write(o, dst, pkt);
+    if (sent && s->srt) srt_look(o, s, mc_now_us());
+    else if (sent) net_note(o, size, mc_now_us() - sent);
     o->io_deadline_us = 0;
     if (ret < 0) return ret;
     pthread_mutex_lock(&o->lock);
@@ -2568,7 +2619,8 @@ static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStrea
                 int64_t t = mc_now_us();
                 o->cfg.packet_cb(o->cfg.packet_user, pkt->data, pkt->size, pkt->pts + o->base_tick,
                                  (pkt->flags & AV_PKT_FLAG_KEY) != 0);
-                o->t_mux_now += mc_now_us() - t;
+                int64_t took = mc_now_us() - t; o->t_mux_now += took;
+                if (took > o->t_mux_max) o->t_mux_max = took;       /* sound too: write_max missed a line that stood still at a packet of sound */
                 atomic_store(&o->stage, was);
             }
             pthread_mutex_lock(&o->lock);
@@ -2590,6 +2642,165 @@ static void free_pb(void *opaque, uint8_t *data) {
     CFRelease((CFTypeRef)opaque);
 }
 #endif
+
+/* A stream on a line slower than its rate. Pictures were left out for it, and the encoder, which counts by time stamps, gave the next one
+   all the bits of those: it took the line longer still, and more were left out (5, 58, 101 pictures in a row ... 4.5 s). So the encoder
+   makes less than the line takes, until nothing waits any more, and then goes back up step by step. HONGMIX_QC_FULLRATE = as before. */
+static int venc_rate(mc_output *o, AVCodecContext *c, int kbps) {
+    int64_t br = (int64_t)kbps * 1000;
+#ifdef __APPLE__
+    if (strstr(c->codec->name, "videotoolbox")) {
+        /* the session is the third field of its private data (qc_note_encoder); FFmpeg has no call for this */
+        const struct { const void *cls; enum AVCodecID codec; VTCompressionSessionRef session; } *v = c->priv_data;
+        if (avcodec_version() >> 16 != LIBAVCODEC_VERSION_MAJOR || !v || v->codec != c->codec_id || !v->session || CFGetTypeID(v->session) != VTCompressionSessionGetTypeID()) return -1;
+        /* below the set rate the limit is tight, as the line is; back at it, the one from the start */
+        int64_t full = (int64_t)o->cfg.video_kbps * 1000;
+        int bytes = (int)((br >= full ? stream_cap(full) : br) / 8), one = 1;
+        OSStatus r;
+        CFNumberRef n = CFNumberCreate(NULL, kCFNumberSInt64Type, &br), b = CFNumberCreate(NULL, kCFNumberIntType, &bytes), t = CFNumberCreate(NULL, kCFNumberIntType, &one);
+        const void *two[2] = { b, t };
+        CFArrayRef lim = CFArrayCreate(NULL, two, 2, &kCFTypeArrayCallBacks);
+        r = VTSessionSetProperty(v->session, kVTCompressionPropertyKey_AverageBitRate, n);
+        if (!r) r = VTSessionSetProperty(v->session, kVTCompressionPropertyKey_DataRateLimits, lim);
+        CFRelease(lim); CFRelease(n); CFRelease(b); CFRelease(t);
+        return r ? -1 : 0;
+    }
+#endif
+    /* libx264 looks at these before each picture; other encoders never do */
+    if (strcmp(c->codec->name, "libx264")) return -1;
+    c->bit_rate = c->rc_max_rate = br;
+    if (c->rc_min_rate) c->rc_min_rate = br;
+    c->rc_buffer_size = (int)br;
+    return 0;
+}
+/* Output thread, before each picture of its own encoder; `waiting` = pictures behind it. */
+static _Atomic int g_follow_line = 1;
+/* What a delayed stream sends now was encoded a while ago: making less shows only after the delay, so the next step waits for that. A long
+   delay (30 s and more) is left alone: by then the line is another one. */
+static int rate_delayed(mc_output *o) { return o->cfg.delay_ms > 30000 && !o->delay_off; }
+static int64_t rate_late(mc_output *o) { return o->cfg.delay_ms > 0 && !o->delay_off ? o->cfg.delay_ms * 1000LL : 0; }
+/* CBR means the rate that was set, always. Only VBR makes less on a slow line. */
+static int rate_follows(mc_output *o) { return !o->cfg.cbr && atomic_load(&g_follow_line) && !rate_delayed(o); }
+/* SRT does not wait for a slow line: what comes too late is thrown away, the picture at the other end breaks up, and nothing here showed it.
+   So its own numbers are looked at ten times a second. Packets lost and sent again in time are normal and change nothing. A line that is too
+   slow shows before anything is lost: more and more waits for the answer of the other end, and the answers take longer. */
+static void srt_look(mc_output *o, osession *s, int64_t now) {
+    if (!s->srt || now - o->srt_t0 < 100000) return;
+    mc_srt_stats st;
+    mc_srt_get_stats(s->srt, &st);
+    int first = !o->srt_t0 || o->srt_for != s->srt || !st.connected || st.given < o->srt_given[0] || now - o->srt_t0 > 5000000;
+    int64_t drop = st.dropped - o->srt_drop;
+    o->srt_t0 = now; o->srt_drop = st.dropped;
+    int k = first ? 0 : o->srt_n < 5 ? o->srt_n : 5;
+    if (first) { o->srt_n = o->srt_bad = o->srt_good = o->srt_broke = 0; o->srt_rtt = st.rtt_ms; o->srt_for = s->srt; }
+    else if (st.rtt_ms < o->srt_rtt) o->srt_rtt = st.rtt_ms;
+    else o->srt_rtt += (st.rtt_ms - o->srt_rtt) * 0.002;                       /* a longer way from now on: known after a minute or so */
+    for (int i = k < 5 ? k : 4; i > 0; i--) { o->srt_at[i] = o->srt_at[i - 1]; o->srt_given[i] = o->srt_given[i - 1]; o->srt_taken[i] = o->srt_taken[i - 1]; o->srt_sent[i] = o->srt_sent[i - 1]; o->srt_lost[i] = o->srt_lost[i - 1]; }
+    o->srt_at[0] = now; o->srt_given[0] = st.given; o->srt_taken[0] = st.taken; o->srt_sent[0] = st.pkts; o->srt_lost[0] = st.lost;
+    if (o->srt_n < 5) o->srt_n++;
+    int more = o->srt_n - 1;
+    int64_t t = more > 0 ? now - o->srt_at[more] : 0, taken = st.taken - o->srt_taken[more], given = st.given - o->srt_given[more];
+    int64_t sent = st.pkts - o->srt_sent[more], lost = st.lost - o->srt_lost[more], through = (sent > lost ? sent - lost : 0) * 1316;
+    /* `taken` stands still or goes back while a lost packet is waited for: then what was sent less what was lost, a little too much by nature */
+    if (taken < through / 2) taken = through * 85 / 100;
+    int longer = st.rtt_ms > o->srt_rtt + (st.latency_ms > 80 ? st.latency_ms / 4 : 20);
+    /* with a long latency much is lost and sent again before any of it is late: a queue in the line that grows and runs over shows it */
+    int less = st.rtt_ms > o->srt_rtt + 60 && lost * 50 > sent;
+    int bad = !first && (drop > 0 || less || (longer && st.buffer_ms * 10 > st.latency_ms * 6));
+    o->srt_bad = bad ? o->srt_bad + 1 : 0;
+    int can = rate_follows(o);
+    /* loss alone, with the rest getting through as fast as it is made, does not get better with a smaller picture */
+    int slow = o->srt_bad >= 3 && t > 0 && (longer || taken * 10 < given * 9);
+    int kbps = slow ? (int)(taken * 8000 / t) : 0;
+    if (slow && kbps < 1) kbps = 1;
+    /* what is sent again and arrives late makes the line look faster than it is: the least of this time counts */
+    if (!bad) o->srt_least = 0;
+    else if (slow && (!o->srt_least || kbps < o->srt_least)) o->srt_least = kbps;
+    if (slow && o->srt_bad > 6) kbps = o->srt_least;
+    atomic_store(&o->net_kbps, kbps);
+    atomic_store(&o->srt_leave, can && slow);
+    atomic_store(&o->srt_slow, slow && o->srt_bad >= 10);
+    /* what was thrown away stays in the picture until the next whole one: that one comes as soon as the line is free again */
+    if (drop > 0 && !first) { o->srt_broke = 1; o->srt_good = 0; }
+    else if (o->srt_broke && ++o->srt_good >= 3 && now - o->key_at >= 4000000) {
+        o->srt_broke = 0;
+        o->key_at = now;
+        if (atomic_load(&g_follow_line) && s->venc && !rate_late(o)) s->force_key = 1;
+    }
+    if (o->srt_bad >= 10 && (!can || (!slow && !o->rate_now) || (o->rate_now && o->rate_now <= rate_least(o))) && !o->srt_said) { o->srt_said = o->line_told = 1; owarn(o, "인터넷이 이 스트림의 비트레이트보다 느립니다 — 받는 쪽 화면이 깨질 수 있습니다"); }
+    if (o->srt_bad == 40 && o->rate_now && o->rate_now <= rate_least(o)) mc_srt_limit(s->srt, 0);      /* four seconds: the limit does not help, or is in the way */
+    if (!bad && o->srt_said && ++o->srt_said > 300) o->srt_said = 0;       /* half a minute without: may be said again */
+}
+
+void mc_output_follow_line(int on) { atomic_store(&g_follow_line, on != 0); }
+/* A stream that keeps its rate on a line too slow for it leaves pictures out: that is said, at most every half a minute. */
+static void line_warn(mc_output *o, osession *s) {
+    if (o->line_told) {        /* good for 5 s: the words go away again (a lowered rate has its own) */
+        int64_t t = mc_now_us();
+        if (atomic_load(&o->net_slow) || (s->srt && o->srt_bad) || o->rate_now) o->line_good = 0;
+        else if (!o->line_good) o->line_good = t;
+        else if (t - o->line_good >= 5000000) { o->line_told = 0; o->line_good = 0; ostatus(o, MC_STATE_RUNNING, "%s", "송출 중"); }
+    }
+    if (!o->is_network || s->srt || rate_follows(o) || !atomic_load(&o->net_slow)) return;       /* SRT: srt_look */
+    int64_t now = mc_now_us();
+    if (o->line_said && now - o->line_said < 30000000) return;
+    o->line_said = now; o->line_told = 1; o->line_good = 0;
+    owarn(o, "인터넷이 이 스트림의 비트레이트보다 느립니다 — 받는 쪽 화면이 깨질 수 있습니다");
+}
+static void rate_follow(mc_output *o, osession *s, int waiting) {
+    static int off = -1;
+    if (off < 0) off = getenv("HONGMIX_QC_FULLRATE") != NULL;
+    int full = o->cfg.video_kbps;
+    if (off || !o->is_network || !s->venc || full <= 0 || (!rate_follows(o) && !o->rate_now)) return;
+    int64_t now = mc_now_us();
+    int fps = o->cfg.fps_num / (o->cfg.fps_den > 0 ? o->cfg.fps_den : 1), cur = o->rate_now ? o->rate_now : full, line = atomic_load(&o->net_kbps);
+    if (!s->rate_seen) { s->rate_seen = 1; o->rate_calm = o->rate_up = 0; o->rate_hold = 5000000; }        /* a new connection: perhaps another line */
+    if (line > 0 && (s->srt || waiting >= (fps / 6 > 4 ? fps / 6 : 4))) {
+        o->rate_calm = 0;
+        if (now - o->rate_at >= 700000 + rate_late(o)) {
+            /* SRT sends what was lost again on the same line, so it needs more room to get over it */
+            int part = s->srt ? (o->srt_bad > 12 ? 60 : 75) : waiting > fps / 2 ? 65 : 85;
+            int want = (int)((int64_t)(line - (net_full(o) - full)) * part / 100);
+            if (s->srt && want < cur * 2 / 5) want = cur * 2 / 5;          /* perhaps only a gap in the line */
+            if (want < rate_least(o)) want = rate_least(o);
+            if (want < cur * 97LL / 100) {
+                if (o->rate_up && now - o->rate_up < 15000000 + o->rate_hold + rate_late(o)) o->rate_hold = o->rate_hold * 2 > 120000000 ? 120000000 : o->rate_hold * 2;      /* that was too much */
+                o->rate_up = 0;
+                cur = want; o->rate_at = now; o->rate_line = line;
+            }
+        }
+    } else if (line > 0 || waiting > 2 || (s->srt && (o->srt_bad || o->srt_broke))) o->rate_calm = 0;
+    else if (!o->rate_calm) o->rate_calm = now;
+    else if (cur >= full && now - o->rate_calm > 180000000) o->rate_hold = 5000000;       /* three good minutes */
+    else if (cur < full && now - o->rate_calm >= o->rate_hold + rate_late(o)) {
+        int step = full / 10;
+        if (s->srt && step > cur * 15 / 100) step = cur * 15 / 100;          /* one step too many breaks the picture here */
+        cur = cur + step >= full ? full : cur + step;
+        o->rate_calm = o->rate_up = now;
+        o->rate_line = 0;
+    }
+    if (!atomic_load(&g_follow_line)) cur = full;      /* switched off meanwhile */
+    int was = o->rate_now;
+    o->rate_now = cur < full ? cur : 0;
+    if (s->rate_set != o->rate_now) {
+        if (venc_rate(o, s->venc, cur) < 0) { o->rate_now = was; s->rate_set = was; o->rate_at = now + 60000000; return; }      /* it does not take one: nothing is claimed */
+        fprintf(stderr, "mc_output: a stream goes on with %d of %d kbit/s (the line takes %d, %d pictures wait)\n", cur, full, line, waiting);
+        s->rate_set = o->rate_now;
+        if (s->srt && !rate_late(o)) {
+            /* sending again what was lost filled the line as before, and nothing came in time. Never less than the stream itself needs */
+            int all = net_full(o) - full + cur, need = o->rate_line ? all * 13 / 10 + 150 : all * 3 / 2 + 150, room = o->rate_line * 95 / 100;
+            mc_srt_limit(s->srt, cur >= full ? 0 : room > need ? room : need);
+        }
+    }
+    if (o->rate_shown == o->rate_now) return;
+    int shown = o->rate_shown;
+    o->rate_shown = o->rate_now;
+    pthread_mutex_lock(&o->lock);
+    o->stats.rate_kbps = o->rate_now;
+    pthread_mutex_unlock(&o->lock);
+    if (!shown) owarn(o, "인터넷이 느려 스트림 화질을 낮춰 계속 보냅니다");
+    else if (!o->rate_now) owarn(o, "스트림 화질을 원래대로 되돌렸습니다");
+}
 
 static int encode_video(mc_output *o, osession *s, const uint8_t *bgra, int stride, int64_t pts);
 
@@ -2901,11 +3112,12 @@ static void kept_pop(mc_share *sh) {
 static void kept_clear(mc_share *sh, int lost) { while (sh->k_n > 0) { kept_pop(sh); if (lost) note_drop(sh->e); } }
 static int is_hevc_name(const char *vc) { return vc && (!strcmp(vc, "hevc") || !strcmp(vc, "h265")); }
 
-/* The limit try_open_video sets. A recording has more room than a stream there, so those two are not the same encoder unless both
-   are CBR. (rc_buffer_size differs too, but videotoolboxenc.c does not read it.) */
+/* The limit try_open_video sets. Above 1080p a recording has none and a stream does, so there those two are not the same encoder.
+   (rc_buffer_size differs too, but videotoolboxenc.c does not read it.) */
 static int64_t share_cap(const mc_output *o) {
     int64_t br = (int64_t)o->cfg.video_kbps * 1000;
-    if (o->is_network || o->cfg.cbr) return br;
+    if (o->is_network) return stream_cap(br);
+    if (o->cfg.cbr) return br;
     return (int64_t)o->cfg.width * o->cfg.height > 1920 * 1088 ? 0 : br + br / 2;
 }
 /* Only what is known to be the same and to restart cleanly: VideoToolbox H.264 / HEVC at a bitrate, no captions (they are in the packets). */
@@ -2938,9 +3150,47 @@ static void pk_clear(mc_output *o) {
     while (o->pk_n > 0) { pk_ent k = pk_pop(o); av_packet_free(&k.p); }
     o->pk_wait = 1;
 }
+#define PK_FULL(o) (pk_room(&(o)->cfg))
+static int pk_room(const mc_output_config *c) {      /* as much picture as an output without sharing has room for sound (2 s) */
+    int n = 2 * c->fps_num / c->fps_den;
+    return n < 60 ? 60 : n > 240 ? 240 : n;
+}
+/* 3.0.6: a line that stands still for a few seconds and then goes on (Wi-Fi, a router, a server) is not a slow line. The stream left for an
+   encoder of its own after 2 s and never came back: one encoder more until the end of the show, too much for a Mac that had just enough, and
+   a recording lost 8 pictures a second from then on (measured in a 3 h run). Packets are small, so it stays and loses nothing: up to
+   PK_STAND seconds of them wait while one is on its way (that ends the connection after 5 s anyway) and until it has caught up, as long as
+   it gets nearer. A line that is only slow does not: a large keyframe takes it as long, but what waits grows, and then the limits below
+   hold as ever, until it is nearly empty once. */
+#define PK_STAND 6
+#define PK_STOOD_US 700000               /* one packet on its way for so long: it stands still */
+enum { STAND_NO = 0, STAND_STILL, STAND_AFTER, STAND_SLOW };
+static int pk_stands(mc_output *o) {     /* lock held */
+    if (!o->is_network || (atomic_load(&o->net_slow) && rate_follows(o))) return 0;
+    int64_t now = mc_now_us(), from = atomic_load(&o->net_from), due = atomic_load(&o->dq_due), late = due ? now - due : 0;
+    int still = from && now - from >= PK_STOOD_US, full = PK_FULL(o);
+    /* what still has to go out: with a broadcast delay that is what is overdue there, what waits here is for later */
+    int n = late > 0 ? (int)av_rescale(late, o->cfg.fps_num, 1000000LL * o->cfg.fps_den) : o->cfg.delay_ms > 0 && !o->delay_off ? 0 : o->pk_n;
+    if ((o->stand == STAND_AFTER || o->stand == STAND_SLOW) && n <= full / 8) o->stand = STAND_NO;
+    if (o->stand == STAND_NO && still) o->stand = STAND_STILL;
+    else if (o->stand == STAND_STILL && !still) { o->stand = STAND_AFTER; o->stood_us = now; o->stood_n = o->stood_top = n; }
+    else if (o->stand == STAND_AFTER) {
+        if (n <= o->stood_n - full / 8) { o->stood_us = now; o->stood_n = n; }
+        if (still && o->stood_n <= o->stood_top - full / 4) o->stand = STAND_STILL;       /* it had got nearer, and stands still once more */
+        else if (now - o->stood_us > 1500000) o->stand = STAND_SLOW;
+    }
+    return o->stand == STAND_STILL || o->stand == STAND_AFTER;
+}
+/* Output thread. With a broadcast delay, what waits here only moves on to where the delay is held: that comes before what is overdue there,
+   or it would fill up while the line catches up. */
+static int pk_first(mc_output *o) {
+    if (!o->sh) return 0;
+    pthread_mutex_lock(&o->lock);
+    int r = (o->stand == STAND_STILL || o->stand == STAND_AFTER) && o->pk_n > PK_FULL(o) / 8;
+    pthread_mutex_unlock(&o->lock);
+    return r;
+}
 /* A destination that takes too little must cost the others nothing, so no keyframe is ordered for it: it goes on with an encoder of its
    own, and there leaves out single pictures before they are encoded, as without sharing. The queue has room for what is still on its way. */
-#define PK_FULL(o) ((o)->pk_cap - SHARE_KEEP)
 static void pk_leave(mc_output *o) {
     if (atomic_load(&o->sh_leave)) return;
     o->sh_end = o->c_in + 1;
@@ -2948,10 +3198,12 @@ static void pk_leave(mc_output *o) {
     o->sh_slow = 1;
     atomic_store(&o->sh_leave, 1);
 }
+/* On a line known to be too slow it leaves at a quarter: what waits here goes out at the full rate, and its own pictures queue up meanwhile. */
 static void pk_add(mc_output *o, const AVPacket *pkt, int64_t tick) {
     int key = (pkt->flags & AV_PKT_FLAG_KEY) != 0;
     if (o->pk_wait && !key) return;
-    if (!o->need_sync && (o->pk_n >= PK_FULL(o) || (o->pk_n > 0 && o->pk_bytes + pkt->size > SHARE_PK_BYTES))) pk_leave(o);
+    int full = pk_stands(o) ? o->pk_cap - SHARE_KEEP : atomic_load(&o->net_slow) && rate_follows(o) ? PK_FULL(o) / 4 : PK_FULL(o);
+    if (!o->need_sync && (atomic_load(&o->srt_leave) || o->pk_n >= full || (o->pk_n > 0 && o->pk_bytes + pkt->size > SHARE_PK_BYTES))) pk_leave(o);
     AVPacket *p = o->pk_n < o->pk_cap ? av_packet_clone(pkt) : NULL;     /* a reference: nobody writes into the data */
     if (!p) { o->pk_wait = 1; note_drop(o); if (!o->need_sync) pk_leave(o); return; }       /* what follows cannot be shown without it */
     o->pk_wait = 0;
@@ -3503,9 +3755,9 @@ static int share_begin(mc_share *sh, int skip) {
 }
 /* Output thread, while a session opens. 1 = it uses a shared encoder (s->shpar is what its muxer needs), 0 = open its own. */
 static int share_attach(mc_output *o, osession *s, int gh, int skip) {
+    if (o->sh_never == 2) o->sh_never = 0;                    /* only its line was too slow: a new connection, a new try */
     if (!share_can(o)) return 0;
-    int cap = 2 * o->cfg.fps_num / o->cfg.fps_den;            /* as much picture as there is room for sound (2 s) */
-    cap = (cap < 60 ? 60 : cap > 240 ? 240 : cap) + SHARE_KEEP;
+    int cap = (o->is_network ? PK_STAND / 2 : 1) * PK_FULL(o) + SHARE_KEEP;
     if (!o->pk) {
         o->pk = (pk_ent *)calloc((size_t)cap, sizeof(pk_ent));
         if (!o->pk) return 0;
@@ -3552,6 +3804,8 @@ static int share_attach(mc_output *o, osession *s, int gh, int skip) {
     o->sh_key = SHARE_NONE;
     o->sh_skip = 0;
     o->sh_slow = 0;
+    o->stand = STAND_NO; atomic_store(&o->dq_due, 0);
+    o->stats.share_left = 0;
     atomic_store(&o->sh_leave, 0);
     snprintf(o->stats.encoder, sizeof(o->stats.encoder), "%s", sh->name);
     pthread_mutex_lock(&sh->e->lock);
@@ -3593,6 +3847,8 @@ static int share_late(mc_output *o) {
 static int share_lost(mc_output *o) { return o->sh && (atomic_load(&o->sh_leave) || share_bad(o->sh)); }
 
 /* One picture of the shared encoder: from here on as if this output had encoded it. Takes what is in k. */
+/* Broadcast delay: what waited here has used up that much of it already, or viewers see the line stand still a second time. */
+static int64_t late_for(int64_t us) { return us < 200000 ? 0 : us - 200000; }      /* 0.2 s: as ever. It can be more than the delay: then it was due by now, and pk_stands sees how long ago */
 static int share_write(mc_output *o, osession *s, pk_ent *k) {
     AVPacket *p = k->p;
     int64_t pts = k->tick - o->base_tick, by = pts - p->pts;
@@ -3601,9 +3857,12 @@ static int share_write(mc_output *o, osession *s, pk_ent *k) {
     pthread_mutex_lock(&o->lock);
     if (pts > o->c_out + 1) o->c_hole += pts - o->c_out - 1;
     if (pts > o->c_out) o->c_out = pts;
+    int64_t behind = o->c_in - k->tick;
     pthread_mutex_unlock(&o->lock);
     o->t_mux_now = 0;
+    o->late_us = late_for(av_rescale(behind, 1000000LL * o->cfg.fps_den, o->cfg.fps_num));
     int ret = write_one(o, s, s->vst, s->shtb, p, 1);
+    o->late_us = 0;
     av_packet_free(&k->p);
     if (o->t_mux_now > o->t_mux_max) o->t_mux_max = o->t_mux_now;
     o->t_mux_sum += o->t_mux_now; o->t_n++;
@@ -3685,10 +3944,10 @@ static int share_leave(mc_output *o, osession *s) {
     int turn = bad ? share_turn(o) : -1;
     pthread_mutex_lock(&o->lock);
     int rest = bad && ret >= 0 && !o->need_sync && atomic_load(&o->sh->state) == SHARE_DEAD;
-    if (rest) o->sh_catch = mc_now_us();
+    if (rest || (o->sh_slow && !bad)) o->sh_catch = mc_now_us();       /* sh_slow: what came while its queue was written */
     pthread_mutex_unlock(&o->lock);
     mc_share *sh = share_part(o);
-    o->sh_never = 1;                     /* until it is started again */
+    o->sh_never = o->sh_slow && !bad && o->is_network ? 2 : 1;           /* until it is started again; 2 = only until it connects again */
     for (int i = 0; ret >= 0 && !s->venc && i < 5 && (!i || !atomic_load(&o->stop)); i++) {
         if (i) mc_sleep_us(200000);
         int way = way_ask(o);
@@ -3940,6 +4199,18 @@ static int way_make(mc_output *o, osession *s) {
     return ret < 0 ? ret : 0;
 }
 
+/* A new connection: nothing that was measured on the last one counts. */
+static void line_new(mc_output *o, const osession *s) {
+    atomic_store(&o->net_kbps, 0); atomic_store(&o->net_slow, 0); atomic_store(&o->srt_leave, 0); atomic_store(&o->srt_slow, 0);
+    o->net_t0 = o->net_bytes = o->net_wait = o->net_since = 0;
+    o->srt_t0 = 0; o->srt_n = o->srt_bad = o->srt_good = o->srt_broke = o->srt_least = 0; o->rate_line = 0; o->rate_at = 0;
+    if (!s->shpar) return;
+    o->rate_now = o->rate_shown = 0;          /* on a shared encoder: at its full rate */
+    pthread_mutex_lock(&o->lock);
+    o->stats.rate_kbps = 0;
+    pthread_mutex_unlock(&o->lock);
+}
+
 static void *output_thread(void *arg) {
     mc_output *o = (mc_output *)arg;
 #ifdef __APPLE__
@@ -3969,6 +4240,7 @@ static void *output_thread(void *arg) {
             continue;
         }
         attempt = 0;
+        if (o->is_network) line_new(o, &s);
         if (o->dq_count > 0 && o->outage_us > 0) {
             // Reconnected with held packets: air them from where airing stopped. Move every release time
             // by the outage length (the delay stays the same), start at a video keyframe (the receiver
@@ -4135,6 +4407,8 @@ static void *output_thread(void *arg) {
                 fed = pts;
                 o->t_mux_now = 0;
                 atomic_store(&o->stage, 1);
+                rate_follow(o, &s, remaining);
+                line_warn(o, &s);
                 ret = pb ? encode_video_pb(o, &s, pb, pts) : encode_video(o, &s, local, o->cfg.width * 4, pts);
                 atomic_store(&o->stage, 0);
                 te = mc_now_us() - te - o->t_mux_now;
@@ -4165,6 +4439,8 @@ static void *output_thread(void *arg) {
                     if (left < want) want = (int)(left > 0 ? left : 0);
                 }
                 if (hold >= 0 && as == &s && hold - s.atl < want) { want = 0; held = 1; }
+                /* with a broadcast delay sound and picture go on in the order they are due: no sound past the next picture that waits */
+                if (o->sh && o->cfg.delay_ms > 0 && o->pk_n > 2 && pk_ready(o) && av_rescale(o->pk[o->pk_head].tick - o->base_tick, (int64_t)MC_AUDIO_RATE * o->cfg.fps_den, o->cfg.fps_num) - s.atl < want) want = 0;
                 if (want > 0 && o->afifo.count >= want) {
                     got = mc_afifo_read(&o->afifo, s.achunk, want);
                     for (int i = 0; i < o->nx; i++) {
@@ -4173,18 +4449,21 @@ static void *output_thread(void *arg) {
                         if (gx < got) memset(dst + gx * 2, 0, (size_t)(got - gx) * 2 * sizeof(float));
                     }
                 }
+                int64_t waits_us = o->afifo.count * 1000000LL / MC_AUDIO_RATE;
                 pthread_mutex_unlock(&o->lock);
                 if (as != &s && s.atl >= s.cut_a) {   // old file's audio is complete
                     split_finish_audio(o, &s);
                     continue;
                 }
                 if (!got) break;
+                if (o->sh) o->late_us = late_for(waits_us);
                 ret = encode_audio_to(o, as, as->aenc, as->ast, &as->audio_pts, s.achunk, got);
                 for (int i = 0; i < o->nx && ret >= 0; i++)
                     ret = encode_audio_to(o, as, as->xenc[i], as->xst[i], &as->xpts[i],
                                           s.xchunk + (size_t)i * s.achunk_frames * 2, got);
                 s.atl += got;
             }
+            o->late_us = 0;
             if (s.prev) split_finish(o, &s, 0);
             if (ret < 0) {
                 char e[128];
@@ -4307,9 +4586,10 @@ mc_output *mc_output_open(const mc_output_config *cfg, mc_status_cb status_cb, v
     atomic_init(&o->abort_io, 0);
     atomic_init(&o->stage, 0);
     o->vq_cap = o->cfg.share_key ? share_room(&o->cfg) : vq_capacity(&o->cfg);
-    mc_afifo_init(&o->afifo, MC_AUDIO_RATE * 2);
+    int sound = MC_AUDIO_RATE * (o->is_network && o->cfg.share_key ? PK_STAND + 1 : 2);        /* pk_stands */
+    mc_afifo_init(&o->afifo, sound);
     o->nx = cfg->extra_audio_tracks < 0 ? 0 : (cfg->extra_audio_tracks > MC_MAX_XTRACKS ? MC_MAX_XTRACKS : cfg->extra_audio_tracks);
-    for (int i = 0; i < o->nx; i++) mc_afifo_init(&o->xfifo[i], MC_AUDIO_RATE * 2);
+    for (int i = 0; i < o->nx; i++) mc_afifo_init(&o->xfifo[i], sound);
     avformat_network_init();
     if (pthread_create(&o->thread, NULL, output_thread, o) != 0) {
         for (int i = 0; i < VQ_ROOM; i++) free(o->vq[i].data);
@@ -4401,7 +4681,7 @@ void mc_output_push_pixelbuffer_id(mc_output *o, void *pixel_buffer, int64_t tic
         pthread_mutex_unlock(&o->lock);
         return;
     }
-    int most = !o->cfg.share_key || o->sh_catch || (o->sh && !o->sh_slow) ? o->vq_cap : vq_capacity(&o->cfg);
+    int most = !o->cfg.share_key || o->sh_catch || o->sh ? o->vq_cap : vq_capacity(&o->cfg);
     while (o->vq_count > most) { vq_drop_head(o); note_drop(o); }        /* has caught up: the usual room again */
     if (o->vq_count == most || (o->vq_count >= 8 && held_all() >= held_limit())) {
         vq_drop_head(o);
@@ -4487,6 +4767,7 @@ void mc_output_get_stats(mc_output *o, mc_output_stats *st) {
     st->queue_depth = o->vq_count;
     st->queue_size = o->cfg.share_key ? vq_capacity(&o->cfg) : o->vq_cap;
     if (o->cfg.share_key && st->queue_depth > st->queue_size) st->queue_depth = st->queue_size;
+    st->line_slow = o->is_network && (st->rate_kbps > 0 || atomic_load(&o->net_slow) || (atomic_load(&o->srt_slow) != 0));
     st->shared_with = 0;
     if (o->sh) {
         mc_output *e = o->sh->e;
@@ -4498,7 +4779,7 @@ void mc_output_get_stats(mc_output *o, mc_output_stats *st) {
         if (q > most) q = most;
         pthread_mutex_unlock(&e->lock);
         /* two queues now, before the encoder and before this destination: the fuller one */
-        if (o->pk_n * most > q * PK_FULL(o)) { q = o->pk_n; most = PK_FULL(o); }
+        if (o->pk_n * most > q * PK_FULL(o)) { most = PK_FULL(o); q = o->pk_n < most ? o->pk_n : most; }
         if (!atomic_load(&o->sh_leave)) { st->queue_depth = q; st->queue_size = most; }
     }
     st->frames_lost = lost_now(o);

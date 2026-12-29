@@ -327,6 +327,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isSecondCopy = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // 3.0.6: always dark, whatever the Mac does. Following a light/dark change redrew every window at once,
+        // while the picture on air waited for the GPU.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         let me = ProcessInfo.processInfo.processIdentifier
         if let existing = NSRunningApplication.runningApplications(withBundleIdentifier: "com.hongseunghoon.HongMix")
             .first(where: { $0.processIdentifier != me && !$0.isTerminated }) {

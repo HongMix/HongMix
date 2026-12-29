@@ -390,6 +390,8 @@ struct MacCleanupPanel: View {
          "x-apple.systempreferences:com.apple.Spotlight-Settings.extension"),
         (L("자동 업데이트 끄기"), L("방송 중 백그라운드 설치를 막습니다 (Adobe 등 다른 앱은 각 앱 설정에서)"),
          "x-apple.systempreferences:com.apple.Software-Update-Settings.extension"),
+        (L("화면 모드 '자동' 끄기"), L("해가 뜨고 질 때 맥이 화면을 모두 다시 그려 방송이 잠깐 멈출 수 있습니다"),
+         MacAppearance.settings.absoluteString),
     ] }
 
     var body: some View {

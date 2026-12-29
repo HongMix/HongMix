@@ -35,7 +35,7 @@ final class EncoderTest {
     static func job(_ kind: String, _ name: UnsafePointer<CChar>) -> mc_enctest_job {
         let uhd = kind.hasSuffix("@4k"), replay = kind.hasPrefix("i_"), stream = kind.hasPrefix("s_")
         return mc_enctest_job(codec: name, width: uhd ? 3840 : 1920, height: uhd ? 2160 : 1080, fps_num: fps.num, fps_den: fps.den,
-                              kbps: replay ? -65 : stream ? 6000 : uhd ? 60000 : 20000, limit_pct: stream ? 100 : uhd ? 0 : 150)
+                              kbps: replay ? -65 : stream ? 6000 : uhd ? 60000 : 20000, limit_pct: stream ? 150 : uhd ? 0 : 150)
     }
     static func codec(_ kind: String) -> String {
         var c = Substring(kind)

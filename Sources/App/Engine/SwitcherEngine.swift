@@ -3430,8 +3430,10 @@ final class SwitcherEngine {
             if setClock || tick == 0 { mc_output_clock(tick, Int32(renderFormat.fpsNum), Int32(renderFormat.fpsDen)) }
             let t0 = CACurrentMediaTime()
             tickMarks.removeAll(keepingCapacity: true)
+            mixer?.slowWaits.removeAll(keepingCapacity: true)
             mc_input_note_program_tick(Int64(Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs), Int64(frameNs))
             VideoSlot.renderTickAt = (Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs) / 1e9
+            VideoSlot.renderTickLate = t0 - VideoSlot.renderTickAt
             mc_replay_slow_note(14, Int64(Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs))
             mc_stall_begin()
             autoreleasepool { renderTick(tick) }
@@ -3454,6 +3456,7 @@ final class SwitcherEngine {
                 slowTickMarks.removeAll(keepingCapacity: true)
                 slowTickMarks.append(contentsOf: tickMarks)
                 slowTickStart = t0; slowTickEnd = t1
+                slowTickWaits = mixer?.slowWaits ?? []
             }
             renderMsMax = max(renderMsMax, ms)
             let droppedNow = droppedCount
@@ -3969,6 +3972,13 @@ final class SwitcherEngine {
         for overlay in st.mes[0].overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
         if let stinger = st.mes[0].stinger { find(stinger.id)?.video.markProgramFrameUse() }
         for overlay in st.master.overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
+        // 3.0.6: and what else goes out keeps its last pictures for a late tick (good for half a second: every 8th tick is enough)
+        if tick & 7 == 0 {
+            var direct: [UUID] = []
+            for o in outs where o.hasHandle && (2...4).contains(o.routing.bus) { if case .input(let id) = st.busSources[o.routing.bus - 2] { direct.append(id) } }
+            let now = CACurrentMediaTime()
+            for id in Self.onAirVideo(ins, { st.isOnAir($0) || direct.contains($0) }) { find(id)?.video.markOnAir(now) }
+        }
 
         // 3.0.2: the Replay cameras are picked now, with Program, not when Replay records them later in the tick
         // …and so are the inputs MultiCorder records and the ones an output sends directly: they were picked at the end of the
@@ -4530,9 +4540,10 @@ final class SwitcherEngine {
         renderMsMax = 0
         let dropped = droppedCount
         droppedRawTicks = droppedRawCount
-        let marks = slowTickMarks, mStart = slowTickStart, mEnd = slowTickEnd
+        let marks = slowTickMarks, mStart = slowTickStart, mEnd = slowTickEnd, waits = slowTickWaits
         stateLock.unlock()
         slowTickReport = Self.formatTickMarks(marks, start: mStart, end: mEnd)
+            + waits.map { String(format: "; GPU: began after %.1f, worked %.1f, noticed after %.1f", $0.queue * 1000, $0.gpu * 1000, $0.wake * 1000) }.joined()
         // light smoothing so the number is readable (vMix shows a similar averaged figure)
         renderMs = renderMs == 0 ? avg : renderMs * 0.6 + avg * 0.4
         renderMsPeak = peak
@@ -4644,6 +4655,7 @@ final class SwitcherEngine {
         || UserDefaults.standard.bool(forKey: "legacyGPUWaits")                         // render thread
     @ObservationIgnored private var slowTickMarks: [(String, CFTimeInterval)] = { var a: [(String, CFTimeInterval)] = []; a.reserveCapacity(16); return a }()   // stateLock
     @ObservationIgnored private var slowTickStart: CFTimeInterval = 0   // stateLock
+    @ObservationIgnored private var slowTickWaits: [(queue: Double, gpu: Double, wake: Double)] = []   // stateLock
     @ObservationIgnored private var slowTickEnd: CFTimeInterval = 0     // stateLock
     private static func formatTickMarks(_ marks: [(String, CFTimeInterval)], start: CFTimeInterval, end: CFTimeInterval) -> String {
         guard end > start else { return "" }

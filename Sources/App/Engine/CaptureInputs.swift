@@ -990,9 +990,21 @@ final class BrowserInput: InputSource {
         failedURL = nil; loadFails = 0
     }
 
+    private var loadN = 0            // main: the newest load counts
     private func load(_ url: URL, in web: WKWebView) {
+        loadN += 1
+        let n = loadN
         if url.isFileURL {
-            web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+            // 3.0.6: WebKit opens the page's folder on the main thread. For a page on the Desktop, in Documents or on an external disk that
+            // waits for as long as macOS asks "allow access?", and all controls with it: look at the folder beside main first.
+            let folder = url.deletingLastPathComponent()
+            let go: @MainActor (Bool) -> Void = { [weak self, weak web] _ in
+                guard let self, let web, web === self.webView, n == self.loadN else { return }
+                web.loadFileURL(url, allowingReadAccessTo: folder)
+            }
+            if SlowDisk.canRead(folder: folder.path, late: go) == nil {
+                postStatus(Int32(MC_STATE_CONNECTING), SlowDisk.noAnswer(folder.path))
+            } else { MainActor.assumeIsolated { go(true) } }
         } else {
             web.load(URLRequest(url: url))
         }

@@ -408,6 +408,8 @@ enum UISnapshots {
         case "remote":          // Settings › Network › Remote control (build 110)
             return view(Form { RemoteControlSection() }.formStyle(.grouped).environment(engine)
                             .frame(width: 640, height: 460), size: NSSize(width: 640, height: 460), to: path)
+        case "preflight":     // 3.0.6: the check before a stream, as it opens
+            return view(PreflightSheet(proceedTitle: L("그래도 송출 시작"), onProceed: {}).environment(engine), size: nil, to: path)
         case "cleanup":
             return view(MacCleanupPanel().padding(10).frame(width: 800), size: nil, to: path)
         case "healthbanner":

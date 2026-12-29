@@ -1331,11 +1331,15 @@ struct OutputBarButton: View {
         let disconnected = kind == .stream && engine.outputs.contains {
             kinds.contains($0.config.kind) && $0.running && $0.state != Int32(MC_STATE_RUNNING)
         }
+        // 3.0.6: connected, but the internet is slower than the bitrate: the same orange, other words
+        let wasLive = disconnected && engine.outputs.contains { $0.config.kind == .stream && $0.running && $0.state != Int32(MC_STATE_RUNNING) && $0.wasConnected }
+        let slowLine = kind == .stream && !disconnected && engine.outputs.contains { $0.config.kind == .stream && $0.running && $0.lineSlow }
         HStack(spacing: 0) {
             Button {
                 if !configured {
                     outputsSheet = kind
-                } else if !on && kind == .stream && engine.preflight().contains(where: { $0.level != .ok }) {
+                } else if !on && kind == .stream && engine.preflight().contains(where: { $0.level != .ok && !($0.group == "mac" && MacAppearance.shown) }) {
+                    MacAppearance.shown = true
                     preflight = true          // something needs a look before going live
                 } else if on && stopped && engine.outputs.allSatisfy({ $0.config.kind != .record || !$0.running || $0.config.returnFeed || $0.fault != nil }) {
                     for k in kinds { engine.setOutputs(kind: k, running: false) }      // 3.0.2: nothing records: nothing to ask about
@@ -1350,8 +1354,8 @@ struct OutputBarButton: View {
                     else { engine.clickStart(kinds: kinds, at: kind == .record ? .record : .stream) }
                 }
             } label: {
-                if disconnected {
-                    BlinkingOrangeLabel(text: AppSkin.isMono ? "● STREAM" : title, mono: AppSkin.isMono)
+                if disconnected || slowLine {
+                    BlinkingLabel(text: AppSkin.isMono ? "● STREAM" : title, note: slowLine ? L("인터넷 느림") : wasLive ? L("끊김") : L("연결 안 됨"), mono: AppSkin.isMono)
                 } else if AppSkin.isMono {
                     monoLabel(on: on, error: error)
                 } else {
@@ -1390,8 +1394,8 @@ struct OutputBarButton: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: AppSkin.isMono ? 15 : 3, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: AppSkin.isMono ? 15 : 3, style: .continuous)
-            .stroke(on && stopped ? stopRed : AppSkin.isMono ? (disconnected ? Color.orange.opacity(0.8) : on ? Theme.program.opacity(0.55) : Color.white.opacity(0.10)) : .clear, lineWidth: 1))
-        .help(disconnected ? L("송출 연결 안 됨 — 다시 연결하는 중 (설정에서 상태 확인)") : "")
+            .stroke(on && stopped ? stopRed : AppSkin.isMono ? (disconnected || slowLine ? BlinkingLabel.orange : on ? Theme.program.opacity(0.55) : Color.white.opacity(0.10)) : .clear, lineWidth: 1))
+        .help(disconnected ? L("송출 연결 안 됨 — 다시 연결하는 중 (설정에서 상태 확인)") : slowLine ? L("인터넷이 이 스트림의 비트레이트보다 느립니다 — 받는 쪽 화면이 깨질 수 있습니다") : "")
         .sheet(isPresented: $preflight) {
             PreflightSheet(proceedTitle: L("그래도 송출 시작"), onProceed: {
                 engine.clickStart(kinds: kinds, at: kind == .record ? .record : .stream)
@@ -1688,8 +1692,10 @@ private struct DelayChip: View {
 }
 
 /// STREAM button while a stream is on but not connected: orange, blinking once a second.
-struct BlinkingOrangeLabel: View {
+struct BlinkingLabel: View {
+    static let orange = Color(red: 0.96, green: 0.52, blue: 0.04)
     let text: String
+    let note: String
     let mono: Bool
 
     var body: some View {
@@ -1697,14 +1703,14 @@ struct BlinkingOrangeLabel: View {
             let lit = Int(ctx.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
             HStack(spacing: 6) {
                 Text(text)
-                Text(L("연결 안 됨")).font(.system(size: 10, weight: .semibold))
+                Text(note).font(.system(size: 10, weight: .semibold))
             }
             .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(lit ? .white : .orange)
+            .foregroundColor(lit ? .white : Self.orange)
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(height: 30)
-            .background(lit ? Color.orange : Color.orange.opacity(0.18))
+            .background(lit ? Self.orange : Self.orange.opacity(0.18))
         }
     }
 }

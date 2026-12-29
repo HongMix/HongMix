@@ -1314,6 +1314,7 @@ class InputSource: ObservableObject, Identifiable {
         syncVideoParams()
         // rendered on demand → reported at the program rate (vMix shows these at the output frame rate)
         video.followsProgramRate = [.color, .image, .title, .browser, .photos, .pdfSlides, .virtualSet, .multiLayout].contains(config.kind)
+        video.keepsRecent = [.media, .videoCue, .stream, .ndi, .omt, .decklink].contains(config.kind)
     }
 
     var busMaster: Bool {

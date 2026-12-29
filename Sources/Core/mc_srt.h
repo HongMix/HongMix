@@ -14,6 +14,8 @@ typedef struct {
     double bandwidth_mbps;       // estimated link capacity
     double rate_mbps;            // current send or receive rate
     int64_t pkts;                // packets sent/received (total)
+    int64_t taken;               // sender: bytes the other end has got (total)
+    int64_t given;               // sender: bytes given to it (total)
     int64_t lost;                // packets lost (total)
     int64_t retransmitted;       // retransmitted (sender) / belated+retransmitted received
     int64_t dropped;             // too-late dropped (total)
@@ -44,6 +46,7 @@ int mc_srt_supported(void);
 mc_srt *mc_srt_open(const char *url, int is_sender, int (*interrupt)(void *), void *opaque, char *err, int errlen);
 int mc_srt_read(mc_srt *s, uint8_t *buf, int size);          /* >0 bytes, AVERROR on error/eof */
 int mc_srt_write(mc_srt *s, const uint8_t *buf, int size);
+void mc_srt_limit(mc_srt *s, int kbps);                      /* sender: no more than this on the line, also what is sent again; 0 = as it was */
 void mc_srt_get_stats(mc_srt *s, mc_srt_stats *out);
 void mc_srt_close(mc_srt *s);
 int mc_srt_backlog_ms(mc_srt *s);

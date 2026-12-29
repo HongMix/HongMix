@@ -243,6 +243,8 @@ typedef struct {
     int close_errors;         // finished files (also parts of a split recording, backups) whose end could not be written
     int64_t audio_lost;       // sound (frames of 48 kHz) thrown away because the encoder or the disk was behind
     int shared_with;          // shared encode: outputs on the same encoder, this one included; 0 = it has its own
+    int rate_kbps;            // a stream whose line is too slow: what its encoder makes now instead of the set rate, 0 = the set rate
+    int line_slow;            // 1 = a stream whose line takes less than its rate, or whose rate is still lowered for that
     int share_left;           // 1 = it had a shared encoder and went on with one of its own
 } mc_output_stats;
 
@@ -357,6 +359,7 @@ void mc_output_side_free(void);      /* before the Encoder Test, not on the main
 /* from the Encoder Test: 1 = the engines are shared out as the app expects, -1 = they are not, 0 = not tested. Only while nothing is encoded. */
 void mc_output_engines_checked(int found);
 void mc_output_debug_slow_disk(int write_ms, int clean_ms, int inline_clean);
+void mc_output_follow_line(int on);           /* a stream whose line is too slow makes less until it catches up (default 1) */
 void mc_output_debug_index(int in_memory);   /* QC: 1 = recordings keep their index in memory (ffmpeg's way), 0 = mc_movie.c makes it */
 void mc_output_debug_block(int ms, int mask);      /* QC: nothing reads or writes for this long: 1 recordings, 2 stream delay, 4 Replay, 8 clips */
 void mc_output_debug_stop_wait(int ms);            /* QC: instead of the 60 s a stopped recording waits for a disk that takes nothing */
