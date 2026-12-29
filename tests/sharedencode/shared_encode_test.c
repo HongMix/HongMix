@@ -26,6 +26,7 @@ typedef struct {
     int64_t up_at;                       // the first picture after "recording" was said
     int most, left, with_end;            // shared_with: most seen / share_left / at the end
     mc_output_stats last;
+    atomic_int state;
     int closed;
 } out_t;
 static out_t out[MAX];
@@ -34,7 +35,8 @@ static const char *dir;
 static void on_status(void *u, int state, const char *msg) {
     out_t *t = u;
     fprintf(stderr, "  [%d] state %d %s\n", (int)(t - out), state, msg ? msg : "");
-    if (state == MC_STATE_RUNNING) atomic_fetch_add(&t->up, 1);
+    if (state == MC_STATE_RUNNING && atomic_exchange(&t->state, state) != state) atomic_fetch_add(&t->up, 1);      // a warning comes with the state it is in
+    atomic_store(&t->state, state);
     if (state == MC_STATE_ERROR) atomic_fetch_add(&t->errors, 1);
 }
 
@@ -44,7 +46,7 @@ static int lfd = -1;
 static void *reader(void *u) {
     int c = (int)(intptr_t)u;
     char buf[16384], p[1100]; snprintf(p, sizeof p, "%s/conn%d.ts", dir, atomic_fetch_add(&conns, 1));
-    FILE *f = fopen(p, "wb");
+    FILE *f = fopen(p, "wb"); memcpy(strrchr(p, '.'), ".at", 4); FILE *at = fopen(p, "w"); int64_t all = 0;       // when each byte arrived
     int rate = 0; int64_t got = 0, since = 0;
     for (;;) {
         if (atomic_exchange(&hang, 0)) break;
@@ -55,8 +57,10 @@ static void *reader(void *u) {
         if (most && n > 0) { got += n; int64_t early = since + got * 1000000 / most - mc_now_us(); if (early > 0) usleep((useconds_t)early); }
         if (n <= 0) break;
         if (f) fwrite(buf, 1, (size_t)n, f);
+        all += n; if (at) fprintf(at, "%lld %lld\n", (long long)mc_now_us(), (long long)all);
     }
     if (f) fclose(f);
+    if (at) fclose(at);
     close(c);
     return NULL;
 }
@@ -78,13 +82,14 @@ static int listen_here(int room) {
     return ntohs(a.sin_port);
 }
 
+static int delay;                        // broadcast delay of the stream, ms
 static int turns;                        // out1 is the most important one
 static void begin(int i, const char *ext, const char *key, const char *url, int cbr) {
     out_t *t = &out[i];
     if (url && url != t->path) snprintf(t->path, sizeof t->path, "%s", url); else if (!url) snprintf(t->path, sizeof t->path, "%s/out%d.%s", dir, i, ext);
     mc_output_config c = { .url = t->path, .format = !strcmp(ext, "ts") ? "mpegts" : ext, .width = W, .height = H, .fps_num = FPS, .fps_den = 1,
-                           .video_kbps = 12000, .audio_kbps = 160, .video_codec = "h264", .keyint_frames = 2 * FPS, .hardware = 1, .pixelbuffer_input = 1,
-                           .reconnect = url && url[0] == 't', .cbr = cbr, .priority = turns && i == 1 ? 3 : 2, .share_key = key };
+                           .video_kbps = 12000, .audio_kbps = 160, .video_codec = getenv("HM_CODEC") ? getenv("HM_CODEC") : "h264", .keyint_frames = 2 * FPS, .hardware = 1, .pixelbuffer_input = 1,
+                           .reconnect = url && url[0] == 't', .cbr = cbr, .priority = turns && i == 1 ? 3 : 2, .share_key = key, .delay_ms = !url ? 0 : getenv("HM_DELAY") ? atoi(getenv("HM_DELAY")) : delay };
     t->o = mc_output_open(&c, on_status, t);
     if (!t->o) exit(2);
 }
@@ -97,13 +102,14 @@ static void end(int i) {
     mc_output_finish(t->o, &t->last);
     t->closed = 1;
 }
+static int plain;          // faint noise: pictures that can be made smaller (slow line)
 static CVPixelBufferRef picture(CVPixelBufferPoolRef pool, int64_t k, int other) {       // noise and a moving bar, another picture every time
     CVPixelBufferRef pb = NULL;
     if (CVPixelBufferPoolCreatePixelBuffer(NULL, pool, &pb) || !pb) exit(2);
     CVPixelBufferLockBaseAddress(pb, 0);
     uint8_t *d = CVPixelBufferGetBaseAddress(pb); size_t row = CVPixelBufferGetBytesPerRow(pb);
     static uint8_t *noise; size_t line = (size_t)W * 4, all = line * (size_t)(H / 4);
-    if (!noise) { noise = malloc(all + 65536); arc4random_buf(noise, all + 65536); }
+    if (!noise) { noise = malloc(all + 65536); arc4random_buf(noise, all + 65536); if (plain) for (size_t i = 0; i < all + 65536; i++) noise[i] = 60 + (noise[i] & (getenv("HM_MASK") ? atoi(getenv("HM_MASK")) : 127)); }
     memset(d, other ? 200 : 40, row * (size_t)H);
     for (int y = 0; y < H / 4; y++) memcpy(d + (size_t)y * row, noise + (size_t)y * line + (size_t)(k * 7919 % 16384) * 4, line);
     for (int b = 0; b < 16; b++)                                                     // the number of the picture
@@ -151,20 +157,23 @@ int main(int argc, char **argv) {
     int lag = IS("lag") || join_at, joins = IS("late") || lag, moved = IS("moved");
     turns = IS("fallback") || IS("hang") || IS("hangrefused");
     int five = IS("five") || IS("fivefail") || IS("fiverefused"), files = five ? 2 : 3;
-    int slowly = IS("throttled") || IS("throttledoff"), blocked = IS("blocked") || IS("hangblocked") || slowly, n = 3, seconds = slowly ? 26 : IS("blocked") ? 14 : IS("hang") || IS("hangblocked") || IS("hangtwice") ? 12 : 8;
-    const char *key = IS("off") || IS("throttledoff") || IS("joinsoff") ? NULL : "program", *ext = blocked || five ? "ts" : "mov";       // the header of MPEG-TS is in the packets: only like with like
+    int free_line = IS("rate"), slowly = IS("throttled") || IS("throttledoff") || free_line, twice = IS("standstwice"), later = IS("standsdelay") || IS("standsdelayslow"), stands = IS("stands") || IS("standslong") || twice || later, blocked = IS("blocked") || stands || IS("hangblocked") || slowly, n = 3, seconds = later ? 26 : twice ? 20 : IS("stands") ? 16 : IS("standslong") ? 22 : free_line ? 12 : slowly ? 26 : IS("blocked") ? 14 : IS("hang") || IS("hangblocked") || IS("hangtwice") ? 12 : 8;
+    if (later) delay = 3000;
+    plain = slowly;
+    const char *key = IS("off") || free_line || IS("throttledoff") || IS("joinsoff") ? NULL : "program", *ext = slowly ? "flv" : blocked || five ? "ts" : "mov";       // the header of MPEG-TS is in the packets: only like with like
     int joining = IS("joins") || IS("joinsoff");
     if (blocked) {
-        char url[64]; snprintf(url, sizeof url, "tcp://127.0.0.1:%d", listen_here(slowly ? 262144 : 16384));
-        begin(3, "ts", key, url, 1);
+        char url[128]; const char *srt = getenv("HM_SRT");      // srt://...: a line made slow from outside
+        if (srt) snprintf(url, sizeof url, "%s", srt); else snprintf(url, sizeof url, "tcp://127.0.0.1:%d", listen_here(slowly ? 262144 : 16384));
+        begin(3, srt ? "ts" : ext, key, url, getenv("HM_CBR") != NULL);
         wait_up(3);
         n = 4;
     }
-    for (int i = 0; i < files && !joining; i++) if (!(joins && i == 2)) begin(i, ext, key, NULL, blocked || five);
+    for (int i = 0; i < files && !joining; i++) if (!(joins && i == 2)) begin(i, ext, key, NULL, 0);     // the app never records at a constant rate
     if (five) {
         char url[64]; snprintf(url, sizeof url, "tcp://127.0.0.1:%d", listen_here(16384));
         n = 5;
-        for (int i = 2; i < 5; i++) { begin(i, "ts", key, url, 1); wait_up(i); }
+        for (int i = 2; i < 5; i++) { begin(i, "ts", key, url, 0); wait_up(i); }
     }
     for (int i = 0; i < 3; i++) if (out[i].o) wait_up(i);
 
@@ -207,9 +216,14 @@ int main(int argc, char **argv) {
         if (IS("slow") && k == 200) mc_output_debug_share(0, 0, 1000);
         if (moved && k == 200) mc_output_share_moved(out[0].o);
         if ((IS("split") || IS("failsplit") || IS("refusedsplit") || IS("hangsplit")) && k == 200) { char p[1100]; snprintf(p, sizeof p, "%s/out1b.mov", dir); split_rc = mc_output_split(out[1].o, p); }
-        if (slowly) { if (k == 120) atomic_store(&throttle, (getenv("HM_THROTTLE") ? atoi(getenv("HM_THROTTLE")) : 6000) * 1000 / 8); if (k == 120 + 20 * FPS) atomic_store(&throttle, 0); }
-        else if (blocked && k == 120) atomic_store(&hold, 1);
-        if (blocked && !slowly && k == 120 + 7 * FPS) { atomic_store(&hang, 1); atomic_store(&hold, 0); }
+        if (free_line) ; else if (slowly) { if (k == 120) atomic_store(&throttle, (getenv("HM_THROTTLE") ? atoi(getenv("HM_THROTTLE")) : 6000) * 1000 / 8); if (k == 120 + 20 * FPS) atomic_store(&throttle, 0); }
+        else if (blocked && k == (later ? 420 : 120)) atomic_store(&hold, 1);
+        if (later) { if (k == 660) { if (IS("standsdelayslow")) atomic_store(&throttle, 18000000 / 8); atomic_store(&hold, 0); } }        // 1.5 times what it needs
+        else if (twice) {      // 3 s, 1.5 s to get nearer on a line of twice what it needs, 2 s
+            if (k == 300 || k == 510) { atomic_store(&throttle, 24000000 / 8 + (int)k); atomic_store(&hold, 0); }
+            if (k == 390) atomic_store(&hold, 1);
+        } else if (stands) { if (k == 120 + (IS("stands") ? 4 : 11) * FPS) atomic_store(&hold, 0); }
+        else if (blocked && !slowly && k == 120 + 7 * FPS) { atomic_store(&hang, 1); atomic_store(&hold, 0); }
         CVPixelBufferRef pb = picture(pool, k, 0), other = (IS("differs") || moved) && k >= 200 ? picture(pool, k, 1) : NULL;
         for (int i = 0; i < n; i++) {
             out_t *t = &out[i];
@@ -233,6 +247,7 @@ int main(int argc, char **argv) {
         int64_t due = t0 + (k + 1) * 1000000 / FPS, now = mc_now_us();
         if (due > now) mc_sleep_us(due - now);
     }
+    if (stands) { out_t *t = &out[3]; char tt[1024]; mc_output_timing_text(t->o, tt, sizeof tt); char *m = strstr(tt, "write_max="); printf("  the longest write of the stream: %.0f ms\n", m ? atof(m + 10) : -1); }
     for (int i = 0; i < n; i++) if (out[i].o && !out[i].closed) end(i);
     if (lfd >= 0) { usleep(300000); close(lfd); }
     mc_movie_finish_wait(60000);         // the index is made after the stop

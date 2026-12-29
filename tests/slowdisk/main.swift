@@ -25,6 +25,19 @@ check(SlowDisk.makeFolder(dir, timeout: 0.05, late: { made += 1 }) == nil && Slo
 spin(0.7)
 check(made == 2 && FileManager.default.fileExists(atPath: dir), "made, both told (\(made))")
 SlowDisk.testDelayMs = 0
+// 3.0.6: the first write happens beside main too (macOS may ask for access to an external disk); it leaves nothing behind
+check(SlowDisk.makeFolder(dir) == true && (try? FileManager.default.contentsOfDirectory(atPath: dir)) == [], "a folder that is there: tried by writing, nothing left in it")
+chmod(dir, 0o500)
+check(SlowDisk.makeFolder(dir) == true, "a folder that can't be written to is still there: the recorder reports it")
+chmod(dir, 0o700)
+// 3.0.6: a web page's folder is opened beside main (macOS may ask for access to it)
+var read: [Bool] = []
+check(SlowDisk.canRead(folder: dir) == true && SlowDisk.canRead(folder: dir + "/none") == false, "a folder to read, and one that is not there")
+SlowDisk.testDelayMs = 300
+check(SlowDisk.canRead(folder: dir, timeout: 0.05, late: { read.append($0) }) == nil && read.isEmpty, "the page's disk is slow: main goes on")
+spin(0.7)
+check(read == [true], "told when it answers, once")
+SlowDisk.testDelayMs = 0
 try? FileManager.default.removeItem(atPath: dir)
 
 let t = Date()

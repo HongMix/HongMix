@@ -1,5 +1,5 @@
 # Runs shared_encode_test case by case and reads the files. See run.sh.
-import array, os, subprocess, sys
+import array, os, re, subprocess, sys
 W, cases = sys.argv[1], sys.argv[2:]
 FF = os.environ.get("FFBIN", "/opt/homebrew/bin")
 bad = 0
@@ -15,6 +15,14 @@ def packets(p):                     # [(pts_time, is keyframe)]
     out = run(FF + "/ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", p).stdout
     rows = [l.split(",") for l in out.split() if l]
     return [(float(r[0]), "K" in r[1]) for r in rows if len(r) > 1 and r[0] != "N/A"]
+def late(p):                        # how much later than its own time each picture arrived at the server, the first one = 0
+    out = run(FF + "/ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time,pos", "-of", "csv=p=0", p).stdout
+    at = [tuple(map(int, l.split())) for l in open(p[:-2] + "at") if len(l.split()) == 2]; k = 0; res = []
+    for r in (l.split(",") for l in out.split() if l):
+        if len(r) < 2 or not r[1].isdigit(): continue
+        while k < len(at) - 1 and at[k][1] <= int(r[1]): k += 1
+        res.append(at[k][0] / 1e6 - float(r[0]))
+    return [x - res[0] for x in res]
 def decoded(p):
     r = run(FF + "/ffprobe", "-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", p)
     n = r.stdout.strip().split("\n")[0].strip(",")
@@ -145,6 +153,12 @@ for case in cases:
         check(b == c and a[-60:] != b[-60:], "the other two go on with the same pictures")
     elif case == "slow":
         for i in files: exact(i); check(I(i, "left") == 0, f"out{i}: one second without a picture is no reason to leave")
+    elif case == "rate":                            # 3.0.6: a stream sent 60-70 % of the bitrate that was set
+        q = run(FF + "/ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time,size", "-of", "csv=p=0", d + "/conn0.ts").stdout
+        v = [(float(a), int(b) * 8 / 1000) for a, b in (l.split(",")[:2] for l in q.split()) if a != "N/A"]; t0 = v[0][0]; v = [x for x in v if x[0] >= t0 + 2]
+        kbps = sum(z for _, z in v) / (v[-1][0] - v[0][0])
+        check(kbps >= 12000 * 0.85, f"the stream makes {kbps:.0f} of the 12000 kbit/s that are set (at least 85 %)")
+        check(I(3, "lost") == 0, f"the stream lost {o[3]['lost']}")
     elif case in ("throttled", "throttledoff"):
         sizes = []
         for i in files:
@@ -157,11 +171,36 @@ for case in cases:
         back = sum(b <= a for a, b in zip(n, n[1:]))
         print(f"  the slow stream: lost {o[3]['lost']}, connected {o[3]['ups']} times, {len(n)} pictures arrived, {len(holes)} holes, longest {max(holes or [0])} pictures, left={o[3]['left']}, sound lost {o[3]['audio_lost']}")
         slow_off[case] = (sum(sizes), max(holes or [0]), I(3, "lost"))
-        check(back == 0 and I(3, "lost") > 0, f"the slow stream: twice or out of order: {back}")
+        lower = r.stderr.count("a stream goes on with")
+        if os.environ.get("HM_CBR"):                # CBR keeps its rate whatever the line does, and says that the line is too slow
+            check(lower == 0 and r.stderr.count("mc_output: 인터넷이 이 스트림의 비트레이트보다 느립니다") == 1, f"CBR: made less {lower} times (0), said once that the line is too slow")
+            continue
+        check(lower > 0, f"the line was too slow for it, and the stream made less: {lower} steps")
+        check(back == 0, f"the slow stream: twice or out of order: {back}")
+        check(max(holes or [0]) <= 30 and I(3, "lost") <= 30 and I(3, "ups") == 1, f"the slow stream stood still for {max(holes or [0])} pictures at most (30), lost {o[3]['lost']} (30), connected once")
         if len(slow_off) == 2:
             a, b = slow_off["throttledoff"], slow_off["throttled"]
             check(abs(b[0] - a[0]) < a[0] * 0.03, f"the files of the others are as large as without sharing ({b[0]}, {a[0]})")
             check(b[1] <= a[1] + 15, f"longest hole of the slow one {b[1]}, without sharing {a[1]}; lost {b[2]}, without sharing {a[2]}")
+    elif case.startswith("stands"):          # the line stands still for 4 s (11 s: the connection ends) and then goes on
+        for i in files: exact(i); check(I(i, "left") == 0, f"out{i}: stays where it is")
+        check(I(3, "ups") == 1 if case != "standslong" else I(3, "ups") >= 1, f"the stream connected {o[3]['ups']} times")
+        w = float(re.search(r"longest write of the stream: ([\d.]+)", r.stdout)[1]); check(w > 2000, f"it really stood still: one write took {w:.0f} ms")
+        if case != "standslong": n = order(d + "/conn0.ts", "the stream at the server")
+        else:                                       # the connection ended in the middle of a picture: the last ones of the first are not whole
+            first = numbers(d + "/conn0.ts")[:-3]; n = order(d + "/conn1.ts", "the stream on its new connection")
+            check(all(b == a + 1 for a, b in zip(first, first[1:])), f"up to where it broke off nothing is missing: {first[0]}-{first[-1]}")
+            check((packets(d + "/conn1.ts") or [(0, 0)])[0][1] and n and n[0] > first[-1] and n[-1] >= I(3, "pushed") - 30, f"the new connection begins with a keyframe and goes on to the end: {n[0]}-{n[-1]}")
+            check(I(3, "left") == 0 and I(3, "ups") == 2, f"connected {o[3]['ups']} times, and shares the encoder again")
+        print(f"  the stream: lost {o[3]['lost']}, {len(n)} of {o[3]['pushed']} pictures arrived, left={o[3]['left']}, sound lost {o[3]['audio_lost']}")
+        if case != "standslong":
+            wait = late(d + "/conn0.ts"); top = wait.index(max(wait)); low = max(wait); again = 0
+            for x in wait[top:]: low = min(low, x); again = max(again, x - low)
+            print(f"  how late pictures arrived: {max(wait):.2f} s at most, {wait[-1]:.2f} s at the end, rose again by {again:.2f} s")
+            check(max(wait) > 1.8 and wait[-1] < 0.4, "it caught up")
+            if case != "standstwice": check(again < 0.4, "viewers see it stand still once, not again later")
+            check(I(3, "lost") == 0 and I(3, "audio_lost") == 0 and I(3, "left") == 0, "it lost no picture and no sound, and is still on the shared encoder")
+            check(len(n) >= I(3, "pushed") - (220 if "delay" in case else 30), f"{len(n)} of {o[3]['pushed']} pictures arrived")
     elif case == "blocked":
         for i in files: exact(i)
         check(I(0, "shared_most") == 4, f"files and stream on one encoder ({o[0]['shared_most']})")
@@ -194,7 +233,7 @@ for case in cases:
             check(len(n) >= I(i, "pushed") - 30, f"out{i}: {len(n)} of {o[i]['pushed']} pictures arrived (a stream does not wait for the last ones)")
         for i in o: check(I(i, "left") == (case == "fiverefused"), f"out{i}: left={o[i]['left']}")
     # the first picture at 0 and its sound where it is without sharing
-    if case not in ("blocked", "hangblocked", "throttled", "throttledoff") and not five:
+    if not case.startswith("stands") and case not in ("blocked", "hangblocked", "rate", "throttled", "throttledoff") and not five:
         v, a = start(o[0]["file"], "v"), start(o[0]["file"], "a")
         sound_at[case] = a
         check(v == 0, f"out0: picture starts at {v}")

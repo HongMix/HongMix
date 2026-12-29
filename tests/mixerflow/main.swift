@@ -57,11 +57,11 @@ func lumps(_ ev: [Arrival], from at: Double, gap: Double) -> [Arrival] {
         .sorted { ($0.element.t, $0.offset) < ($1.element.t, $1.offset) }.map(\.element) }
 let pictures: [CVPixelBuffer] = (0..<64).map { _ in var b: CVPixelBuffer?; CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b); return b! }
 var picturePTS = [Double](repeating: -1, count: 64)
-struct Sync { var mean = 0.0, near = 0.0, dry = 0, jumps = 0, hold = 0.0, first = 0.0, quiet = 0.0, still = 0, queued = 0.0 }
+struct Sync { var mean = 0.0, near = 0.0, dry = 0, jumps = 0, hold = 0.0, first = 0.0, quiet = 0.0, still = 0, queued = 0.0, grew = 0.0 }
 func stream(_ ev: [Arrival], stamps: Bool, quick: Bool = false, own: Bool = false, fps: Double = 60000.0 / 1001, after: Double = 26, knob: (at: Double, ms: Int)? = nil, phase: Double) -> Sync {
     let d = Desk(fps: fps, own: own, options: ["liveSoundStamps": stamps]), x = InputSource(.stream), start = d.now, base = ev.map(\.pts).min()!, end = ev.last!.t - 1
     x.audioParams.followsVideo = false; x.audioParams.quick = quick; d.inputs = [x]
-    var i = 0, k = 0, r = Sync(), sum = 0.0, cnt = 0.0, near = 0.0, dry0 = 0, jumps0 = 0, stood = 0, was = -1.0, dryNow: Int64 = 0, gapAt = -9.0, silent = 0.0
+    var i = 0, k = 0, held = 0.0, r = Sync(), sum = 0.0, cnt = 0.0, near = 0.0, dry0 = 0, jumps0 = 0, stood = 0, was = -1.0, dryNow: Int64 = 0, gapAt = -9.0, silent = 0.0
     let b = Buf.allocate(capacity: 20000); defer { b.deallocate() }
     while d.now - start < end {
         var shown = -1.0
@@ -94,6 +94,7 @@ func stream(_ ev: [Arrival], stamps: Bool, quick: Bool = false, own: Bool = fals
             sum += e; cnt += 1; if abs(e) <= 10 { near += 1 }
         }
         r.hold = max(r.hold, x.video.currentAVDelay)
+        if !late { held = x.video.currentAVDelay } else { r.grew = max(r.grew, x.video.currentAVDelay - held) }
     }
     let s = x.audioSkipDiagnostics
     r.mean = sum / max(1, cnt); r.near = 100 * near / max(1, cnt); r.dry = Int(x.mixAudioDiagnostics.underflows) - dry0; r.jumps = Int(s.skips + s.waits) - jumps0
@@ -152,6 +153,21 @@ do {
     let first = even.first { $0.video }!, fast = (even.filter { !$0.video && $0.t < 60 } + (0..<7100).map { Arrival(video: true, t: first.t + Double($0) * 1001 / 120000, pts: first.pts + Double($0) * 1001 / 120000, frames: 0) }).sorted { $0.t < $1.t }
     let f = stream(lumps(fast, from: 0, gap: 0.3), stamps: true, phase: 0.002)
     check(f.hold <= 28 * 1001 / 120000.0 + 0.002 && f.still == 0, String(format: "119.88 pictures/s, 0.3 s lumps: held %.0f ms at most, picture stood %d times", f.hold * 1000, f.still))
+}
+// Six packets of sound at a time, as ffmpeg sends them, each lump a little later than the one before: 6 ms in 15 s, and up to 19 ms the
+// recording has itself (12-27: 23 ms in the first minute). The room is there from the start: the pictures' delay does not grow
+// on air (each frame it grows by is a picture that stands).
+do {
+    var ev = even.filter(\.video), group: [Arrival] = [], n = 0.0
+    for a in even where !a.video {
+        group.append(a)
+        if group.count == 6 { ev += group.map { Arrival(video: false, t: a.t + min(0.006, n * 0.00005), pts: $0.pts, frames: $0.frames) }; group = []; n += 1 }
+    }
+    ev = ev.enumerated().sorted { ($0.element.t, $0.offset) < ($1.element.t, $1.offset) }.map(\.element)
+    for ph in [0.002, 0.007, 0.012] {
+        let r = stream(ev, stamps: true, after: 3, phase: ph)
+        check(r.grew < 0.001 && r.dry == 0 && r.near >= 85 && r.hold < 0.140, String(format: "lumps that come later and later: delay grew %.1f ms on air, dry %d, %.0f %% within 10, hold %.0f ms", r.grew * 1000, r.dry, r.near, r.hold * 1000))
+    }
 }
 streamCheck("shortest delay, sent evenly", even, quick: true, hold: 0.050)
 for f in [25, 30000.0 / 1001, 50] { streamCheck(String(format: "128 ms lumps, Program %.2f", f), lumps(even, from: 0, gap: 0.128), fps: f, hold: 0.180) }

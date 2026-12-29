@@ -85,6 +85,7 @@ do {
     d = InputFrameSync.decide(age: 5 * tick, tick: tick, inputInterval: tick, danger: 0.9, guarding: true)
     check(d.minAge == 0 && !d.guarding, "stalled source: off")
     check(!InputFrameSync.enabled, "inputFrameSync off by default")
+    check(InputFrameSync.captureEnabled, "cameras and capture cards: on by default")
     // a camera's pictures in order: two between two ticks are both shown, one waits at most
     func skipped(_ arrivals: [Double], interval: Double, tick: Double, inOrder: Bool) -> (lost: Int, wait: Int) {
         var came = 0, shown = 0, lost = 0, wait = 0, t = 0.0
