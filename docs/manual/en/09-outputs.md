@@ -123,8 +123,8 @@ While recording, the section shows **Time left on this disk** and the backup fil
 2. Choose YouTube, Twitch or another service under **Platform** and the **Recommended** settings (resolution and bitrate) are filled in. **↺ Use recommended** restores them, and **Official recommended settings** opens the platform's guidance page.
 3. Enter the **Server URL** and **Stream Key**. For SRT: **Caller (connect to remote)** or **Listener (wait for caller)**, latency, passphrase, Stream ID.
 4. Under **Encoding**: **Video Codec** (H.264 / HEVC), **Video Bitrate**, **Bitrate mode**, **Keyframe interval**, **Audio Bitrate (AAC)**:
-   - **VBR**: does not exceed the set value; less on simple pictures.
-   - **CBR (constant)**: always at the set value. With SRT, empty data is padded in to keep the transmission rate steady. If the encoder can't do CBR, it sends max-capped VBR and tells you.
+   - **VBR**: aims at the bitrate you set. The quality can go down when the internet gets slower. UDP streams and streams delayed by more than 30 seconds are not lowered. To turn this off: Settings › Engine › Recording · outputs.
+   - **CBR (constant)**: the bitrate you set is never lowered, also when the internet gets slower. If the encoder can't do CBR, it sends max-capped VBR and tells you.
 5. Press **STREAM**. If a problem is found, the Pre-flight Check appears first and you choose whether to start anyway.
 
 <img src="../../screenshots/2.8.2/02-platform-list-en.png" width="640" alt="Platform list">

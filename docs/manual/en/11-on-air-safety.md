@@ -69,6 +69,16 @@ Sometimes macOS widget helpers (live widgets such as deliveries and sports score
 
 <img src="../../screenshots/2.9.0/healthbanner-en.png" width="640" alt="System health banner">
 
+## Keep the Mac's appearance on Dark
+
+**Why:** when the Mac changes between light and dark, it redraws every open window at once, and 1–4 pictures on air can come late. With the appearance on **Auto** this happens at sunrise and sunset, also during a show.
+
+1. Look at **Settings › Engine › Mac appearance** for the present state.
+2. If it says Auto, click **Open Settings** and choose **Dark** in macOS Appearance.
+
+- On Auto, the **Pre-flight Check** shows it as a warning too. If nothing else is wrong, it opens for it only once after HongMix starts.
+- HongMix's own windows are always dark, whatever the Mac uses. HongMix never changes the Mac's setting.
+
 ## Signal loss and failover
 
 Set a **Backup input** for every live input (input settings › General › **Signal Loss / Failover**, [Chapter 3](03-inputs.md#signal-loss-and-backup)).

@@ -2,6 +2,30 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.6 — Streams on a slow line, SRT and cameras
+
+_2026-12-29_
+
+**Changed**
+- **Slow internet:** when the line gets slower than a stream's bitrate, a VBR stream now lowers its picture quality instead of skipping pictures, and raises it again slowly afterwards. HongMix never lowers the bitrate of a CBR stream and tells you when the line is too slow. Recordings and other streams stay as they are. In our tests an RTMP stream set to 12 Mbps VBR lost 0 pictures on a 6 Mbps line at 720p60 (at 1080p, some can be skipped at the moment the line gets slower); before, it lost about a third. Turn it off in Settings › Engine › Recording · outputs to keep VBR streams fixed too.
+- **SRT** streams work the same way. The picture can still break up for about a second when the line gets slower. UDP and streams delayed by more than 30 seconds keep their bitrate. If the line is too slow even for the lowest quality, HongMix now says so. Before, it showed nothing while the picture broke up at the other end.
+- **STREAM button:** it blinks orange and says “Slow internet” when the internet is slower than the bitrate, or “Disconnected” when the connection is lost. A normal stream stays red.
+- **Cameras and capture cards:** pictures that arrive unevenly over USB are now shown in order. The picture can be one frame later. This is worked out by calculation, not yet measured with a real camera. If you turned “Input frame sync” off yourself, it stays off.
+- **Mac appearance:** when the Mac changes between light and dark, 1–4 pictures on air can come late. HongMix's windows now always stay dark, and if the Mac is set to Auto, the **Pre-flight Check** and Settings › Engine tell you, with the reason.
+
+**Fixed**
+- **Stream bitrate:** RTMP and SRT streams used only 60–70 % of the bitrate you set. With a lot of motion they now use all of it, so a stream can take more data than before. For a second after a sudden change of picture it can go above the setting, so leave some room on your line.
+- **CBR over SRT:** receivers that follow the stream’s own clock, such as VLC, no longer throw pictures away when the picture suddenly gets busy. In our 40-second test VLC threw away 153 pictures before and 7 now, the same as with VBR. CBR streams over SRT and UDP are no longer filled up with empty data. If your equipment needs a constant data rate, test it first.
+- **SRT in:** a picture no longer stands for one frame too long now and then when the sender sends its sound in lumps.
+- **Internet that stops for a moment:** streams and recordings with the same settings share one encoder. When the internet stood still for about 2 seconds, that stream opened an encoder of its own and kept it until the end of the show. On a Mac with many outputs, another recording could then lose pictures. Now a stop of a few seconds is waited out and the stream goes on. After about 5 seconds it reconnects and shares the encoder again. On a line that stays slow, a stream still gets its own encoder, as before.
+- **When the Mac is busy for a moment:** a picture that is drawn late now uses the input picture that belongs to that moment, so recordings and streams hold a picture less often.
+- **External disks:** the controls no longer freeze when Replay starts recording while macOS is asking for access to the disk.
+- **Web pages from a file:** the controls no longer freeze while macOS is asking for access to the page's folder (Desktop, Documents, an external disk).
+- The connected time of a stream no longer starts again at 0 when a warning appears.
+
+**For experts**
+- A stream with a custom address (`srt://…`) and SRT inputs take more of SRT's own options: `inputbw`, `mininputbw`, `oheadbw`, `snddropdelay`, `rcvlatency`, `peerlatency`, `lossmaxttl`, `fc`, `sndbuf`, `rcvbuf`, `iptos`, `ipttl`.
+
 ## 3.0.5 — Stability, titles and sound
 
 _2026-12-27_

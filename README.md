@@ -20,6 +20,8 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.6 (2026-12-28)**: RTMP and SRT streams use the whole bitrate you set, and on a slow line VBR streams lower their quality instead of skipping pictures. SRT inputs no longer repeat a picture now and then, and uneven USB camera pictures are shown in order (not yet measured with a real camera). [What's new](CHANGELOG.md)
+>
 > **HongMix 3.0.5 (2026-12-27)**: fixes for stability, titles and sound. USB cameras no longer stay black, a slow disk no longer costs pictures, and network sources play in sync. Streams and recordings with the same settings are encoded once. DeckLink and UltraStudio support, missing from the 3.0.1 to 3.0.4 downloads, is back (**not tested with real hardware yet**). [What changed](CHANGELOG.md)
 >
 > **HongMix 3.0.4 (2026-12-25), hotfix**: **Update Now** installs new versions from inside HongMix, and the Pre-show Check no longer says "up to date" from an old check. Install 3.0.4 by hand once; later versions can update from inside.
@@ -30,7 +32,7 @@
 >
 > **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.5/HongMix-3.0.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.5/HongMix-3.0.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.5/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.5/hongmix-switcher-0.7.2.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.6/HongMix-3.0.6.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.6/HongMix-3.0.6.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.6/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.6/hongmix-switcher-0.7.2.tgz)
 
 ## 3.0.4: update with one button
 
@@ -377,7 +379,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.5** (latest release): fixes for stability, titles and sound, one encode for outputs with the same settings, DeckLink and UltraStudio support back (not tested with real hardware yet), Companion module 0.7.2.<br>
+> **3.0.6** (latest release): VBR streams on a slow line lower their quality instead of skipping pictures, SRT input and uneven cameras play evenly.<br>
+> **3.0.5**: fixes for stability, titles and sound, one encode for outputs with the same settings, DeckLink and UltraStudio support back (not tested with real hardware yet), Companion module 0.7.2.<br>
 > **3.0.4** (hotfix): update with one button from inside HongMix, and a correct "up to date" answer right after launch.<br>
 > **3.0.3**: a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.<br>
 > **3.0.2**: Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, Encoding Test with a question before too much, Frames lost and REC STOPPED notices, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests, Companion module 0.7.0.<br>
