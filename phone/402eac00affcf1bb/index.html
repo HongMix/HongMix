@@ -1,0 +1,1078 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<!-- hm-intercom-page v1 -->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta name="theme-color" content="#0d1015"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>HongMix</title>
+<link rel="icon" href="data:,"><link rel="apple-touch-icon" href="data:,">
+<!--sdk--><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kmI10y9yEGNUAb5Vu6ss6UwxuyvS+kJlbRBMNVKFZgM=' https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js; style-src 'sha256-oZkFT1+OJDyYng8wtFP8TPJs0rrIdn7AJiBCVoYNFVY='; img-src data:; connect-src wss://wss.vdo.ninja https://turnservers.vdo.ninja; base-uri 'none'; form-action 'none'">
+<script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js" integrity="sha384-iXIABSAjT3iB+DUdaYjt8O02v1Qnggw0AevOH7rex+pKdKkhGEpgK18V796ri4Tf" crossorigin="anonymous"></script>
+<style>
+/* The look, all in one place. Blue = someone talks here, red = on air only, green = next only, yellow = someone calls only. */
+:root{--bg:#0d1015;--text:#eef1f5;--dim:#94a0ae;--faint:#8d99a8;--btn:#1a1f27;--btn-text:#cfd6df;--card:#151a21;--tile:#262c36;--key:#242b35;--push:#1b212a;--line:#323a46;
+--air:#e5383b;--air-a:#f0474a;--air-b:#c9282c;--next:#1fa35b;--next-a:#27b468;--next-b:#167a44;--idle-a:#27303b;--idle-b:#1a2028;
+--talk:#2b86ff;--talk-a:#3b93ff;--talk-b:#1a63d6;--talk-ring:#2b86ff38;--say:#5cc8ff;--call:#ffc53d;--call-ink:#201600;--light:#e9edf2;--ink:#10141a;--ok:#35c977;--hear:#173a2b;--hear-ink:#74dca3;--deaf:#1d232b;--deaf-ink:#8590a0;--bell:#1f252e;--bell-ink:#c9d1db;--lost:#e08a2e;--ok-text:#9fd9b8;--track:#2b323d;--fill:#7f8b9a;
+--full-p:#e02429;--full-n:#12994f;--full-i:#1c232c;--full-u:#4a525e;--full-x:#c9691a;--join:#1d6e50;--off:#5a2326;--off-ink:#ffb3b5;
+--t:max(12px,env(safe-area-inset-top));--b:max(12px,env(safe-area-inset-bottom));--l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right))}
+*{box-sizing:border-box}
+/* Sizes follow the window, not the device: em in @media and rem below follow the browser's text size, so 200 % text
+   gets the layout of a window half as wide. Phone upright is the base; then sideways, tablet upright, wide, computer. */
+html,body{word-break:keep-all;overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--text);-webkit-text-size-adjust:100%}
+body{font:.9375rem/1.4 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",Roboto,"Segoe UI",sans-serif;padding:var(--t) var(--r) var(--b) var(--l);overscroll-behavior-y:none}
+main{max-width:460px;margin:0 auto}
+[hidden]{display:none!important}
+.defs{position:absolute}
+button,select,input[type=text]{color:var(--text);background:var(--btn);border:0;border-radius:16px;min-height:52px;font:inherit;padding:8px 16px;width:100%}
+input[type=text],select{font-size:1rem;box-shadow:inset 0 0 0 1.5px var(--line)}
+button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overflow-wrap:anywhere;cursor:pointer;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+svg{pointer-events:none;width:21px;height:21px;vertical-align:-5px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.go,.all{background:var(--light);color:var(--ink);border-radius:20px;min-height:64px;font-size:1.1875rem;font-weight:800}.go{background:var(--join);color:#fff}
+.q{color:var(--dim);font-size:.875rem}.wa{font-size:.875rem;font-weight:600}.wa:empty,p.q:empty{display:none}
+h1{font-size:1.75rem;font-weight:800;margin:16px 0 0}h2{font-size:1.5625rem;font-weight:800;margin:6px 4px 0;line-height:1.25}
+label,.lb{display:block;margin:14px 4px 7px;font-size:.8125rem;font-weight:600;color:var(--dim)}.sp{height:16px}
+/* pages before the talk screen: the green key stays at the bottom */
+.pg{display:flex;flex-direction:column;min-height:calc(100vh - var(--t) - var(--b));min-height:calc(100dvh - var(--t) - var(--b))}.pg>p{margin:6px 4px 10px}
+.wf{position:sticky;bottom:0;z-index:1;margin-top:auto;padding:18px 0 var(--b);margin-bottom:calc(-1*var(--b));background:linear-gradient(#0d101500,var(--bg) 18px)}.wf p{margin:0 4px 10px}
+#sFirst{text-align:center}#sFirst img{width:min(150px,30vh);border-radius:34px;margin:auto auto 0}#sFirst #fSub{font-size:1rem;margin-bottom:auto}#sFirst .go{margin-top:20px}
+.quiet{background:none;color:var(--dim);font-size:.875rem;margin-top:10px}
+/* choosing: a number, a microphone, where to listen */
+.list{display:grid;gap:9px}.pk{display:flex;align-items:center;gap:14px;text-align:left;background:var(--card);border-radius:18px;padding:11px;min-height:84px}.pk .n{width:62px;height:62px;font-size:min(2.0625rem,40px)}.pk .n.n3{font-size:min(1.625rem,30px)}
+.pk .tx{flex:1;min-width:0}.pk b{display:block;font-size:1.125rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere}.pk .q{font-size:.8125rem;font-weight:500;overflow-wrap:anywhere}.pk em,.dv em{font-style:normal;font-size:.8125rem;font-weight:700;padding-right:6px;flex:none}
+.pk[aria-pressed=true],.dv[aria-pressed=true]{background:var(--light);color:var(--ink)}.pk[aria-pressed=true] .n{background:var(--ink);color:#fff}.pk[aria-pressed=true] .q{color:#586270}
+.dl{display:grid;gap:7px}.dv{display:flex;align-items:center;gap:12px;text-align:left;background:var(--card);border-radius:15px;min-height:50px;padding:11px 14px;font-size:1rem}.dv span{flex:1;min-width:0;overflow-wrap:anywhere}
+.wide{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--tile);border-radius:15px;margin-top:10px}
+#wOwn{display:grid;grid-template-columns:minmax(84px,1fr) 2.4fr;gap:0 10px}#wOwn label{margin-top:10px}
+@media (max-height:26em){.wf{position:static}}@media (max-width:15em){.pk{flex-wrap:wrap}}
+#tAgain,#wBack,#wSound{margin-top:10px}
+.pv{text-align:left;margin-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:.8125rem}.pv p{margin:10px 0}.pv summary{min-height:44px;padding:12px 0;cursor:pointer;color:var(--btn-text)}
+.meter{height:10px;background:var(--track);border-radius:9px;margin:0 0 4px;overflow:hidden}.meter div{height:10px;width:0;background:var(--ok);border-radius:9px}
+/* talk screen */
+#sAir{display:flex;flex-direction:column;gap:12px;min-height:calc(100vh - var(--t) - var(--b));min-height:calc(100dvh - var(--t) - var(--b))}
+.bar{display:flex;align-items:center;gap:8px;min-height:44px}.bar img{width:34px;height:34px;border-radius:9px}.bar b{font-size:1rem;font-weight:700}
+.bar .ic{margin-left:0}.link{white-space:nowrap;flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:.75rem;line-height:1.2;color:var(--ok-text);font-weight:600}.link:before{content:"";flex:none;width:7px;height:7px;border-radius:9px;background:var(--ok)}
+.link.bad{color:var(--dim)}.link.bad:before{background:var(--dim)}
+.ic{width:44px;min-height:44px;padding:0;border-radius:14px;color:var(--btn-text);flex:none}.ic svg{vertical-align:middle}.ic[aria-pressed=true]{background:var(--off);color:var(--off-ink)}
+.note,.card{background:var(--btn);border-radius:16px;padding:12px 14px;font-size:.875rem;font-weight:600}.card{font-size:.9375rem;margin-bottom:8px}.card .wa{color:var(--dim)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.two button{background:var(--key);min-height:48px;padding:8px 14px}.two .go{background:var(--light);font-size:.9375rem;border-radius:16px}
+#aAsk:empty{display:none}#aAsk .card:last-child{margin:0}
+.a{display:flex;flex-direction:column;gap:12px;min-width:0}
+.my{position:relative;display:flex;align-items:center;gap:12px;text-align:left;color:#fff;font-weight:500;background:var(--card);min-height:44px;padding:5px 12px;border-radius:14px}
+.my .no{font-weight:800;flex:none}.my .in{min-width:0}.my .ro,.my .who{overflow-wrap:anywhere}.pen{width:18px;height:18px;flex:none;opacity:.8}.ln{display:none}
+.dir .my .in{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}.dir .nm{display:contents}.dir .my .no{font-size:2rem;line-height:1}.dir .my .st{font-size:.8125rem;font-weight:800;background:#3a4452;color:#e8edf3;border-radius:8px;padding:4px 10px}.dir .my .ro{font-size:.875rem;font-weight:700}.dir .my .who{font-size:.8125rem;color:var(--dim)}
+.dir .my[data-t=p]{background:var(--air-b)}.dir .my[data-t=n]{background:var(--next-b)}.dir .my[data-t=p] .st{background:#fff;color:var(--air-b)}.dir .my[data-t=n] .st{background:#fff;color:var(--next-b)}.dir .my[data-t=p] .who,.dir .my[data-t=n] .who{color:#fff}
+.dir .my[data-t=u]{outline:2px dashed #5a6675;outline-offset:-3px}.dir .my[data-t=x]{outline:2px dashed var(--lost);outline-offset:-3px}.dir .my[data-t=x] .st{background:var(--lost);color:#160c00}.my:focus-visible{outline:3px solid var(--text)!important;outline-offset:2px}
+/* camera phone: the whole screen is the tally, the picture lies in it, the keys are in the dark sheet */
+html[data-tally=p],html[data-tally=p] body{background:var(--full-p)}html[data-tally=n],html[data-tally=n] body{background:var(--full-n)}html[data-tally=i],html[data-tally=i] body{background:var(--full-i)}html[data-tally=u],html[data-tally=u] body{background:var(--full-u)}html[data-tally=x],html[data-tally=x] body{background:var(--full-x)}
+#sAir.cam{position:relative;gap:8px;margin:calc(-1*var(--t)) calc(-1*var(--r)) calc(-1*var(--b)) calc(-1*var(--l));padding:var(--t) var(--r) var(--b) var(--l);min-height:100vh;min-height:100dvh}
+.cam .bar b,.cam .link{color:#fff}.cam .link:before{background:#fff}.cam .bar .ic{background:#0000003d;color:#fff}.cam .bar .ic[aria-pressed=true]{background:var(--off);color:var(--off-ink)}.cam #aNote{background:#0b0e12d9;z-index:1}
+.aa{display:contents}.cam .a{flex:1 1 0;min-height:200px;container:tally/size;position:relative;display:block}.cam .aa{display:flex;flex-direction:column;justify-content:center;height:100%}
+.cam .my{flex:1 1 0;min-height:44px;min-width:44px;background:none;padding:0;flex-direction:column;justify-content:center;gap:0;text-align:center;line-height:1.2;opacity:1;cursor:default}
+.cam .pen{display:none}.cam .in{display:contents}.cam .st{order:1;font-weight:800;font-size:min(46px,10vw);font-size:min(64px,11cqw,10cqh)}.cam .no{order:2;line-height:.92;letter-spacing:-.036em;font-size:min(34vh,60vw);font-size:min(54cqh,72cqw)}.cam .no.n3{font-size:min(24vh,36vw);font-size:min(44cqh,46cqw)}.cam .nm{order:3;font-weight:700;font-size:min(1.3125rem,24px);font-size:min(1.3125rem,7cqw,8cqh);margin-top:2cqh;max-width:100%}
+.cam .who:not(:empty):before{content:" · "}.cam .ro:empty+.who:before{content:""}.cam .no[hidden]+.in .ro{font-size:min(16vh,13vw);font-size:min(20cqh,13cqw)}
+/* with the picture: number and word above it … */
+.cam.pic .my{flex:none;flex-direction:row;justify-content:flex-start;gap:4cqw;text-align:left;padding:0 4px;margin-bottom:2cqh}.cam.pic .in{display:block}
+.cam.pic .no{order:0;font-size:min(168px,36cqw,(92cqh - 56.25cqw)*.9);line-height:.9}.cam.pic .no.n3{font-size:min(110px,24cqw,(92cqh - 56.25cqw)*.7)}.cam.pic .st{font-size:min(52px,11cqw,(92cqh - 56.25cqw)*.42);line-height:1.1;display:block}.cam.pic .nm{display:block;font-size:min(1.0625rem,5cqw,7cqh);margin-top:4px}.cam.pic .no[hidden]+.in .ro{font-size:inherit}
+.cam #aPic{flex:none;align-self:center;width:100%;width:min(100cqw,110cqh)}.cam .v{box-shadow:none;background:#000;border-radius:14px}
+.cam:not(.pic) #aPic{position:absolute;right:0;bottom:4px;width:auto}.cam #aOn{width:auto;background:#0b0e12b8;color:#fff;border-radius:12px;min-height:44px;font-size:.8125rem}.cam #aNoPic{color:#fff;flex:none}
+/* … or left of it where the room is wide */
+@container tally (min-aspect-ratio:3/2){
+.cam .no{order:0}.cam .my{flex-direction:row;gap:5cqw}.cam .in{display:block;text-align:left}.cam .no{font-size:min(92cqh,44cqw)}.cam .no.n3{font-size:min(60cqh,28cqw)}.cam .st{display:block;font-size:min(72px,10.5cqw,20cqh)}.cam .nm{display:block}.ln{display:block;font-size:.8125rem;font-weight:600;margin-top:8px}.cam #aNoPic{display:none}
+.cam.pic .aa{flex-direction:row;align-items:center}
+.cam.pic .my{flex:0 0 25cqw;height:100%;flex-direction:column;justify-content:center;text-align:center;gap:2cqh;padding:0;margin:0 2cqw 0 0}.cam.pic .in{text-align:center}.cam.pic .no{font-size:min(62cqh,30cqw)}.cam.pic .no.n3{font-size:min(34cqh,13cqw)}.cam.pic .st{font-size:min(44px,5.4cqw,14cqh)}.cam.pic .nm,.cam.pic .ln{display:none}.cam.pic .no[hidden]+.in .nm{display:block}
+.cam.pic #aPic{flex:none;width:min(73cqw,177cqh)}
+}
+/* the dark sheet with the keys */
+.sheet{display:contents}
+.cam .sheet{display:flex;flex-direction:column;gap:9px;position:relative;min-height:0;background:var(--bg);border-radius:28px 28px 0 0;padding:14px 14px var(--b);margin:4px calc(-1*var(--r)) calc(-1*var(--b)) calc(-1*var(--l))}
+.cam .foot{display:contents}.cam .rp{order:1;flex:none}.cam .push{order:2}.cam .rows{order:3}.cam .oth{order:4}.cam .keys{order:5}
+.cam .push{flex:none;flex-direction:row;height:112px;gap:14px;border-radius:22px;font-size:1.25rem}.cam .push svg{width:36px;height:36px}.cam .push small{display:none}
+.oth{display:flex;align-items:center;justify-content:center;gap:10px;background:#1c222b;border-radius:15px;min-height:46px;padding:10px;font-size:.9063rem;flex:none}.dir .oth,#aEd{display:none}
+#aEd{width:auto;align-items:center;gap:9px;background:#0000003d;color:#fff;border-radius:14px;min-height:44px;padding:8px 14px;font-size:.8438rem}
+.t{touch-action:none}
+.push{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:clamp(150px,24vh,196px);min-height:min-content;border-radius:30px;background:var(--push);box-shadow:inset 0 0 0 1.5px var(--line);font-size:1.375rem;font-weight:800;line-height:1.25;padding:12px}
+.push svg{width:54px;height:54px;stroke-width:1.6}.push small{font-size:.8125rem;color:var(--faint);font-weight:500}
+.push[aria-pressed=true]{background:linear-gradient(160deg,var(--talk-a),var(--talk-b));box-shadow:0 0 0 7px var(--talk-ring)}.push[aria-pressed=true] small{color:#fff}
+/* picture, its keys on it */
+.v{position:relative;width:100%;aspect-ratio:16/9;background:var(--push);border-radius:18px;overflow:hidden;box-shadow:0 0 0 2.5px var(--line);display:flex;align-items:center;justify-content:center;text-align:center;padding:12px 12px 56px;color:#c4ccd6}
+.v canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.dir .v{box-shadow:0 0 0 2.5px var(--air)}
+.live{position:absolute;left:10px;bottom:12px;max-width:40%;background:var(--air);color:#fff;border-radius:7px;font-size:.75rem;font-weight:800;padding:4px 9px;text-align:left}.cam .live{display:none}
+.vk{position:absolute;right:8px;bottom:8px;width:auto;min-height:44px;padding:4px 13px;border-radius:11px;background:#0b0e12c9;color:#fff;font-size:.8125rem}
+.no2{text-align:center;padding:6px 0}
+/* one person, everyone, Program sound */
+@media (max-width:21em){#aLive{display:none}}
+.rows{display:flex;flex-direction:column;gap:9px;min-width:0}
+.k{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:18px;padding:8px;min-width:0}
+.n{width:48px;height:60px;border-radius:13px;display:grid;place-items:center;font-size:min(1.6875rem,34px);font-weight:800;line-height:1;background:var(--tile);color:#dfe5ec;flex:none}.n.n3{font-size:min(1.375rem,23px)}.n svg{width:27px;height:27px}.li{width:44px;min-height:60px;padding:0;border-radius:13px;background:var(--hear);color:var(--hear-ink);flex:none}.li svg{vertical-align:middle}.li[aria-pressed=false]{background:var(--deaf);color:var(--deaf-ink)}
+.k[data-t=p] .n{background:var(--air);color:#fff}.k[data-t=n] .n{background:var(--next);color:#fff}.k[data-t=x] .n{background:none;box-shadow:inset 0 0 0 2px var(--lost);color:var(--lost)}.k[data-t=o] .n{background:none;box-shadow:inset 0 0 0 2px var(--line);color:var(--dim)}
+.k .tx{flex:1;min-width:0}.k b{display:block;font-size:1.0313rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere}.k .q{font-size:.7813rem;line-height:1.35;overflow-wrap:anywhere}.k .q.say{color:var(--say);font-weight:600}
+.vol{display:flex;margin:-13px 0 -17px}
+.vol input{-webkit-appearance:none;appearance:none;flex:1;min-width:44px;width:44px;height:44px;margin:0;cursor:pointer;touch-action:pan-y;border-radius:9px;--v:.75;background:linear-gradient(90deg,var(--fill) calc(7px + (100% - 14px)*var(--v)),var(--track) 0) center/100% 4px no-repeat}
+.vol input::-webkit-slider-runnable-track{height:44px;background:none}.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:15px;border-radius:9px;background:#e8edf3}
+.vol input::-moz-range-track{height:44px;background:none}.vol input::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:9px;background:#e8edf3}
+.k.deaf input{opacity:.4}
+.c{width:44px;min-height:60px;padding:0;border-radius:14px;background:var(--bell);color:var(--bell-ink);flex:none}.c.from{background:var(--call);color:var(--call-ink)}.c svg,.mic svg{vertical-align:middle}
+.mic{width:58px;min-height:60px;padding:0;border-radius:17px;background:var(--key);flex:none}.mic svg{width:25px;height:25px}.mic[aria-pressed=true]{background:var(--talk);box-shadow:0 0 0 5px var(--talk-ring)}
+/* bottom: a short message, who calls, talk to everyone */
+.foot{position:sticky;bottom:0;z-index:1;margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.foot.on{padding:20px 0 var(--b);margin-bottom:calc(-1*var(--b));background:linear-gradient(#0d101500,var(--bg) 20px)}
+.s{position:absolute;left:0;right:0;bottom:100%;margin:auto;width:fit-content;max-width:100%;background:var(--light);color:var(--ink);border-radius:12px;padding:8px 14px;font-size:.875rem;font-weight:700;text-align:center;pointer-events:none;overflow-wrap:anywhere}.s:empty{display:none}
+.rp{display:flex;align-items:center;gap:11px;text-align:left;background:var(--call);color:var(--call-ink);border-radius:18px;min-height:57px;padding:9px 16px;font-size:1rem;font-weight:800;line-height:1.25}.rp span{flex:1;min-width:0}.rp em{font-style:normal;background:var(--call-ink);color:var(--call);border-radius:10px;padding:7px 14px;font-size:.875rem;white-space:nowrap}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,32%);gap:9px}.all{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 10px}.duo .all{min-height:60px;font-size:1.0313rem}.all.cl{background:var(--tile);color:var(--text);font-size:.9063rem;gap:8px}.all[aria-pressed=true]{background:var(--talk);color:#fff;box-shadow:0 0 0 5px var(--talk-ring)}
+.keys{display:none;color:var(--faint);font-size:.75rem;text-align:center}
+@media (max-width:21em){.bar b{display:none}.k{gap:6px;padding:7px}.mic{width:50px}.n{width:42px}}
+/* very large text: the keys go below the name */
+@media (max-width:15em){.k{flex-wrap:wrap}.k .tx{flex:1 0 calc(100% - 104px);max-width:calc(100% - 104px)}.k .c,.k .mic{flex:1}}
+/* a mouse or trackpad: the keys are shown, and which target Space talks to */
+@media (hover:hover) and (pointer:fine){
+.keys{display:block}.k.sel{box-shadow:0 0 0 2px var(--faint)}.k .n,.k b{cursor:pointer}
+.ic:hover,.c:not(.from):hover,.mic:not([aria-pressed=true]):hover{background:#303946}
+}
+/* phone upright: the camera has two pages, tally with picture, and everyone else */
+@media (max-width:37.49em) and (min-height:31.25em),(max-width:29.99em){
+.cam:not(.ot) .k:not(:first-child):not(.hot){display:none}
+#sAir.ot{height:100vh;height:100dvh;min-height:0;overflow-y:auto;gap:6px}
+.ot .a{flex:none;min-height:0;container:none;padding-bottom:4px}.ot .aa{height:auto;flex-direction:row;align-items:center;gap:8px}.ot .no{order:0}.ot .oth svg{display:none}.ot #aPic,.ot #aNoPic,.ot .push,.ot .ln{display:none}.ot #aEd{display:flex}
+.ot .my,.cam.pic.ot .my{flex:1;min-width:44px;flex-direction:row;justify-content:flex-start;gap:14px;text-align:left;margin:0;padding:0}.ot .in{display:block}.ot .no,.cam.pic.ot .no{font-size:min(3.875rem,72px);line-height:1.2}.ot .no.n3,.cam.pic.ot .no.n3{font-size:min(2.75rem,54px)}.ot .st,.cam.pic.ot .st{display:block;font-size:min(1.625rem,34px)}.ot .nm,.cam.pic.ot .nm{display:none}.ot .no[hidden]+.in .nm{display:block}
+.ot .sheet{flex:1 1 auto;border-radius:0;margin-top:0;padding-top:10px}.ot .rows{flex:1 1 0;min-height:9.5rem;overflow-y:auto;overscroll-behavior:contain;gap:7px;padding:3px;margin:-3px}.ot .k{flex:none}.ot .rp{order:4}.ot .oth{order:5;min-height:52px;background:var(--tile)}
+}
+@media (max-width:21em){.ot .aa{flex-wrap:wrap}}
+/* very large text: nothing stays on top of the page */
+@media (max-height:26em) and (max-width:29.99em){.dir .foot{position:static}#sAir.ot{height:auto;overflow:visible}.ot .rows{flex:none;overflow:visible}}
+/* wider than a phone held upright */
+@media (min-width:37.5em),(max-height:31.24em) and (min-width:30em){
+body[data-page=Air] main{max-width:1800px}body[data-page=Air] main.full{max-width:none}
+.bar{gap:10px}.dir .foot.calling{display:grid;grid-template-columns:1fr 1fr}.dir .foot .rp{min-height:66px}.dir .foot .keys{grid-column:1/-1}
+}
+/* phone sideways, or any low window */
+@media (max-height:31.24em) and (min-width:30em){
+:root{--t:max(6px,env(safe-area-inset-top));--b:max(6px,env(safe-area-inset-bottom))}
+#sAir.dir{display:grid;gap:8px 12px;height:calc(100vh - var(--t) - var(--b));height:calc(100dvh - var(--t) - var(--b));min-height:0;overflow:hidden auto;padding:0 3px;margin:0 -3px;
+grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(110px,1fr) auto;grid-template-areas:"bar bar" "note note" "ask ask" "a rows" "foot foot"}
+#sAir.dir.nopic{grid-template-columns:minmax(0,34fr) minmax(0,66fr)}
+.dir .a{overflow-y:auto;padding:3px}.dir .rows{overflow-y:auto;overscroll-behavior:contain;padding:3px}
+.dir .foot{position:relative}.dir .foot.on{padding:0;margin:0;background:none}.duo .all,.dir .foot .rp{min-height:54px}
+#aAsk{max-height:40vh;overflow-y:auto}.card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:6px 10px}.card .two{grid-area:1/2/3/3;margin:0}
+#sFirst img{width:min(84px,22vh);border-radius:20px}#sFirst .go{margin-top:8px}h1{margin-top:8px}.pg .list{grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))}
+/* camera: number and picture on the color, a narrow column of keys; the other page keeps the tally on the left */
+#sAir.cam{display:grid;gap:0;height:100vh;height:100dvh;min-height:0;--side:174px;grid-template-columns:minmax(0,1fr) var(--side);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"a bar" "a sheet"}
+#sAir.cam.ot{--side:min(600px,66vw)}
+.cam .bar{display:none}.ot .bar{display:flex;background:var(--bg);margin:calc(-1*var(--t)) calc(-1*var(--r)) 0 0;padding:calc(var(--t) + 4px) var(--r) 4px 14px}
+.cam .a{min-height:0;margin-right:14px}.cam.ot .aa{flex-direction:column;gap:6px}.cam.ot .no{order:0}.ot .oth svg{display:none}.ot #aPic,.ot #aNoPic{display:none}.ot #aEd{display:flex;align-self:center;justify-content:center}.cam.ot .my,.cam.pic.ot .my{flex:1 1 0;flex-direction:column;justify-content:center;text-align:center;margin:0}.cam.ot .in{display:block;text-align:center}.cam.ot .no,.cam.pic.ot .no{font-size:min(42vh,50cqw,44cqh)}.cam.ot .no.n3,.cam.pic.ot .no.n3{font-size:min(28vh,34cqw,34cqh)}.cam.ot .st,.cam.pic.ot .st{display:block;font-size:min(30px,13cqw,14cqh)}
+.cam .sheet{border-radius:0;margin:calc(-1*var(--t)) calc(-1*var(--r)) calc(-1*var(--b)) 0;padding:calc(var(--t) + 8px) var(--r) calc(var(--b) + 6px) 14px;overflow-y:auto}.ot .sheet{margin-top:0;padding-top:4px}
+.cam:not(.ot) .push{flex:1 1 0;height:auto;min-height:90px;flex-direction:column;gap:6px;font-size:.9375rem;padding:8px}.ot .push{display:none}
+.cam:not(.ot) .rows{flex:none}.cam:not(.ot) .k{background:none;padding:0;gap:9px;flex-wrap:nowrap}.cam:not(.ot) .k:not(:first-child):not(.hot),.cam:not(.ot) .k .n,.cam:not(.ot) .k .tx,.cam:not(.ot) .k .mic{display:none}.cam:not(.ot) .k .c,.cam:not(.ot) .k .li{flex:1;min-height:50px}
+.cam:not(.ot) .k.hot:not(:first-child) .n{display:grid;height:50px}.cam:not(.ot) .k.hot:not(:first-child) .mic{display:block;flex:1;min-height:50px}.cam:not(.ot) .k.hot:not(:first-child) .c,.cam:not(.ot) .k.hot:not(:first-child) .li{display:none}
+.cam:not(.ot) .oth{font-size:.8125rem;padding:6px;gap:6px}.ot .rows{flex:1 1 0;min-height:76px;overflow-y:auto;overscroll-behavior:contain;padding:3px;margin:-3px;gap:7px}.ot .k{flex:none}
+}
+/* tablet upright, and half a tablet: everyone is on the same page */
+@media (min-width:37.5em) and (min-height:31.25em){
+.pg{padding-top:4vh}body:not([data-page=Air]) main{max-width:560px}body[data-page=Who] main{max-width:760px}.list{grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr))}
+.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));align-content:start}
+.dir .my .no{font-size:2.5rem}
+.cam .push{height:140px;font-size:1.625rem}.cam .push svg{width:52px;height:52px}.cam #aEd{display:flex;position:absolute;right:0;top:10px;z-index:1}.oth{display:none}
+#sAir.cam{height:100vh;height:100dvh;min-height:0;overflow-y:auto}.cam .sheet{flex:0 1 auto;max-height:56%}.cam .rows{overflow-y:auto;overscroll-behavior:contain;padding:3px;margin:-3px;min-height:84px}
+.duo .all{font-size:1.25rem;min-height:76px}.duo .all.cl{font-size:1.0625rem}.dir .foot .rp{min-height:76px;font-size:1.0625rem}
+.live{font-size:.875rem}.vk{font-size:.9375rem}
+}
+/* tablet sideways and computer: the picture (or the tally) takes the room on the left, the people scroll on the right */
+@media (min-width:64em) and (min-height:31.25em){
+#sAir{display:grid}#sAir.dir{height:calc(100vh - var(--t) - var(--b));height:calc(100dvh - var(--t) - var(--b));min-height:0}
+#sAir.dir{gap:12px 18px;overflow:hidden auto;padding:0 3px;margin:0 -3px;grid-template-columns:minmax(0,58fr) minmax(0,42fr);grid-template-rows:auto auto auto minmax(180px,1fr) auto;grid-template-areas:"bar bar" "note note" "ask ask" "a rows" "foot rows"}
+#sAir.dir.nopic{grid-template-columns:340px minmax(0,1fr)}.dir.nopic .foot.calling{display:flex}
+.dir .a{overflow-y:auto;padding:3px}.dir .rows{overflow-y:auto;overscroll-behavior:contain;padding:3px}.dir .v{max-height:100%}
+.dir .foot{position:relative;margin:0}.dir .foot.on{padding:0;margin:0;background:none}
+#aAsk{max-height:34vh;overflow-y:auto}.card{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,30%);align-items:center}.card .two{grid-area:1/2/3/3;margin:0}
+#sAir.cam{gap:0;overflow:hidden;--side:clamp(340px,34vw,520px);grid-template-columns:minmax(0,1fr) var(--side);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"bar sheet" "a sheet"}
+.cam .bar,.cam .a{margin-right:20px}
+.cam .sheet{max-height:none;border-radius:0;margin:calc(-1*var(--t)) calc(-1*var(--r)) calc(-1*var(--b)) 0;padding:calc(var(--t) + 6px) max(16px,var(--r)) calc(var(--b) + 6px) 16px}
+.cam .push{flex:0 0 clamp(130px,26vh,260px);height:auto;flex-direction:column}.cam .push svg{width:64px;height:64px}.cam .push small{display:block}.cam .rows{flex:1 1 0}
+}
+/* wide or low: a call and messages lie on the color, so nothing beside them moves */
+@media (min-width:64em) and (min-height:31.25em),(max-height:31.24em) and (min-width:30em){
+.cam .sheet{position:static}.cam .rp,.cam .s,.cam #aNote{position:absolute;z-index:2;left:0;right:calc(var(--side) + 14px)}.cam .rp{bottom:4px;width:auto}.cam .s{bottom:72px}.cam #aNote{top:0;margin:0}
+}
+@media (min-width:64em) and (min-height:31.25em){.cam #aNote{top:62px}}
+@media (max-height:31.24em) and (min-width:30em){.cam.ot .rp{position:static;width:100%;order:3;min-height:50px}.cam.ot .oth{min-height:44px}}
+@media (min-width:90em) and (min-height:31.25em){#sAir.dir{grid-template-columns:minmax(0,54fr) minmax(0,46fr)}}
+@media (min-width:106em) and (min-height:31.25em){#sAir.dir{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.bar{grid-area:bar}.dir #aNote{grid-area:note}#aAsk{grid-area:ask}.a{grid-area:a}.dir .rows{grid-area:rows}.dir .foot{grid-area:foot}.cam .sheet{grid-area:sheet}
+</style></head>
+<body>
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+<symbol id="micoff" viewBox="0 0 24 24"><path d="M9 9V6a3 3 0 0 1 6 0v5M5.500 11.500a6.500 6.500 0 0 0 10.500 5.100M18.500 11.500a6.500 6.500 0 0 1-.6 2.700M12 18v3M4 3l17 17"/></symbol>
+<symbol id="vol" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
+<symbol id="voloff" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6M10 19.500a2.200 2.200 0 0 0 4 0"/></symbol>
+<symbol id="head" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5.500A1.500 1.500 0 0 1 4 18.500zM20 14h-3v6h1.500a1.500 1.500 0 0 0 1.500-1.500z"/></symbol>
+<symbol id="crew" viewBox="0 0 24 24"><circle cx="9" cy="8.500" r="3.200"/><path d="M3 19c0-3.300 2.700-5.500 6-5.500s6 2.200 6 5.500M16 5.700a3.200 3.200 0 0 1 0 5.600M18 14.200c1.900.8 3 2.500 3 4.800"/></symbol>
+<symbol id="tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
+</defs></svg>
+<main>
+<section id="sFirst" class="pg"><img alt="HongMix" data-logo><h1 id="fTitle"></h1><p class="q" id="fSub"></p>
+<button class="go" id="fGo"></button><p class="q" id="fHint" aria-live="polite"></p><button class="quiet" id="fLeave" hidden></button>
+<details class="pv"><summary id="pvT"></summary><p id="pv1"></p><p id="pv2"></p><p id="pv3"></p><p id="pvV"></p></details></section>
+
+<section id="sWho" class="pg" hidden><div class="bar"><img alt="" data-logo><b data-name></b></div><h2 id="wTitle"></h2><p class="q" id="wSub"></p>
+<div id="wOwn"><label for="wNum" id="wNumL"></label><label for="wRole" id="wRoleL"></label><input type="text" id="wNum" inputmode="numeric" maxlength="3" autocomplete="off"><input type="text" id="wRole" maxlength="16" autocomplete="off"></div>
+<div id="wPick"><div class="lb" id="wListL"></div><div class="list" id="wList"></div></div>
+<div id="wNameBox"><label for="wName" id="wNameL"></label><input type="text" id="wName" maxlength="16" autocomplete="off"></div>
+<div class="wf"><p class="q" id="wSeen"></p><p class="wa" id="wErr" aria-live="polite"></p><button class="go" id="wGo"></button><button id="wBack"></button></div></section>
+
+<section id="sTest" class="pg" hidden><div class="bar"><img alt="" data-logo><b data-name></b></div><h2 id="tTitle"></h2>
+<div class="lb" id="tMicL"></div><div class="dl" id="tMic"></div><p class="wa" id="tNo"></p><button id="tAgain"></button>
+<div class="lb" id="tSay"></div><div class="meter"><div id="tBar"></div></div>
+<div class="lb" id="tOutL"></div><div class="dl" id="tOut"></div>
+<button class="wide" id="tPlay"><svg aria-hidden="true"><use href="#vol"/></svg><span id="tPlayT"></span></button><p class="q" id="tHint"></p>
+<div class="wf"><button class="go" id="tGo"></button><button class="quiet" id="tLeave"></button></div></section>
+
+<section id="sAir" hidden>
+<div class="bar"><img alt="" data-logo><b>HongMix</b><span class="link" id="aLink" aria-live="polite"></span>
+<button class="ic" id="aMic" aria-pressed="false"></button><button class="ic" id="aSnd" aria-pressed="false"></button><button class="ic" id="aHead"><svg aria-hidden="true"><use href="#head"/></svg></button></div>
+<div id="aNote" class="note" hidden></div><div id="aAsk"></div>
+<div class="a"><div class="aa">
+<button class="my" id="aMy"><span class="no" id="aNum"></span><span class="in"><span class="st" id="aSt" aria-live="polite"></span><span class="nm"><span class="ro" id="aRo"></span><span class="who" id="aWho"></span></span><span class="ln" id="aLn"></span></span><svg class="pen" aria-hidden="true"><use href="#pen"/></svg></button>
+<button id="aEd"><svg aria-hidden="true"><use href="#pen"/></svg><span id="aEdT"></span></button>
+<div id="aPic" hidden><div class="v" id="aV"><span id="aVt"></span><canvas id="aC" width="16" height="9"></canvas><div class="live" id="aLive"></div>
+<button class="vk" id="aOff"></button></div>
+<button id="aOn"></button></div><div class="no2 q" id="aNoPic" hidden></div>
+</div></div>
+<div class="sheet" id="aSheet"><button class="t push" id="aBig" aria-pressed="false"><svg aria-hidden="true"><use href="#mic"/></svg><span id="aBigT"></span><small id="aBigS"></small></button>
+<div class="rows" id="aRows"></div>
+<button class="oth" id="aOth" aria-expanded="false"><svg aria-hidden="true"><use href="#crew"/></svg><span id="aOthT"></span></button>
+<div class="foot" id="aFoot"><div class="s" id="aSay" aria-live="polite"></div><button class="rp" id="aRp" hidden><svg aria-hidden="true"><use href="#bell"/></svg><span id="aRpT"></span><em id="aRpA"></em></button><div class="duo" id="aDuo"><button class="t all" id="aAll" aria-pressed="false"><svg aria-hidden="true"><use href="#mic"/></svg> <span id="aAllT"></span></button><button class="all cl" id="aCall"><svg aria-hidden="true"><use href="#bell"/></svg> <span id="aCallT"></span></button></div><div class="keys" id="aKeys"></div></div></div>
+</section>
+</main>
+<audio id="ear" autoplay playsinline></audio>
+<script>
+'use strict';
+// HongMix intercom, the phone's page. One file, no address or key inside: those come after # in the invitation link.
+const E = id => document.getElementById(id);
+// Resources/AppIcon.png scaled to 256 px (sips), nothing redrawn
+const LOGO = 'data:image/png;base64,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';
+for (const i of document.querySelectorAll('[data-logo]')) i.src = LOGO;
+for (const l of document.querySelectorAll('link[rel$=icon]')) l.href = LOGO;
+const Q = new URLSearchParams(location.hash.slice(1)), U = new URLSearchParams(location.search);
+const par = k => Q.get(k) || U.get(k) || '';
+const ko = (par('lang') || navigator.language || 'ko').toLowerCase().startsWith('ko');
+document.documentElement.lang = ko ? 'ko' : 'en';
+const T = (k, e) => ko ? k : e;
+const home = ['localhost', '127.0.0.1'].includes(location.hostname);
+const relay = par('relay') === '1', lab = home && par('lab') === '1';          // test switches (INTERCOM-PROTOCOL.md)
+const VER = 1;
+
+// ---------------------------------------------------------------- words
+const W = {
+  p: T('방송 중', 'ON AIR'), n: T('다음', 'NEXT'), i: T('대기', 'STANDBY'), u: T('탈리 모름', 'TALLY UNKNOWN'), x: T('연결 끊김', 'DISCONNECTED'),
+  dir: T('감독', 'Director'),
+};
+// nothing is written to the page that is already there: an idle page costs next to nothing
+const text = (e, s) => { if (e.textContent !== s) e.textContent = s; }, put = (id, s) => text(E(id), s);
+const attr = (e, n, v) => { v = '' + v; if (e.getAttribute(n) !== v) e.setAttribute(n, v); };
+const cls = (e, c) => { if (e.className !== c) e.className = c; }, hide = (e, h) => { if (e.hidden !== h) e.hidden = h; }, off = (e, d) => { if (e.disabled !== d) e.disabled = d; };
+put('fTitle', T('HongMix 인터컴', 'HongMix Intercom')); put('fGo', T('시작', 'Start'));
+for (const e of document.querySelectorAll('[data-name]')) e.textContent = T('HongMix 인터컴', 'HongMix Intercom');
+put('wNumL', T('번호', 'Number'));
+put('wRoleL', T('역할', 'Role')); put('wNameL', T('이름 (안 적어도 됩니다)', 'Name (optional)')); put('wBack', T('그대로 두기', 'Keep as it is'));
+put('tTitle', T('이어폰과 마이크', 'Earphones and microphone')); put('tMicL', T('마이크', 'Microphone to talk with')); put('tSay', T('말해 보세요. 초록색 레벨이 움직이면 정상입니다', 'Speak: the green bar should move')); put('tOutL', T('스피커 / 이어폰', 'Listen on'));
+put('tAgain', T('마이크 다시 허용하기', 'Allow the microphone')); put('tPlayT', T('테스트 소리 재생', 'Play a test sound')); put('tGo', T('들어가기', 'Go in'));
+put('aOff', T('영상 끄기', 'Video Off')); put('aOn', T('영상 켜기', 'Video On')); put('aLive', W.p); put('aEdT', T('번호 변경', 'Change number')); put('aRpA', T('응답', 'Answer'));
+E('aHead').setAttribute('aria-label', T('이어폰과 마이크 고르기', 'Choose earphones and microphone')); E('aEd').setAttribute('aria-label', T('번호, 역할, 이름 편집', 'Change number, role, name')); put('aCallT', T('모두 호출', 'Call all'));
+E('aMic').setAttribute('aria-label', T('내 마이크 끄기', 'Mute my microphone')); E('aSnd').setAttribute('aria-label', T('소리 모두 끄기', 'Mute all sound'));
+
+// ---------------------------------------------------------------- memory of this device: id, name, volumes. Never the link's secrets
+let mem = {};
+try { mem = JSON.parse(localStorage.getItem('hm-intercom') || '{}') || {}; } catch (e) {}
+const keep = () => { try { localStorage.setItem('hm-intercom', JSON.stringify(mem)); } catch (e) {} };
+const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+if (!mem.dev) mem.dev = rnd(16);                                         // kept with the first setting
+let here = 5381n;                                                       // this room with this link: a short number, not the room itself
+for (const c of Q.get('r') + '/' + Q.get('s')) here = (here * 33n + BigInt(c.charCodeAt(0))) % (1n << 64n);
+here = here.toString(36);
+const was = (mem.rooms = mem.rooms || {})[here] || (mem.rooms[here] = { rows: {} });
+for (const k of Object.keys(mem.rooms).slice(0, -8)) if (k !== here) delete mem.rooms[k];
+
+// ---------------------------------------------------------------- pages
+/// `v` = what HongMix speaks, 0 = not known.
+const versions = v => T(`이 페이지(버전 ${VER})와 HongMix${v ? `(버전 ${v})` : ''}가 서로 맞지 않습니다. `, `This page (version ${VER}) and HongMix${v ? ` (version ${v})` : ''} do not match. `)
+  + (v > VER ? T('페이지를 새로고침하고, 그래도 같으면 새 초대 링크를 받으세요.', 'Reload the page; if that does not help, ask for a new invitation.')
+    : T('HongMix를 업데이트하고 새 초대 링크를 받으세요.', 'Update HongMix and ask for a new invitation.'));
+/// The color of a camera's whole screen, the browser's own bars too. '' = none.
+function tallyColor(t) { const d = document.documentElement; if ((d.dataset.tally || '') === t) return; if (t) d.dataset.tally = t; else delete d.dataset.tally; document.querySelector('meta[name=theme-color]').content = getComputedStyle(d).getPropertyValue(t ? '--full-' + t : '--bg').trim(); }
+let page = 'First', st = null, up = false, over = '';
+function show(p) { page = p; for (const s of ['First', 'Who', 'Test', 'Air']) E('s' + s).hidden = s !== p; feed(); showLevel(p === 'Test'); document.body.dataset.page = p; if (p !== 'Air') tallyColor(''); scrollTo(0, 0); draw(); }
+function stopWith(text, dead = false) {                                              // the end: nothing tries again by itself
+  over = text; starting = false; E('fGo').disabled = false; link.stop(); applyTalk(new Set());
+  put('fSub', text); put('fGo', T('다시 연결', 'Connect again')); put('fHint', ''); E('fGo').hidden = dead; E('fLeave').hidden = false; show('First');
+}
+const linkOK = ['r', 'k', 't'].every(k => /^[A-Za-z0-9]{16,64}$/.test(Q.get(k) || '')) && /^(open|dir|[0-9A-Fa-f-]{36})$/.test(Q.get('s') || '');
+const framed = self !== top;                                           // never inside another website
+/// Ends everything and removes what this device remembers, the invitation in the address too.
+let sure = -1e4;
+function leave(b) {
+  if (performance.now() - sure > 4000) { sure = performance.now(); put(b, T('한 번 더 누르면 나가고 지웁니다', 'Press again to leave and forget')); setTimeout(leaveWords, 4000); return; }
+  link.stop(); if (mic) { mic.onended = null; mic.stop(); mic = null; }
+  try { localStorage.removeItem('hm-intercom'); localStorage.removeItem('turnlist'); } catch (e) {}
+  history.replaceState(null, '', location.pathname + location.search + (ko ? '#left&lang=ko' : '#left&lang=en')); location.reload();
+}
+function leaveWords() { for (const b of ['fLeave', 'tLeave']) put(b, T('나가고 이 기기에서 지우기', 'Leave and forget this device')); }
+leaveWords(); for (const b of ['fLeave', 'tLeave']) E(b).onclick = () => leave(b);
+put('pvT', T('이 페이지와 개인정보', 'About this page and privacy'));
+put('pv1', T('소리는 이 기기와 HongMix 컴퓨터 사이를 암호화되어 오갑니다. 바로 연결되지 않으면 중계 서버를 거칩니다. 이 페이지는 아무것도 녹음하거나 저장하지 않습니다.',
+  'Sound travels encrypted between this device and the HongMix computer, directly or, if there is no direct way, through a relay server. This page records and stores no sound.'));
+put('pv2', T('이름, 번호, 역할, 마이크 이름은 HongMix로 가고, 이름은 인터컴에 있는 사람들에게 보입니다. 이 기기에는 이름, 역할, 소리 설정과 임의로 만든 기기 번호만 남습니다. “나가고 이 기기에서 지우기”를 누르면 지워집니다.',
+  'Your name, number, role and the name of your microphone go to HongMix; people in the intercom see your name. This device keeps only your name, role, sound settings and a random device number. “Leave and forget this device” removes them.'));
+put('pv3', T('연결을 만들 때 GitHub, Cloudflare, jsDelivr, VDO.Ninja, Google의 서버가 이 기기의 인터넷 주소를 봅니다. 초대 링크는 열쇠와 같습니다. 다른 사람에게 보내지 마세요.',
+  'To connect, servers of GitHub, Cloudflare, jsDelivr, VDO.Ninja and Google see the internet address of this device. The invitation link is a key: do not pass it on.'));
+put('pvV', T('인터컴 페이지 버전 ', 'Intercom page version ') + VER);
+
+// ---------------------------------------------------------------- sound: microphone, tones, meter
+let ac = null, mic = null, micErr = '', meter = null, talk = new Set(), micOff = !!was.micOff, sndOff = !!was.sndOff;
+async function openMic(id) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { micErr = T('이 화면에서는 마이크를 쓸 수 없습니다. 링크를 Safari나 Chrome에서 여세요.', 'No microphone here. Open the link in Safari or Chrome.'); return; }
+  const a = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  if (id) a.deviceId = { exact: id };
+  try {
+    if (mic) { mic.onended = null; mic.stop(); mic = null; }           // iPhone gives one microphone at a time
+    const s = await navigator.mediaDevices.getUserMedia({ audio: a });
+    mic = s.getAudioTracks()[0]; micErr = '';
+    mic.onended = () => { mic = null; setTimeout(() => openMic().then(devices), 500); };          // earphones went away
+    if (meter) meter.disconnect();
+    meter = ac.createMediaStreamSource(s); meter.connect(level);
+  } catch (e) {
+    mic = null;
+    if (id) return openMic();
+    micErr = e && e.name === 'NotAllowedError' ? T('마이크를 막았습니다: 듣기와 탈리만 됩니다', 'The microphone is blocked: listening and tally only')
+      : T('마이크를 찾지 못했습니다: 듣기와 탈리만 됩니다', 'No microphone found: listening and tally only');
+  }
+  feed(); tellSelf();
+}
+/// A device's name for people: numbered when the browser gives none or a technical one; without the USB numbers Chrome adds.
+function devName(label, kind, i) {
+  const s = (label || '').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '').trim();
+  return s && !/^(MediaStream|default$|communications$)|[0-9a-f]{12,}/i.test(s) ? s : (kind === 'audiooutput' ? T('스피커 / 이어폰 ', 'Output ') : T('마이크 ', 'Microphone ')) + i;
+}
+const micName = () => mic ? devName(mic.label, 'audioinput', 1) : '';
+async function devices() {
+  let l = []; try { l = await navigator.mediaDevices.enumerateDevices(); } catch (e) {}
+  const fill = (box, kind, cur, choose) => {
+    const d = l.filter(x => x.kind === kind && x.deviceId), names = d.map((x, i) => devName(x.label, kind, i + 1));
+    if (!d.some(x => x.deviceId === cur)) cur = d.length ? d[0].deviceId : '';
+    const sig = JSON.stringify([cur, names]); if (box.dataset.sig === sig) return d.length;
+    box.dataset.sig = sig;
+    box.replaceChildren(...d.map((x, i) => {
+      const b = icon(el('button', 'dv'), kind === 'audioinput' ? (/에어팟|이어폰|헤드|airpod|ear|head|buds/i.test(names[i]) ? 'head' : 'mic') : /스피커|speaker/i.test(names[i]) ? 'vol' : 'head'), t = el('span'), e = el('em'), on = x.deviceId === cur;
+      t.textContent = names[i]; e.textContent = on ? T('선택됨', 'Chosen') : ''; b.setAttribute('aria-pressed', on); b.append(t, e); b.onclick = () => choose(x.deviceId); return b;
+    }));
+    return d.length;
+  };
+  const n = fill(E('tMic'), 'audioinput', mic && mic.getSettings().deviceId, async id => { mem.mic = id; keep(); await openMic(id); devices(); });
+  hide(E('tMic'), !n || !mic); hide(E('tMicL'), !n || !mic);
+  // iPhone and iPad give no list here or do not let a page choose
+  const outs = E('ear').setSinkId ? fill(E('tOut'), 'audiooutput', E('ear').sinkId || 'default', async id => { mem.out = id; keep(); await listenOn(id); devices(); }) : 0;
+  hide(E('tOut'), outs < 2); hide(E('tOutL'), outs < 2);
+  put('tHint', (outs < 2 ? T('스피커 / 이어폰은 이 기기에서 바꿉니다. 아이폰·아이패드: 제어 센터, 안드로이드: 빠른 설정, 컴퓨터: 소리 설정. ', 'Where you listen is changed on this device. iPhone and iPad: Control Center, Android: Quick Settings, computer: sound settings. ') : '') + T('이어폰을 쓰면 소리가 울리지 않습니다.', 'Earphones keep the sound from echoing.'));
+  draw();
+}
+/// Where this device plays (Chrome, Edge, Firefox; where the browser cannot choose, the choice is not shown).
+async function listenOn(id) {
+  const e = E('ear'); if (!e.setSinkId || !ac) return;
+  try {
+    await e.setSinkId(id === 'default' ? '' : id);
+    if (ac.setSinkId) await ac.setSinkId(id === 'default' ? '' : id);
+    else if (id && id !== 'default') {                                 // Firefox: tones through an element of their own
+      if (!tones) { tones = new Audio(); toneTo = ac.createMediaStreamDestination(); tones.srcObject = toneTo.stream; }
+      await tones.setSinkId(id); tones.play().catch(() => {});
+    } else toneTo = tones = null;
+  } catch (x) {}                                                       // not plugged in now: the usual output
+}
+let level = null, tones = null, toneTo = null;
+let levelTimer = 0;
+function showLevel(on) {                                               // only while the sound page is open
+  clearInterval(levelTimer); if (!on || !level) return;
+  const buf = new Uint8Array(512);
+  levelTimer = setInterval(() => {
+    level.getByteTimeDomainData(buf);
+    let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+    E('tBar').style.width = mic ? Math.min(100, Math.sqrt(m / 128) * 110) + '%' : '0';
+  }, 80);
+}
+function startAudio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    level = ac.createAnalyser(); level.fftSize = 512;
+  }
+  ac.resume().catch(() => {});
+  E('ear').play().catch(() => {});
+}
+function tone(notes) {                                                 // [Hz, seconds] …
+  if (!ac) return;
+  let at = ac.currentTime + 0.02;
+  for (const [hz, s] of notes) {
+    if (hz) {
+      const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = hz;
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.25, at + 0.01); g.gain.setValueAtTime(0.25, at + s - 0.02); g.gain.linearRampToValueAtTime(0, at + s);
+      o.connect(g); g.connect(toneTo || ac.destination); o.start(at); o.stop(at + s);
+    }
+    at += s;
+  }
+}
+const shake = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+// ---------------------------------------------------------------- talking
+const open = () => talk.size > 0 && !micOff && !!mic && page !== 'Test';
+/// The track runs for the level bar of the sound page or while talking; only talking puts it into the connection.
+const feed = () => { if (mic) mic.enabled = page === 'Test' || open(); link.mic(); };
+function applyTalk(s) {
+  talk = s;
+  feed();
+  link.send({ t: 'talk', to: [...talk] });
+  draw();
+}
+const setTalk = (k, on) => { const s = new Set(talk); if (on) s.add(k); else s.delete(k); applyTalk(s); };
+function canTalk() {
+  if (!mic) { flash(micErr || T('마이크가 없습니다', 'No microphone')); return false; }
+  if (micOff) { flash(T('내 마이크가 꺼져 있습니다. 위의 마이크 버튼을 누르세요.', 'Your microphone is muted. Press the microphone button above.')); return false; }
+  return up;
+}
+/// Press = talk while held; a tap (under 250 ms) leaves the key open or closes it.
+let pressed = '';                                                      // the key held down now
+function talkKey(b, key) {
+  let before = false, at = 0, down = false;
+  const set = on => setTalk(key(), on);
+  b.addEventListener('pointerdown', e => {
+    if (e.button || down || !canTalk()) return;
+    try { b.setPointerCapture(e.pointerId); } catch (x) {}
+    select(key()); before = talk.has(key()); at = performance.now(); down = true; pressed = key(); set(true);
+  });
+  const end = keepIt => { if (!down) return; down = false; pressed = ''; set(keepIt && performance.now() - at < 250 ? !before : false); };
+  // let go outside the key: never left open
+  b.addEventListener('pointerup', e => { const q = b.getBoundingClientRect(); end(e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom); });
+  b.addEventListener('lostpointercapture', () => end(false));
+  b.addEventListener('focus', () => { if (b.matches(':focus-visible')) select(key()); });
+  b.addEventListener('pointercancel', () => end(false));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('click', e => { if (e.detail === 0 && canTalk()) set(!talk.has(key())); });       // keyboard, screen reader
+  held.push(() => end(false));
+}
+const held = [];                                                       // page hidden or window left: a held key is let go
+addEventListener('blur', () => { for (const f of held) f(); });
+
+// ---------------------------------------------------------------- keys of a computer: Space, digits, Esc
+const mouse = matchMedia('(hover:hover) and (pointer:fine)');
+let sel = '', spaceOn = '', typed = '', typedAt = 0;
+const chosen = () => rows.has(sel) ? sel : st && st.me.dir ? 'all' : 'dir';
+function select(k) { if (sel !== k) { sel = k; draw(); } }
+function letSpace() { if (!spaceOn) return; const k = spaceOn; spaceOn = ''; setTalk(k, false); }
+held.push(letSpace);
+function digit(d) {
+  const now = performance.now(); typed = now - typedAt < 900 ? (typed + d).slice(-3) : d; typedAt = now;
+  if (+typed === 0) return select('all');
+  const s = st && st.seats.find(x => x.num === +typed);
+  if (s && s.id !== st.me.seat) select(s.dir && !st.me.dir ? 'dir' : 's:' + s.id);
+  else flash(T(`${typed}번이 없습니다`, `There is no number ${typed}`));
+}
+addEventListener('keydown', e => {
+  const on = q => !!e.target.matches && e.target.matches(q);
+  if (page !== 'Air' || e.ctrlKey || e.metaKey || e.altKey || on('input[type=text],select,textarea')) return;
+  if (e.key === 'Escape') { for (const f of held) f(); typed = ''; if (talk.size) applyTalk(new Set()); }
+  else if (e.code === 'Space') {
+    if (on('button:not(.t)')) return;                                  // reached with Tab: Space presses that button
+    e.preventDefault();
+    if (e.repeat || spaceOn || !canTalk()) return;
+    spaceOn = chosen(); setTalk(spaceOn, true);
+  } else if (/^[0-9]$/.test(e.key) && !e.repeat && !spaceOn) digit(e.key);
+});
+addEventListener('keyup', e => { if (e.code === 'Space' && (spaceOn || e.target.matches && e.target.matches('.t'))) { e.preventDefault(); letSpace(); } });
+// a button pressed with the mouse does not keep the keyboard, else Space would press it again
+addEventListener('click', e => { const b = e.detail && page === 'Air' && e.target.closest && e.target.closest('button'); if (b) b.blur(); });
+let flashText = '', flashTimer = 0;
+function flash(s) { if (page === 'First') { starting = false; E('fGo').disabled = false; put('fHint', s); return; } flashText = s; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashText = ''; draw(); }, 3500); draw(); }
+
+// ---------------------------------------------------------------- the connection
+const enc = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+async function hmac(secret, text) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(text)));
+}
+/// Only descriptions sealed with the room's key: the handshake server must not be able to put in its own.
+function sealed(v) { const h = v._handleSDP; if (typeof h !== 'function') throw new Error('sdk'); v._handleSDP = m => typeof m.description === 'string' && m.vector ? h.call(v, m) : Promise.resolve(); }
+const cert = d => /a=fingerprint:(\S+ [0-9A-Fa-f:]+)/.exec(d.sdp)[1].toLowerCase();
+const nearby = a => !a || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.|::1$|fe80:|f[cd])|\.local$/i.test(a);
+
+/// Offers, answers and network addresses go together and packed. On a way of over half a second a new channel carries one packet per round
+/// at first (it takes the long way for a loss): unpacked, seven connections needed seconds just to be offered.
+const zip = async l => btoa(String.fromCharCode(...new Uint8Array(await new Response(new Blob([JSON.stringify(l)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())));
+async function unzip(z) {
+  const r = new Blob([Uint8Array.from(atob(z), x => x.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), d = new TextDecoder(); let s = '';
+  for (;;) { const x = await r.read(); if (x.done) break; s += d.decode(x.value, { stream: true }); if (s.length > 100000) { r.cancel(); return []; } }
+  const l = JSON.parse(s); return Array.isArray(l) ? l.slice(0, 100) : [];
+}
+
+const link = {
+  run: false, no: 0, tries: 0, vdo: null, hub: null, pc: null, lines: {}, hm: null, ok: false, path: '', rtt: null, timers: [], last: 0, sent: new Map(), pn: 0, lastN: 0,
+  start() { this.run = true; this.tries = 0; this.connect(); },
+  stop() { this.run = false; this.no++; this.close(); },
+  close() {
+    for (const t of this.timers) { clearTimeout(t); clearInterval(t); }
+    this.timers = [];
+    this.send({ t: 'bye' }, !this.run);
+    if (this.pc) { this.pc.onconnectionstatechange = null; this.pc.close(); }
+    view.close();
+    const v = this.vdo; this.vdo = null;
+    if (v) { try { Promise.resolve(v.disconnect()).catch(() => {}); } catch (e) {} }
+    this.wait = {}; this.zip = false; this.out = []; for (const k in this.next) this.next[k].close(); this.next = {};
+    this.pc = this.hm = this.hub = null; this.ok = false; this.path = ''; this.rtt = null; this.sent.clear(); this.lastN = 0; this.doubt = 0;
+    if (up) { up = false; shake([80, 60, 80]); }
+    if (st) { st.me.tally = 'u'; st.call = null; st.who = []; st.lead = []; for (const s of st.seats) { s.tally = 'u'; s.talk = false; } }       // nothing of before is shown as if it were now
+    if (talk.size) { talk = new Set(); feed(); }
+    draw();
+  },
+  /// Everything from the start: the same phone gets its place back without questions.
+  again(now) {
+    if (!this.run) return;
+    this.no++; this.close();
+    if (this.tries >= 4) put(page === 'First' ? 'fHint' : 'wSeen', T('HongMix를 찾지 못했습니다. 인터컴이 켜져 있는지, 초대 링크가 새것인지 확인하세요. 계속 다시 찾습니다.', 'HongMix was not found. Check that the intercom is running and the invitation is a current one. Still trying.'));
+    // during a show keep asking: the other network may be there any moment. Up to half a second by chance: a whole crew that lost the same network must not ask in the same moment
+    const n = this.tries++, wait = inside && n < 100 ? Math.min(n * 400, 1500) + Math.random() * 500 : now ? 0 : [0, 1, 2, 4, 8, 15][Math.min(n, 5)] * 1000 * (0.8 + Math.random() * 0.4);
+    this.timers.push(setTimeout(() => this.connect(), wait));
+  },
+  /// How long no word from the Mac means that this way is dead (it never says so itself).
+  limit() { return Math.min(5000, Math.max(2500, 1500 + 3 * (this.rtt || 0))); },
+  async connect() {
+    const me = ++this.no, mine = () => me === this.no && this.run;
+    this.last = performance.now();
+    if (typeof VDONinjaSDK === 'undefined') { flash(T('연결 프로그램을 내려받지 못했습니다. 인터넷을 확인하고 새로고침하세요.', 'Could not load the connection script. Check the internet and reload.')); return; }
+    const from = this.last, steps = this.steps = [], n = this.tries;
+    const step = this.step = s => { if (steps.length < 40) steps.push(s + ' ' + Math.round(performance.now() - from)); };      // how far a try got, in ms: for tests; no names or addresses
+    // each step has its time, else from the start: a try begun on a dead network never ends by itself. Every fourth try is a patient one for slow networks
+    const slow = n % 4 === 3 ? 3 : 1;
+    let due = 0; const within = ms => { clearTimeout(due); this.timers.push(due = setTimeout(() => { if (mine() && !this.ok) { step('given up'); this.failed = steps; this.again(true); } }, ms)); };
+    within(slow > 1 ? 4000 : 2500);                                  // the greeting of the server; longer would only wait on a network that is gone
+    const o = { password: Q.get('k'), salt: 'vdo.ninja', maxReconnectAttempts: 3 };
+    if (home && par('w')) o.host = par('w');
+    if (relay) o.forceTURN = true;
+    if (lab) { o.turnServers = false; o.stunServers = []; }
+    const v = this.vdo = new VDONinjaSDK(o), on = (n, f) => v.addEventListener(n, e => { if (mine()) f(e.detail || {}); });
+    sealed(v);
+    on('peerConnected', () => step('peer')); on('dataChannelOpen', d => { step('channel'); if (d.type === 'viewer') { this.hub = d.uuid; this.ahead(['m']); } });
+    on('dataReceived', d => { if (d.fallback) return; if (!this.hub) this.hub = d.uuid; if (d.uuid === this.hub) this.got(d.data).catch(() => {}); });
+    on('peerDisconnected', d => { if (d.uuid === this.hub && !(this.hm && this.hm.readyState === 'open')) this.again(); });
+    if (!lab && v._getICEConfiguration) v._getICEConfiguration().catch(() => {});                    // the relay list on the way already
+    try {
+      await v.connect(); if (!mine()) return;
+      step('server'); within(3500 * slow);                                    // the Mac's offer comes within a second, or this number is asked in vain
+      const seen = setInterval(() => { if (!mine()) clearInterval(seen); else if (v.connections.size) { clearInterval(seen); step('offer'); within(9000 * slow); } }, 100);
+      this.timers.push(seen);
+      await v.view(Q.get('r'), { audio: false, video: false });
+    } catch (e) { if (mine() && !this.hub) this.again(); }
+  },
+  signal(m) { try { if (this.vdo && this.hub) this.vdo.sendData(m, { uuid: this.hub, type: 'viewer' }); } catch (e) {} },
+  zip: false, out: [], turnIn: Promise.resolve(), turnOut: Promise.resolve(),
+  wire(m) {
+    if (!this.zip) return this.signal(m);
+    const no = this.no;
+    if (this.out.push(m) === 1) setTimeout(() => { const l = this.out.splice(0); this.turnOut = this.turnOut.then(async () => { const z = await zip(l); if (no === this.no) this.signal({ t: 'z', z }); }).catch(() => {}); }, 5);
+  },
+  send(m, last) {
+    if (!this.ok && !last) return;
+    if (this.hm && this.hm.readyState === 'open') { try { this.hm.send(JSON.stringify(m)); return; } catch (e) {} }
+    if (this.ok) this.signal(m);
+  },
+  async got(m) {
+    if (!m || typeof m !== 'object') return;
+    if (this.ok) this.last = performance.now();
+    if (m.t === 'hi') {
+      if (this.ok || this.proofNo === this.no) return;                     // once per connection
+      if (this.step) this.step('hi');
+      const asked = performance.now();
+      if (m.v !== VER) return stopWith(versions(+m.v));
+      const n = rnd(16), t = Q.get('t'), as = Q.get('s'), no = this.no; let f;
+      try { const pc = this.vdo.connections.get(this.hub).viewer.pc; f = cert(pc.remoteDescription) + '|' + cert(pc.localDescription); } catch (e) { return this.again(); }
+      this.proofNo = no; this.proof = '';                                // the certificates of both ends are in both proofs: nobody can sit in between
+      const mine = await hmac(t, 'm|' + n + '|' + m.n + '|' + f), p = await hmac(t, 'p|' + m.n + '|' + n + '|' + mem.dev + '|' + f);
+      if (no !== this.no) return;
+      this.proof = mine;
+      this.asked = asked; this.signal({ t: 'hello', v: VER, as, dev: mem.dev, n, p, z: typeof CompressionStream === 'function' ? 1 : undefined, seat: was.seat || undefined, name: mem.name || undefined });
+    } else if (m.t === 'welcome') {
+      if (this.ok || this.proofNo !== this.no || !/^[0-9a-f]{64}$/.test(this.proof)) return;       // nothing was asked yet
+      if (m.p !== this.proof) return stopWith(T('이 링크의 HongMix가 아닙니다', 'This is not the HongMix of this link'));
+      if (this.step) this.step('welcome');
+      if (performance.now() - this.asked > 150) this.ahead(['v0', 'v1', 'v2', 'v3', 'v4', 'v5']);
+      this.ok = true; this.tries = 0; this.last = performance.now(); this.rtt = null;
+      for (const k in was.rows) this.send({ t: 'row', k, on: was.rows[k].on, vol: was.rows[k].vol });
+      this.send({ t: 'mute', mic: micOff, snd: sndOff });
+      tellSelf();
+      if (page === 'Air') this.send({ t: 'enter' });
+      this.fresh = true; this.beat = performance.now();
+      this.timers.push(setInterval(() => this.watch(), 500));
+      this.ping();
+    } else if (m.t === 'no') {
+      const why = { ver: versions(0),
+        link: T('이 초대 링크는 더 이상 쓸 수 없습니다. 새 링크를 받으세요.', 'This invitation no longer works. Ask for a new one.'),
+        full: T('인터컴이 가득 찼습니다', 'The intercom is full'), idle: T('번호를 고르지 않아 연결을 끝냈습니다. 다시 연결을 누르세요.', 'No number was chosen, so the connection ended. Press Connect again.'), out: T('감독이 이 폰을 내보냈습니다. 다시 들어오려면 감독에게 말하세요.', 'This phone was hung up in HongMix. Ask the director to let it back in.'), moved: T('다른 창이나 기기에서 이 자리로 들어왔습니다', 'This place was opened in another window or device'), used: T('이 번호는 지금 다른 폰이 쓰고 있습니다. 그 폰에서 나가면 들어갈 수 있습니다.', 'Another phone is using this number now. You can come in once it has left.'),
+        end: T('HongMix에서 인터컴을 끝냈습니다', 'The intercom was ended in HongMix') };
+      stopWith(why[m.why] || why.end, m.why === 'link');
+    } else if (!this.ok) return;                                       // nothing else before the Mac has proved itself
+    else if (m.t === 'z') { const no = this.no; this.zip = true; this.turnIn = this.turnIn.then(() => unzip(m.z)).then(async l => { for (const x of l) if (no === this.no && x && (x.t === 'sdp' || x.t === 'ice')) await this.got(x).catch(() => {}); }).catch(() => {}); }
+    else if (m.t === 'sdp') await this.answer(m);
+    else if (m.t === 'ice') { const pc = m.pc === 'm' ? this.pc : this.lines[m.pc]; if (m.c && /^(m|v\d)$/.test(m.pc)) { if (pc && pc.remoteDescription) pc.addIceCandidate(m.c).catch(() => {}); else (this.wait[m.pc] ??= []).push(m.c); } }
+    else if (m.t === 'pong') { const s = this.sent.get(m.i); if (s) { this.rtt = Math.round(performance.now() - s); this.sent.clear(); if (this.doubt && m.i >= this.doubt) { this.doubt = 0; if (st) up = true; } draw(); } }
+    else if (m.t === 'state') { if (m.n > this.lastN) { this.lastN = m.n; gotState(m); } }
+    else if (this.ok) note(m);
+  },
+  wait: {}, next: {},
+  /// Connections the Mac will offer soon: made now, they have their place at the relays when the offer comes. On a long way that saves over a second.
+  ahead(l) { for (const k of l) if (!this.next[k]) try { this.next[k] = new RTCPeerConnection({ ...this.config(), iceCandidatePoolSize: 1 }); } catch (e) {} },
+  config() {
+    let ice = []; try { ice = this.vdo.connections.get(this.hub).viewer.pc.getConfiguration().iceServers || []; } catch (e) {}
+    return { iceServers: lab ? [] : ice, iceTransportPolicy: relay ? 'relay' : 'all' };
+  },
+  async answer(m) {
+    if (!m.d || m.d.type !== 'offer') return;
+    if (!/^(m|v\d)$/.test(m.pc)) return;
+    const q = m.pc, v = q !== 'm', no = this.no, pc = this.next[q] || new RTCPeerConnection(this.config()); delete this.next[q];
+    if (v) { if (this.lines[q]) this.lines[q].close(); this.lines[q] = pc; } else { if (this.pc) this.pc.close(); this.pc = pc; }
+    pc.onicecandidate = e => { if (e.candidate && no === this.no) this.wire({ t: 'ice', pc: q, c: e.candidate.toJSON() }); };
+    if (v) pc.ondatachannel = e => view.open(q, e.channel);
+    else {
+      pc.ontrack = e => { const a = E('ear'); a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => {}); };
+      pc.ondatachannel = e => {
+        const c = e.channel, ready = () => { this.hm = c; if (this.step) this.step('sound'); view.ask(); }; c.onopen = ready;
+        if (c.readyState === 'open') ready();
+        c.onmessage = x => { if (no === this.no) { try { this.got(JSON.parse(x.data)).catch(() => {}); } catch (y) {} } };
+      };
+      pc.onconnectionstatechange = () => {
+        const s = pc.connectionState;
+        if (s === 'failed') this.again(true);
+        else if (s === 'disconnected') this.timers.push(setTimeout(() => { if (this.pc === pc && pc.connectionState === 'disconnected') this.again(true); }, 2000));
+        draw();
+      };
+    }
+    await pc.setRemoteDescription(m.d);
+    if (!v) { const t = pc.getTransceivers()[0]; t.direction = 'sendrecv'; this.fed = undefined; this.mic(); }
+    await pc.setLocalDescription(await pc.createAnswer());
+    if (no !== this.no) return pc.close();
+    this.wire({ t: 'sdp', pc: q, d: { type: 'answer', sdp: pc.localDescription.sdp } });
+    for (const c of (this.wait[q] || []).splice(0)) pc.addIceCandidate(c).catch(() => {});
+  },
+  /// The microphone is in the connection only while a talk key is open, never on the sound page.
+  mic() { const t = this.pc && this.pc.getTransceivers()[0], m = open() ? mic : null; if (!t || this.fed === m) return; this.fed = m; t.sender.replaceTrack(m).catch(() => { this.fed = undefined; }); },
+  /// Twice a second: ask, and see whether answers come. After a sleep of this page first ask again.
+  watch() {
+    const now = performance.now(), slept = now - this.beat > 2500; this.beat = now;
+    // what was on screen before the sleep may be old: disconnected until an answer to a question asked now, talk off
+    if (slept) { if (this.ok) { this.doubt = this.pn + 1; up = false; if (talk.size) { talk = new Set(); feed(); } draw(); } const w = Math.max(1000, 2 * (this.rtt || 0) + 500); this.last = Math.max(this.last, now - this.limit() + w); this.timers.push(setTimeout(() => this.ping(), 350), setTimeout(() => this.watch(), w + 20)); return this.ping(); }        // two questions: one lost packet is no dead way
+    if (now - this.last > this.limit()) { if (this.step) this.step('silent'); this.cut = Date.now(); return this.again(true); }
+    if ((this.half = !this.half)) this.ping();
+  },
+  async ping() {
+    if (this.pc && (!this.path || this.pn % 5 === 0)) {
+      const r = await this.pc.getStats().catch(() => null);
+      if (r) {
+        let pair = null; const by = {};
+        r.forEach(x => { by[x.id] = x; });
+        r.forEach(x => { if (x.type === 'transport' && x.selectedCandidatePairId) pair = by[x.selectedCandidatePairId]; });
+        if (!pair) r.forEach(x => { if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') pair = x; });
+        const a = pair && by[pair.localCandidateId], b = pair && by[pair.remoteCandidateId];
+        if (a && b) this.path = a.candidateType === 'relay' || b.candidateType === 'relay' ? 'relay' : nearby(b.address || b.ip) ? 'local' : 'direct';
+      }
+    }
+    const i = ++this.pn; this.sent.set(i, performance.now());
+    this.send({ t: 'ping', i, to: [...talk] });
+  },
+};
+function tellSelf() { link.send({ t: 'st', mic: !!mic, away: document.hidden, dev: micName() }); draw(); }
+
+// back on screen, another network: look at once instead of waiting for the next silence
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { for (const f of held) f(); link.send({ t: 'st', mic: !!mic, away: true, dev: micName() }); return; }
+  wake(); if (ac) ac.resume().catch(() => {}); E('ear').play().catch(() => {});
+  if (mic && mic.readyState === 'ended') openMic().then(devices);
+  if (!link.run) return;
+  tellSelf();
+  if (link.ok) { link.beat = -1e6; link.watch(); } else { link.tries = 0; link.again(true); }       // an old try may hang on a network that is gone
+});
+const moved = () => { if (link.run) { link.tries = 0; link.again(true); } };
+addEventListener('online', moved);
+if (navigator.connection && navigator.connection.addEventListener) {
+  let kind = navigator.connection.type;
+  navigator.connection.addEventListener('change', () => { const k = navigator.connection.type; if (k !== kind) { kind = k; if (k !== 'none') moved(); } });
+}
+addEventListener('pagehide', () => { if (link.ok) link.send({ t: 'bye' }); });
+addEventListener('pageshow', e => { if (e.persisted && link.run) link.again(true); });
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', async () => { if (!ac || !link.ok) return; if (mem.out) await listenOn(mem.out); devices().then(tellSelf); });
+
+let lock = null, noWake = false;
+async function wake() {
+  if (page === 'First' && !link.run) return;
+  if (!navigator.wakeLock) { noWake = true; draw(); return; }
+  try { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); noWake = false; } catch (e) { noWake = !document.hidden; }
+  draw();
+}
+
+// ---------------------------------------------------------------- Program picture. Nothing waits for it: number, tally and talk come first
+const view = {
+  want: mem.pic !== false, asked: false, chs: {}, dec: null, half: new Map(), at: -1, key: false, codec: '', head: '', text: '', retry: 0, seen: 0,
+  can: typeof VideoDecoder !== 'undefined',
+  ask() {
+    const w = !!(page === 'Air' && this.can && link.ok && link.hm && st && st.pic && !this.retry && this.want);
+    if (!link.ok || w === this.asked) return;
+    this.asked = w; this.text = w ? T('화면을 기다리는 중', 'Waiting for the picture') : ''; this.seen = 0; this.half.clear(); this.at = -1;
+    link.send({ t: 'pic', on: w }); if (!w) this.drop();
+  },
+  drop(stay) { if (this.dec) { try { this.dec.close(); } catch (e) {} } this.dec = null; this.key = false; if (stay) return; const c = E('aC'); c.getContext('2d').clearRect(0, 0, c.width, c.height); },
+  close() { for (const l of Object.values(link.lines)) l.close(); link.lines = {}; this.chs = {}; this.asked = false; this.drop(); },
+  later() { clearTimeout(this.retry); this.retry = setTimeout(() => { this.retry = 0; this.ask(); draw(); }, 30000); this.asked = false; this.drop(); },
+  open(q, ch) { this.chs[q] = ch; ch.binaryType = 'arraybuffer'; ch.onmessage = e => { if (this.chs[q] === ch && this.asked) this.part(new Uint8Array(e.data)); }; },
+  /// The pieces come over several lines in any order (layout: hub page); the pictures go on in theirs, or from the newest full one.
+  part(u) {
+    if (u.length < 14 || !u[4]) return;
+    const v = new DataView(u.buffer, u.byteOffset), no = v.getUint16(1), i = u[3], n = u[4], g = Math.ceil(n / 6), size = v.getUint32(9);
+    if (i >= n + g || size > 4e6 || this.at >= 0 && (no - this.at - 1 & 0xffff) > 0x7fff) return;
+    let f = this.half.get(no); if (!f) { if (this.half.size > 90) this.half.clear(); this.half.set(no, f = { no, key: !!u[0], ms: v.getUint32(5), n, size, have: 0, parts: [] }); }
+    if (f.n !== n || f.size !== size || f.parts[i] || f.have === n) return;
+    f.parts[i] = u.subarray(13); if (i < n) f.have++;
+    const k = i < n ? i % g : i - n, spare = f.parts[n + k]; let gap = -1, gaps = 0;
+    if (spare) for (let j = k; j < n; j += g) if (!f.parts[j]) { gap = j; gaps++; }
+    if (gaps === 1) {                                                  // one lost on the way: made up from the others
+      const full = spare.length, b = spare.slice(0, gap === n - 1 ? size - (n - 1) * full : full);
+      for (let j = k; j < n; j += g) if (j !== gap) { const p = f.parts[j]; for (let x = Math.min(b.length, p.length); x--;) b[x] ^= p[x]; }
+      f.parts[gap] = b; f.have++;
+    }
+    if (f.have < n) return;
+    if (f.key) this.out(f);
+    for (let x; this.at >= 0 && (x = this.half.get(this.at + 1 & 0xffff)) && x.have === x.n;) this.out(x);
+  },
+  out(f) {
+    this.at = f.no; for (const n of this.half.keys()) if ((n - f.no - 1 & 0xffff) > 0x7fff) this.half.delete(n);
+    const d = new Uint8Array(f.size); let at = 0;
+    for (const p of f.parts.slice(0, f.n)) { if (at + p.length > f.size) return; d.set(p, at); at += p.length; }
+    this.frame(d, f.key, f.ms);
+  },
+  frame(d, key, ms) {
+    if (!this.key && !key) return;
+    try {
+      if (key) {
+        let c = '', h = this.head;
+        for (let i = 0; i + 6 < d.length && !c; i++) if (!d[i] && !d[i + 1] && d[i + 2] === 1 && (d[i + 3] & 31) === 7) { c = 'avc1.' + hex(d.slice(i + 4, i + 7)); let e = i + 4; while (e < d.length && e < i + 200 && (d[e] || d[e + 1] || d[e + 2] > 1)) e++; h = hex(d.slice(i + 3, e)); }
+        if (this.dec && this.dec.state === 'configured' && (!c || h === this.head)) c = '';
+        else if (!c) return;
+        if (c) {                                                       // the first one, or another encoder took over
+        this.drop(this.seen); this.codec = c; this.head = h;       // another size, too: the last picture stays until the next one
+        this.dec = new VideoDecoder({ output: f => { this.paint(f); }, error: () => { this.dec = null; this.key = false; link.send({ t: 'key' }); } });
+        this.dec.configure({ codec: c, optimizeForLatency: true });
+        }
+      }
+      if (!this.dec) return;
+      if (this.dec.decodeQueueSize > 8) { this.key = false; link.send({ t: 'key' }); return; }     // the phone is behind
+      this.key = true;
+      this.dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: ms * 1000, data: d }));
+    } catch (e) { this.dec = null; this.key = false; }
+  },
+  paint(f) {
+    const c = E('aC'); if (c.width !== f.displayWidth || c.height !== f.displayHeight) { c.width = f.displayWidth; c.height = f.displayHeight; }
+    c.getContext('2d').drawImage(f, 0, 0); f.close();
+    if (!this.seen) { this.seen = 1; this.text = ''; draw(); }
+  },
+};
+const pick = on => { view.want = mem.pic = on; keep(); clearTimeout(view.retry); view.retry = 0; view.ask(); draw(); };
+E('aOff').onclick = () => pick(false); E('aOn').onclick = () => pick(true);
+
+// ---------------------------------------------------------------- what HongMix says
+let status = '', statusTimer = 0;
+function say(s) { status = s; clearTimeout(statusTimer); statusTimer = setTimeout(() => { status = ''; draw(); }, 4000); draw(); }
+function note(m) {
+  if (m.t === 'called') { tone([[880, .15], [0, .08], [880, .15], [0, .08], [1175, .25]]); shake([200, 100, 200, 100, 300]); }
+  else if (m.t === 'answered') { tone([[1175, .1], [1568, .16]]); { const n = m.dir ? W.dir : m.name; say(T(`${n} 응답함`, `${n} answered`)); }; }
+  else if (m.t === 'err') {
+    if (m.c === 'slow') { view.text = T('네트워크가 느려 영상만 껐습니다. 음성은 계속됩니다.', 'Slow internet: only the picture is off. Talk goes on.'); view.later(); draw(); return; }
+    if (m.c === 'busy') { view.later(); view.text = T('방송 컴퓨터의 부하가 높아 영상만 껐습니다. 음성은 계속됩니다.', 'The show computer is busy: only the picture is off. Talk goes on.'); draw(); return; }
+    if (m.c === 'nopic') { view.later(); view.text = T('지금은 화면을 볼 수 없습니다', 'No picture now'); draw(); return; }
+    const s = { taken: T('다른 사람이 쓰는 자리입니다', 'Someone else has this place'), dup: T('이미 있는 번호입니다. 다른 번호를 적으세요', 'That number exists. Enter another one'),
+      num: T('번호를 숫자로 적으세요', 'Enter a number (1–999)'), kept: T('감독이 그대로 두었습니다', 'The director kept it as it was'),
+      locked: T('번호와 이름은 HongMix에서만 바꿀 수 있습니다', 'Number and name can only be changed in HongMix'), dir: T('감독 자리는 감독 링크로만 들어갑니다', 'The director needs the director link') }[m.c];
+    if (s) { if (page === 'Who') { waiting = false; put('wErr', s); if (m.c === 'taken') { picked = st && st.me.seat || ''; fillSeats(); seen(); } } else flash(s); }
+  }
+}
+let waiting = false, inside = false;
+const whole = x => Number.isInteger(x) && x > 0 && x < 1000 ? x : null;
+function gotState(m) {
+  if (!m.me || typeof m.me !== 'object' || !Array.isArray(m.seats)) return;
+  m.me.num = whole(m.me.num); for (const s of m.seats) s.num = whole(s.num); if (m.call) m.call.num = whole(m.call.num);
+  st = m; up = !link.doubt; micOff = m.mic; sndOff = m.snd;
+  if (m.me.seat) { was.seat = m.me.seat; was.role = m.me.role; }
+  E('ear').muted = sndOff;
+  if (starting) begin();
+  if (!m.me.seat && page !== 'First' && page !== 'Who') { applyTalk(new Set()); who(); }           // the seat was deleted
+  else if (page === 'Who' && !E('wList').dataset.sig) who();                                       // the first answer from the Mac
+  else if (page === 'Who') { if (waiting && matches()) { waiting = false; next(); } else { fillSeats(); if (waiting && link.fresh) sendMe(); } }
+  link.fresh = false;
+  feed();
+  if (!m.pic && view.asked) { view.asked = false; view.drop(); }
+  view.ask(); draw();
+}
+
+// ---------------------------------------------------------------- number, role, name
+const wish = () => ({ seat: picked, num: E('wNum').value.trim(), role: E('wRole').value.trim(), name: E('wName').value.trim() });
+const seatOf = id => st && st.seats.find(s => s.id === id);
+let editing = false, picked = '';
+function who() {
+  editing = page === 'Air';
+  show('Who'); put('wErr', ''); waiting = false; delete E('wList').dataset.sig;
+  const own = !!(st && st.me.seat), free = !st || st.edit !== false;
+  picked = own ? st.me.seat : ''; fillSeats(); fields();
+  E('wName').value = (st && st.me.name) || E('wName').value || mem.name || '';
+  // coming in: the numbers first. Changing: one's own number, role and name first
+  if (editing) E('wOwn').after(E('wNameBox')); else E('wPick').after(E('wNameBox'));
+  put('wTitle', editing ? T('번호, 역할, 이름 편집', 'Change number, role, name') : own ? T('여기로 들어갑니다', 'This is your place') : T('몇 번 카메라인가요?', 'Which camera are you?'));
+  put('wSub', editing ? (free ? '' : T('번호와 이름은 HongMix에서만 바꿀 수 있습니다', 'Number and name can only be changed in HongMix')) : own ? T('아니면 맞는 초대 링크를 받으세요', 'If not, ask for the right invitation') : T('감독이 알려 준 번호를 누르세요', 'Tap the number the director gave you'));
+  put('wListL', editing ? T('다른 번호로 옮기기', 'Move to another number') : ''); hide(E('wListL'), !editing);
+  hide(E('wPick'), editing && !free); hide(E('wNameBox'), editing && !free); hide(E('wGo'), editing && !free);
+  hide(E('wBack'), !editing || !own); seen();
+}
+/// One large row per number: who has it, or that it is free. Somebody else's place cannot be taken.
+function fillSeats() {
+  if (!st) return;
+  const box = E('wList'), first = !editing && st.me.seat, l = st.seats.filter(s => first ? s.id === st.me.seat : true);
+  if (picked && !waiting) { const s = seatOf(picked); if (!s || !s.free && s.id !== st.me.seat) { put('wErr', T('방금 다른 사람이 들어간 번호입니다. 다른 번호를 누르세요', 'Someone else has just taken that number. Tap another one')); picked = st.me.seat || ''; } }
+  const sig = JSON.stringify([picked, l.map(s => [s.id, s.num, s.role, s.name, s.free])]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren(...l.map(s => {
+    const b = el('button', 'pk'), n = el('div', 'n' + (s.num > 99 ? ' n3' : '')), tx = el('div', 'tx'), t = el('b'), q = el('div', 'q'), e = el('em'), mine = s.id === st.me.seat, can = s.free || mine;
+    if (s.num != null) n.textContent = s.num; else icon(n, s.dir ? 'head' : 'crew');
+    t.textContent = s.role || (s.num != null ? T(s.num + '번', 'Number ' + s.num) : T('역할 없음', 'No role')); q.textContent = can ? (mine ? s.name || T('내 자리', 'My place') : T('비어 있음', 'Free')) : s.name || T('다른 사람', 'Someone else');
+    e.textContent = !can ? T('사용 중', 'In use') : s.id === picked ? T('선택', 'Chosen') : ''; b.disabled = !can; b.dataset.id = s.id; b.setAttribute('aria-pressed', s.id === picked);
+    b.onclick = () => { picked = s.id; put('wErr', ''); fillSeats(); fields(); const x = [...box.children].find(y => y.dataset.id === picked); if (x) x.focus({ preventScroll: true }); };
+    b.append(n, tx, e); tx.append(t, q); return b;
+  }));
+  if (!l.some(s => s.free || s.id === st.me.seat)) put('wErr', T('빈 자리가 없습니다. HongMix에서 번호를 추가해 달라고 하세요.', 'No free place. Ask for a number to be added in HongMix.'));
+  seen();
+}
+/// Number and role can be changed for one's own seat; another seat keeps its own.
+function fields() {
+  const s = seatOf(picked);
+  hide(E('wOwn'), !(editing && s && picked === st.me.seat && st.edit !== false));
+  if (s) { E('wNum').value = s.num == null ? '' : s.num; E('wRole').value = s.role; }
+  seen();
+}
+function seen() {
+  const w = wish(), s = seatOf(w.seat); off(E('wGo'), !s);
+  put('wSeen', editing && s && st.edit !== false ? T('이렇게 보입니다: ', 'You appear as: ') + (w.num ? w.num + ' · ' : '') + (w.role || s.role) + (w.name ? ' - ' + w.name : '') : '');
+  put('wGo', editing ? T('바꾸기', 'Change') : !s ? T('번호를 누르세요', 'Tap your number') : T('다음: 이어폰과 마이크', 'Next: earphones and microphone'));
+}
+const matches = () => { const w = wish(), m = st.me; return m.seat === w.seat && !editing || m.seat === w.seat && (m.num == null ? '' : '' + m.num) === w.num && m.role === w.role.replace(/\s+/g, ' ') || m.seat === w.seat && !m.wait && waiting === 'sent2'; };
+for (const i of ['wNum', 'wRole', 'wName']) {
+  E(i).oninput = () => { put('wErr', ''); seen(); };
+  E(i).onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { E(i).blur(); E('wGo').click(); } };          // the keyboard may cover the button
+}
+E('wGo').onclick = () => {
+  const w = wish(), s = seatOf(w.seat);
+  if (!s) return put('wErr', T('번호와 역할을 고르세요', 'Choose a number and role'));
+  if (w.num && !/^[1-9][0-9]{0,2}$/.test(w.num)) return put('wErr', T('번호를 숫자로 적으세요', 'Enter a number (1–999)'));
+  mem.name = w.name; keep(); put('wErr', '');
+  wanted = { t: 'me', name: w.name };
+  if (w.seat !== st.me.seat) wanted.seat = w.seat; else if (editing) { wanted.num = w.num ? +w.num : null; if (w.role) wanted.role = w.role; }
+  waiting = true; sendMe();
+};
+let wanted = null, meTimer = 0;
+/// The answer is a new state, an error, or a question to the director when the number is on air. Not connected at this moment: sent as soon as it is.
+function sendMe() {
+  clearTimeout(meTimer);
+  if (!link.ok) { put('wSeen', T('연결되면 바로 들어갑니다', 'You go in as soon as the connection is back')); return; }
+  if (wanted.seat && st.me.seat === wanted.seat) delete wanted.seat;
+  link.send(wanted);
+  const look = () => { if (page !== 'Who' || !waiting || !st || !link.ok) return; waiting = 'sent2'; if (st.me.wait || matches()) { waiting = false; next(); } else meTimer = setTimeout(look, 500); };
+  meTimer = setTimeout(look, 700);
+}
+E('wBack').onclick = () => show('Air');
+E('aMy').onclick = E('aEd').onclick = () => { if (up) who(); };
+function next() { if (page === 'Who' && editing) { show('Air'); return; } show('Test'); feed(); devices(); }
+
+// ---------------------------------------------------------------- buttons
+let starting = false;
+E('fGo').onclick = () => {
+  if (!linkOK || framed || starting) return;
+  if (over) { over = ''; intro(); }
+  keep(); startAudio();
+  starting = true; E('fGo').disabled = true; put('fHint', T('연결 중… 이 네트워크가 막혀 있으면 오래 걸릴 수 있습니다', 'Connecting… a restricted network can take longer'));
+  link.start(); wake();
+};
+/// HongMix has accepted the link: only now the microphone.
+async function begin() {
+  starting = false; put('fHint', T('마이크를 쓸지 물으면 “허용”을 누르세요', 'Press “Allow” when asked about the microphone'));
+  if (!mic) await openMic(mem.mic);
+  if (mem.out) await listenOn(mem.out);
+  E('fGo').disabled = false;
+  if (over || !st) return;
+  if (was.done && st.me.seat) enter(); else if (st.me.dir && st.me.seat) next(); else who();       // a director's link goes straight on
+}
+E('tAgain').onclick = async () => { await openMic(); devices(); };
+E('tPlay').onclick = () => { startAudio(); tone([[523, .3], [659, .3], [784, .5]]); };
+E('tGo').onclick = () => { was.done = true; keep(); enter(); };
+E('aCall').onclick = () => callOut('all', T('모두', 'everyone'));
+function enter() { inside = true; show('Air'); feed(); link.send({ t: 'enter' }); view.ask(); draw(); }
+const mute = () => { was.micOff = micOff; was.sndOff = sndOff; keep(); E('ear').muted = sndOff; feed(); link.send({ t: 'mute', mic: micOff, snd: sndOff }); draw(); };
+E('aMic').onclick = () => { micOff = !micOff; if (micOff) applyTalk(new Set()); mute(); };
+E('aSnd').onclick = () => { sndOff = !sndOff; mute(); };
+E('aHead').onclick = () => { show('Test'); applyTalk(new Set()); feed(); devices(); };
+talkKey(E('aBig'), () => 'dir'); talkKey(E('aAll'), () => 'all');
+E('aRp').onclick = () => {
+  const c = st && st.call; if (!c || !up) return;
+  link.send({ t: 'answer', id: c.id });
+  if (mic && !micOff) applyTalk(new Set([...talk, c.k])); else flash(mic ? T('내 마이크가 꺼져 있습니다. 위의 마이크 버튼을 누르세요.', 'Your microphone is muted. Press the microphone button above.') : micErr);
+};
+
+// ---------------------------------------------------------------- one row per person: listen, name, call, talk, volume
+const rows = new Map();
+const NS = 'http://www.w3.org/2000/svg';
+const icon = (b, i) => { const s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#' + i); s.append(u); b.replaceChildren(s); return b; };
+const el = (tag, c) => { const e = document.createElement(tag); if (c) e.className = c; return e; };
+function callOut(k, name) { if (!up) return; link.send({ t: 'call', to: k }); say(T(`${name} 호출했습니다`, `Called ${name}`)); }
+/// Drawing 26: listen, number with tally, name and volume, call, talk. Program sound cannot be called or talked to; a director calls and talks to everyone with the two keys at the bottom.
+function makeRow(k, dir) {
+  const e = el('div', 'k'), n = el('div', 'n'), tx = el('div', 'tx'), b = el('b'), q = el('div', 'q'), vol = el('div', 'vol'), L = icon(el('button', 'li'), 'vol'), v = el('input');
+  v.type = 'range'; v.min = 0; v.max = 100; vol.append(v); tx.append(b, q, vol); e.append(L, n, tx);
+  const none = k === 'pgm' || dir && k === 'all', c = none ? null : icon(el('button', 'c'), 'bell'), t = none ? null : icon(el('button', 't mic'), 'mic');
+  const r = { e, L, n, b, q, c, t, v, on: true, sign: '', drag: 0 };
+  const send = () => { was.rows[k] = { on: r.on, vol: +v.value }; keep(); link.send({ t: 'row', k, ...was.rows[k] }); };
+  L.onclick = () => { listens(r, !r.on); r.drag = Date.now(); send(); };
+  v.oninput = () => { v.style.setProperty('--v', v.value / 100); const now = Date.now(); if (now - r.drag > 100) { r.drag = now; send(); } };
+  v.onchange = () => { r.drag = Date.now(); send(); };
+  if (c) { c.onclick = () => callOut(k, r.name); e.append(c); }
+  if (t) { talkKey(t, () => k); e.append(t); }
+  n.onclick = b.onclick = () => { if (mouse.matches && k !== 'pgm') select(k); };
+  return r;
+}
+function listens(r, on) { if (r.on !== on) { r.on = on; icon(r.L, on ? 'vol' : 'voloff'); } attr(r.L, 'aria-pressed', on); }
+/// `sign`: a number, or the name of an icon. `word`: the tally in words, for screen readers.
+function drawRow(k, sign, big, sub, tally, name, speaks, word) {
+  const calls = up && st.call && st.call.k === k; if (calls && !speaks) sub = T('호출함', 'Calling');
+  const dir = st.me.dir; let r = rows.get(k); if (!r) rows.set(k, r = makeRow(k, dir));
+  r.name = name; text(r.b, big); text(r.q, sub); cls(r.q, speaks ? 'q say' : 'q');
+  if (r.sign !== sign) { r.sign = sign; if (/^\d+$/.test(sign)) { r.n.textContent = sign; r.n.className = sign.length > 2 ? 'n n3' : 'n'; } else { icon(r.n, sign); r.n.className = 'n'; } }
+  attr(r.n, 'role', 'img'); attr(r.n, 'aria-label', name + (word ? ', ' + word : ''));
+  attr(r.e, 'data-t', tally || 'i'); cls(r.e, 'k' + (mouse.matches && chosen() === k ? ' sel' : '') + (talk.has(k) ? ' hot' : '') + (r.on ? '' : ' deaf'));
+  const s = (st.rows && st.rows[k]) || { on: k !== 'pgm', vol: 75 };
+  if (Date.now() - r.drag > 800) { listens(r, s.on); if (+r.v.value !== s.vol || !r.drawn) { r.drawn = true; r.v.value = s.vol; r.v.style.setProperty('--v', s.vol / 100); } }
+  attr(r.L, 'aria-label', name + T(' 듣기', ': listen')); attr(r.v, 'aria-label', name + T(' 볼륨', ': volume'));
+  if (r.c) { cls(r.c, calls ? 'c from' : 'c'); attr(r.c, 'aria-label', name + T(' 호출', ': call')); off(r.c, !up); }
+  if (r.t) { attr(r.t, 'aria-pressed', talk.has(k)); attr(r.t, 'aria-label', name + T('에게 말하기', ': talk')); off(r.t, !up); }
+  return k;
+}
+
+// ---------------------------------------------------------------- drawing
+function intro() {
+  put('fGo', T('시작', 'Start'));
+  const parts = ['r', 'k', 's', 't'].some(k => Q.has(k)), left = Q.has('left');
+  put('fSub', framed ? T('이 페이지는 다른 사이트 안에서 쓸 수 없습니다. 초대 링크를 바로 여세요.', 'This page does not work inside another website. Open your invitation link directly.')
+    : linkOK ? was.role ? T(`${was.role} 자리로 다시 들어갑니다`, `Going back in as ${was.role}`) : T('인터컴에 초대받았습니다. 앱 설치 없이 바로 씁니다', 'You are invited to the intercom. No app to install')
+    : left ? T('나갔습니다. 이 기기에 기억한 것도 지웠습니다.', 'You have left, and this device has forgotten everything.')
+    : parts ? T('초대 링크가 잘렸거나 잘못되었습니다. 링크 전체를 다시 열거나 QR을 다시 찍으세요.', 'This invitation link is incomplete. Open the whole link again or scan the QR code again.')
+    : T('방송 스태프가 휴대폰, 태블릿, 컴퓨터로 감독과 말하고 탈리를 보는 페이지입니다.', 'Here a show crew talks to the director and sees tally, on a phone, tablet or computer.'));
+  put('fHint', linkOK ? T('시작을 누르면 연결한 뒤 마이크를 써도 되는지 묻습니다. 막으면 듣기와 탈리만 됩니다.', 'After you press Start, your browser asks to use the microphone. If you block it, you can still listen and see tally.')
+    : T('들어오려면 HongMix를 쓰는 사람에게 초대 링크나 QR을 받으세요.', 'To come in, ask the person running HongMix for an invitation link or QR code.'));
+  E('fGo').hidden = !linkOK || framed; E('fLeave').hidden = !linkOK || !(was.seat || mem.name);
+}
+/// 이 / 가 after a Korean word.
+const ga = w => { const x = w.charCodeAt(w.length - 1) - 0xAC00; return x >= 0 && x < 11172 ? x % 28 ? '이' : '가' : '이(가)'; };
+let askSig = '', others = false;
+/// A camera's second page, everyone else: the key, or a swipe up; back with a swipe down.
+{ let y = null;
+  const turn = to => { y = null; if (others !== to) { others = to; scrollTo(0, 0); draw(); } }, sheet = E('aSheet');
+  E('aOth').onclick = () => turn(!others);
+  sheet.addEventListener('touchstart', e => { y = e.touches.length === 1 && !e.target.closest('.t,input') && !(others && E('aRows').scrollHeight > E('aRows').clientHeight + 1 && e.target.closest('.rows')) ? e.touches[0].clientY : null; }, { passive: true });
+  sheet.addEventListener('touchmove', e => { if (y === null) return; const d = e.touches[0].clientY - y; if (d < -36) turn(true); else if (d > 36) turn(false); }, { passive: true });
+}
+
+function draw() {
+  if (page === 'Test') { put('tNo', micErr); hide(E('tAgain'), !!mic); hide(E('tLeave'), false); put('tGo', inside ? T('돌아가기', 'Back') : T('들어가기', 'Go in')); return; }
+  if (page === 'Who') { if (!st || !link.ok) { if (link.tries < 5 && !waiting) put('wSeen', T('연결 중…', 'Connecting…')); } else if (/^(연결 중|Connecting|HongMix)/.test(E('wSeen').textContent)) seen(); return; }
+  if (page !== 'Air') return;
+  const dir = !!(st && st.me.dir), me = st ? st.me : { num: null, role: was.role || '', name: mem.name || '' };
+  // no picture (off here, off in HongMix, or not possible here): its room goes to the numbers
+  const noPic = !view.can ? T('이 브라우저에서는 화면을 볼 수 없습니다. 말하기는 됩니다.', 'This browser cannot show the picture. Talk works.') : st && !st.pic ? T('HongMix에서 화면을 껐습니다', 'The picture is off in HongMix') : '', pic = !noPic && view.want;
+  cls(E('sAir'), dir ? pic ? 'dir' : 'dir nopic' : 'cam' + (pic ? ' pic' : '') + (others ? ' ot' : '')); cls(document.querySelector('main'), dir ? '' : 'full');
+  const L = E('aLink'), way = link.path === 'relay' ? T('중계 ', 'Relay ') : '';
+  put('aLink', up ? (link.rtt != null ? way + link.rtt + 'ms' : T('연결됨', 'Connected')) + (relay ? T(' · 테스트', ' · test') : '') : T('연결 중…', 'Connecting…')); cls(L, up ? 'link' : 'link bad');
+  for (const [b, off, i] of [[E('aMic'), micOff, 'mic'], [E('aSnd'), sndOff, 'vol']]) { if (b.dataset.i !== i + off) { b.dataset.i = i + off; icon(b, off ? i + 'off' : i); } attr(b, 'aria-pressed', off); }
+  const n = flashText || (!mic && micErr ? micErr : sndOff ? T('소리를 모두 껐습니다', 'All sound is off') : micOff ? T('내 마이크를 껐습니다', 'Your microphone is off') : noWake && !mouse.matches ? T('이 기기는 화면이 자동으로 꺼질 수 있습니다. 자동 잠금을 “안 함”으로 바꾸세요.', 'This device may turn its screen off. Set auto-lock to “Never”.') : '');
+  hide(E('aNote'), !n); put('aNote', n);
+  // my number and tally
+  const t = !up ? 'x' : me.tally || 'u';
+  const num = me.num != null, my = E('aMy');
+  tallyColor(dir ? '' : t); put('aLn', dir ? '' : E('aLink').textContent); off(my, !dir || !up);
+  const none = dir && !num && up;                                      // a director without a number has no tally
+  if (none) my.removeAttribute('data-t'); else attr(my, 'data-t', t); hide(E('aSt'), none); put('aSt', none ? '' : W[t]); put('aNum', num ? '' + me.num : ''); hide(E('aNum'), !num); cls(E('aNum'), num && me.num > 99 ? 'no n3' : 'no');
+  put('aRo', me.role || me.name || (dir ? W.dir : '')); put('aWho', [me.role ? me.name : '', none ? T('번호 없음', 'no number') : ''].filter(Boolean).join(' · ') + (me.wait ? T(' · 감독에게 묻는 중', ' · asking the director') : ''));
+  attr(my, 'aria-label', [none ? '' : W[t], num ? me.num : '', me.role, me.name].filter(x => x || x === 0).join(', ') + (dir ? '. ' + T('눌러서 번호, 역할, 이름 편집', 'Press to change number, role, name') : ''));
+  // questions for the director
+  const ask = (dir && up && st.ask) || [], sig = JSON.stringify(ask);
+  if (sig !== askSig) {
+    askSig = sig;
+    E('aAsk').replaceChildren(...ask.map(a => {
+      const c = document.createElement('div'); c.className = 'card';
+      const h = document.createElement('div'); h.textContent = T(`${a.name}: ${a.to}(으)로 바꾸려 합니다`, `${a.name} wants to change to ${a.to}`);
+      const w = document.createElement('div'); w.className = 'wa'; w.textContent = T(`지금 ${a.from} 방송 중입니다`, `${a.from} is on air now`);
+      const two = document.createElement('div'); two.className = 'two';
+      for (const ok of [true, false]) { const b = document.createElement('button'); b.textContent = ok ? T('바꾸기', 'Change') : T('그대로 두기', 'Keep'); if (ok) b.className = 'go'; b.onclick = () => link.send({ t: 'decide', id: a.id, ok }); two.append(b); }
+      c.append(h, w, two); return c;
+    }));
+  }
+  // picture: the same Program for everyone
+  hide(E('aPic'), !!noPic); hide(E('aNoPic'), !noPic || !dir && view.can); put('aNoPic', noPic);
+  hide(E('aV'), !pic); hide(E('aOn'), !!pic); put('aVt', view.text);
+  if (dir && pic) { const on = st ? [...new Set([me, ...st.seats].filter(s => s.num != null && s.tally === 'p' && (s === me || s.cam !== false || s.on || s.lost)).map(s => s.num))].sort((a, b) => a - b) : []; put('aLive', W.p + (on.length ? ' ' + on.slice(0, 4).join(', ') : '')); }
+  // rows
+  if (st) {
+    const l = [], spoken = T('말하는 중', 'Talking'), join = (...a) => a.filter(Boolean).join(' · ');
+    const who = up ? st.who : [], lead = up && Array.isArray(st.lead) ? st.lead : [];       // directors by HongMix's own mark, whatever anyone calls themself
+    const names = a => a.length > 2 ? T(`${a.slice(0, 2).join(', ')} 외 ${a.length - 2}명`, `${a.slice(0, 2).join(', ')} and ${a.length - 2} more`) : a.join(', ');
+    const hears = k => up && talk.has(k) && !micOff ? T('듣는 중', 'listening') : '';
+    if (dir) {
+      for (const s of st.seats) {
+        if (s.id === me.seat) continue;
+        const word = s.lost ? W.x : s.num != null ? W[s.tally] : '', state = s.lost ? W.x : !s.on ? T('미접속', 'Not in') : s.talk ? spoken : hears('s:' + s.id) || hears('all');
+        l.push(drawRow('s:' + s.id, s.num != null ? '' + s.num : 'head', s.role || s.name || W.dir, s.talk && s.on ? spoken : join(s.role ? s.name : '', state, s.on && !s.lost && s.num != null && s.tally === 'u' ? W.u : ''),
+          s.lost ? 'x' : !s.on && s.tally === 'u' ? 'o' : s.num == null ? 'i' : s.tally, s.num != null ? T(s.num + '번', 'number ' + s.num) : s.role || s.name, s.talk && s.on, word));
+      }
+      l.push(drawRow('mac', 'head', st.macName || 'HongMix', lead.length ? spoken : join(T('HongMix 창', 'HongMix window'), hears('mac') || hears('all')), '', 'HongMix', lead.length > 0));
+      l.push(drawRow('all', 'crew', T('모두', 'Everyone'), T('모두에게 하는 말 듣기', 'What is said to everyone'), '', T('모두', 'Everyone')));
+    } else {
+      l.push(drawRow('dir', 'head', W.dir, lead.length ? join(lead.length > 1 ? names(lead) : '', spoken) : hears('dir'), '', W.dir, lead.length > 0));
+      l.push(drawRow('all', 'crew', T('카메라 모두', 'All cameras'), hears('all') || T('감독도 함께 듣습니다', 'The director hears it too'), '', T('모두', 'Everyone')));
+      for (const s of st.seats) {
+        if (s.id === me.seat || s.dir) continue;
+        const state = s.lost ? W.x : !s.on ? T('미접속', 'Not in') : hears('s:' + s.id), name = s.num != null ? T(s.num + '번', 'number ' + s.num) : s.role || s.name;
+        l.push(drawRow('s:' + s.id, s.num != null ? '' + s.num : 'crew', s.role || s.name || name, s.talk && s.on ? spoken : join(s.role ? s.name : '', state), !up ? 'o' : s.lost ? 'x' : s.on ? 'i' : 'o', name, s.talk && s.on, s.lost ? W.x : ''));
+      }
+    }
+    l.push(drawRow('pgm', 'tv', T('방송 소리', 'Program sound'), T('누가 말하면 자동으로 작아짐', 'Lower while someone speaks'), '', T('방송 소리', 'Program sound')));
+    for (const [k, r] of rows) if (!l.includes(k)) { r.e.remove(); rows.delete(k); if (talk.has(k)) { const s = new Set(talk); s.delete(k); talk = s; } }
+    const box = E('aRows');
+    l.forEach((k, i) => { const e = rows.get(k).e; if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); });
+  }
+  const toDir = talk.has('dir'), toAll = talk.has('all');
+  put('aOthT', others ? T('탈리와 영상으로 돌아가기', 'Back to tally and video') : T('다른 사람과 말하기', 'Talk to others')); attr(E('aOth'), 'aria-expanded', others);
+  hide(E('aBig'), dir); off(E('aBig'), !up); attr(E('aBig'), 'aria-pressed', toDir); put('aBigT', toDir ? T('감독에게 말하는 중', 'Talking to the director') : T('감독에게 말하기', 'Talk to the director'));
+  put('aBigS', !toDir ? T('누르는 동안 말하기 · 짧게 누르면 켜 두기', 'Hold to talk · tap to keep it on') : pressed === 'dir' || spaceOn === 'dir' ? T('손을 떼면 꺼집니다', 'Let go to stop') : T('다시 누르면 꺼집니다', 'Tap again to stop'));
+  hide(E('aDuo'), !dir); off(E('aAll'), !up); off(E('aCall'), !up); attr(E('aAll'), 'aria-pressed', toAll); put('aAllT', toAll ? T('모두에게 말하는 중', 'Talking to everyone') : T('모두에게 말하기', 'Talk to everyone'));
+  const to = rows.get(chosen()), toName = to ? to.name : W.dir;
+  put('aKeys', T(`스페이스바를 누르는 동안 ${toName}에게 말하기 · 숫자: 번호 고르기 · 0: 모두 · Esc: 말하기 모두 끄기`,
+    `Hold Space to talk to ${toName} · digits: choose a number · 0: everyone · Esc: stop all talk`));
+  // the answer bar, only while someone calls
+  const c = up && st && st.call; hide(E('aRp'), !c); cls(E('aFoot'), 'foot' + (dir || c ? ' on' : '') + (c ? ' calling' : ''));
+  if (c) {
+    const s = /^s:/.test(c.k) && seatOf(c.k.slice(2)), n = c.dir ? W.dir : (s && s.role) || c.name || T('누군가', 'Someone');
+    put('aRpT', T(`${c.num != null ? c.num + '번 ' : ''}${n}${ga(n)} ${c.all ? '모두를 ' : ''}부릅니다`, `${c.num != null ? c.num + ' · ' : ''}${n} is calling${c.all ? ' everyone' : ''}`));
+  }
+  put('aSay', status);
+}
+intro(); show('First');
+</script>
+</body></html>
