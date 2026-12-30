@@ -169,6 +169,8 @@ final class HTTPAPIServer {
     var isRunning: Bool { listener != nil }
     /// Only the Talent Cue paths answer (the Backstage helper) — 2.8.5.
     var talentOnly = false
+    /// The satellites' own port: only SatelliteWeb answers, with its own keys (remote control may be off).
+    var satellites = false
 
     func start(port: UInt16) -> Bool {
         // 2.8.10: TCP keepalive + a 15-s drop for unacknowledged data, so a phone that left the Wi-Fi frees its
@@ -205,7 +207,7 @@ final class HTTPAPIServer {
     }
 
     private func handle(_ conn: NWConnection) {
-        guard APIAccess.permits(conn) else { conn.cancel(); return }
+        guard satellites || APIAccess.permits(conn) else { conn.cancel(); return }
         let full = APIAccess.fullAccess(conn)
         let peer = APIAccess.host(of: conn) ?? ""
         let slot = ObjectIdentifier(conn)
@@ -241,6 +243,12 @@ final class HTTPAPIServer {
             }
             let local = APIRules.localRights(peer: peer, headers: headers)      // 3.0.2: the header, not the address alone
             let path = target.split(separator: "?", maxSplits: 1).first.map(String.init)?.lowercased() ?? "/"
+            if self.satellites {
+                SatelliteWeb.answer(conn, path, APIProcessor.parseQuery(HTTPAPIServer.queryPart(target)), headers: headers,
+                                    body: data.range(of: Data("\r\n\r\n".utf8)).map { Data(data[$0.upperBound...]) } ?? Data(),
+                                    engine: self.engine) { self.reply(conn, $0, $1, $2, extra: "Cache-Control: no-store\r\n") }
+                return
+            }
             // 2.8.10: push updates (/events?page=remote|tally) are let in exactly like the JSON that page would poll
             let ssePage = path == "/events" ? (APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))["page"] ?? "").lowercased() : ""
             let authPath = path == "/events" ? (WebEvents.jsonPath(ssePage) ?? path) : path

@@ -13031,6 +13031,28 @@
   "safe": false
  },
  {
+  "name": "SatelliteTest",
+  "section": "Test hooks",
+  "params": "Value=state|on|off|code|pause=<name>|resume=<name>|remove=<name>|tools=<name>:<tool>+<tool>|operate=<name>|look=<name> · satellite: state|pair=<address>,<code>|unpair|folder=<path>|listen|drop|tool=<tool>",
+  "en": "Drives Satellites (on the host or on the satellite itself) and answers with the state (test hook).",
+  "ko": "위성 기능(진행 맥 또는 위성)을 조작하고 상태를 답합니다 (시험용).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "state|on|off|code|pause=<name>|resume=<name>|remove=<name>|tools=<name>:<tool>+<tool>|operate=<name>|look=<name> · satellite: state|pair=<address>,<code>|unpair|folder=<path>|listen|drop|tool=<tool>"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.7",
+  "safe": false
+ },
+ {
   "name": "StingerSettingsTab",
   "section": "Test hooks",
   "params": "Value=1–4",

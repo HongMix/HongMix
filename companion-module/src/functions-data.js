@@ -9189,6 +9189,21 @@ export default [
 		]
 	},
 	{
+		"name": "SatelliteTest",
+		"category": "System",
+		"en": "Drives Satellites (on the host or on the satellite itself) and answers with the state (test hook).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "state|on|off|code|pause=<name>|resume=<name>|remove=<name>|tools=<name>:<tool>+<tool>|operate=<name>|look=<name> · satellite: state|pair=<address>,<code>|unpair|folder=<path>|listen|drop|tool=<tool>"
+			}
+		]
+	},
+	{
 		"name": "StingerSettingsTab",
 		"category": "Stinger",
 		"en": "Opens Stinger settings on that tab (test hook).",

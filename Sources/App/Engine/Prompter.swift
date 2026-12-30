@@ -240,17 +240,18 @@ enum PrompterRemote {
 
     private static let json = "application/json; charset=utf-8", htmlType = "text/html; charset=utf-8", text = "text/plain; charset=utf-8"
 
-    /// `client`: the requester's IP (wrong PINs are counted per device).
-    static func route(_ path: String, _ q: [String: String], client: String = "") -> (String, String, String)? {
+    /// `client`: the requester's IP (wrong PINs are counted per device). `satellite`: SatelliteWeb already checked who
+    /// asks (true = may control, next to the operator and a paired browser; false = the reading page).
+    static func route(_ path: String, _ q: [String: String], client: String = "", satellite: Bool? = nil) -> (String, String, String)? {
         guard isPath(path) else { return nil }
-        guard Thread.isMainThread else { return DispatchQueue.main.sync { route(path, q, client: client) } }
-        guard enabled else { return ("404 Not Found", text, "teleprompter network access is off (HongMix › Teleprompter)") }
+        guard Thread.isMainThread else { return DispatchQueue.main.sync { route(path, q, client: client, satellite: satellite) } }
+        guard enabled || satellite != nil else { return ("404 Not Found", text, "teleprompter network access is off (HongMix › Teleprompter)") }
         let e = PrompterEngine.shared
-        let viewer = TalentAccess.keyMatches(q["key"], token: token)
-        let controller = e.allows(q["s"])
+        let viewer = satellite != nil || TalentAccess.keyMatches(q["key"], token: token)
+        let controller = satellite ?? e.allows(q["s"])
         switch path {
         case "/prompter/control", "/prompter/control/":
-            return ("200 OK", htmlType, page(control: true, profile: nil))
+            return ("200 OK", htmlType, satellite == false ? page(control: false, profile: e.doc.profiles.first) : page(control: true, profile: nil))
         case "/prompter/pair":
             guard let s = e.pair(q["pin"] ?? "", client: client) else {
                 return e.pairWaits(client) ? ("429 Too Many Requests", text, "too many wrong PINs, wait a minute") : ("403 Forbidden", text, "wrong PIN")
@@ -279,7 +280,7 @@ enum PrompterRemote {
     /// POST /prompter/edit?s=&b=&name=  body = the block's new text (UTF-8, at most 64 KB). Applied like the
     /// operator's Apply: the line being read stays where it is. HTTP queue; the script changes on the main thread.
     /// The option and the session are checked before any body is read; a body not complete in 10 s drops the connection.
-    static func edit(_ conn: NWConnection, first: Data, headers: [String: String], query q: [String: String],
+    static func edit(_ conn: NWConnection, first: Data, headers: [String: String], query q: [String: String], satellite: Bool = false,
                      reply: @escaping (String, String) -> Void) {
         guard let size = Int(headers["content-length"] ?? ""), size >= 0, size <= 65_536 else { return reply("413 Payload Too Large", "at most 64 KB") }
         var body = first
@@ -290,8 +291,8 @@ enum PrompterRemote {
                 over = true
                 let e = PrompterEngine.shared
                 // again: the operator may have taken over while the body came in
-                guard enabled else { return reply("404 Not Found", "teleprompter network access is off") }
-                guard e.allows(q["s"]) else { return reply("403 Forbidden", "control taken over") }
+                guard enabled || satellite else { return reply("404 Not Found", "teleprompter network access is off") }
+                guard satellite || e.allows(q["s"]) else { return reply("403 Forbidden", "control taken over") }
                 guard let id = UUID(uuidString: q["b"] ?? ""), let i = e.script.index(of: id) else { return reply("404 Not Found", "no such block") }
                 guard let text = String(data: body.prefix(size), encoding: .utf8) else { return reply("400 Bad Request", "text must be UTF-8") }
                 var s = e.script
@@ -311,8 +312,8 @@ enum PrompterRemote {
         }
         DispatchQueue.main.async {
             // a stranger (no session) or the option off: answered at once, no body read into memory
-            guard enabled else { over = true; return reply("404 Not Found", "teleprompter network access is off") }
-            guard PrompterEngine.shared.allows(q["s"]) else { over = true; return reply("403 Forbidden", "control taken over") }
+            guard enabled || satellite else { over = true; return reply("404 Not Found", "teleprompter network access is off") }
+            guard satellite || PrompterEngine.shared.allows(q["s"]) else { over = true; return reply("403 Forbidden", "control taken over") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !over { over = true; conn.cancel() } }
             more()
         }
@@ -438,7 +439,8 @@ body.control #side{display:block}
 <script>
 const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),MODE='__MODE__',PR='__PROFILE__';
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
-const K=Q.get('key')||'';let S=localStorage.getItem('hmPrompterSession')||'';
+// a satellite's page has its key in the address: that is its session, no PIN
+const K=Q.get('key')||'';let S=(MODE=='control'&&K)||localStorage.getItem('hmPrompterSession')||'';
 if(MODE=='control')document.body.classList.add('control');
 // control view: straight, names on, a reading line
 let P={mirrorH:false,mirrorV:false,x:0,y:0,scale:1,rotation:0,fontSize:.06,lineSpacing:1.3,width:.85,margin:.03,fg:'#FFFFFF',bg:'#000000',readLine:.33,showLine:true,showMarks:true,testPattern:false};

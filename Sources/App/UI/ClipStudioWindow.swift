@@ -100,7 +100,7 @@ struct ClipStudioWindow: View {
                 Text(L("녹화 끝남")).font(.system(size: 11)).foregroundColor(.secondary)
             }
             Spacer()
-            receiveKey
+            if !SatelliteMode.active { receiveKey }
             Group {
                 let icon = Image(systemName: cs.listen ? "headphones" : "speaker.slash")
                 if hw {
@@ -341,7 +341,7 @@ struct ClipStudioWindow: View {
             }
             .cueKey()
             .help(L("이 클립들을 Video Cue 입력 'Clip Studio'의 항목으로 만들거나 기존 항목에 추가합니다. 메모도 함께 갑니다."))
-            .disabled(n == 0 || cs.sending)
+            .disabled(n == 0 || (cs.sending && !SatelliteMode.active))      // a satellite's item can wait long for the network
             .popover(isPresented: Binding(get: { itemOpen }, set: { itemOpen = $0 }), arrowEdge: .bottom) { itemPopover }
             Spacer(minLength: 0)
         }
@@ -349,10 +349,10 @@ struct ClipStudioWindow: View {
 
     /// A new item with a name, or one more clip for an item made earlier.
     var itemPopover: some View {
-        let away = cs.away && itemAway
+        let away = toHost
         let items = away ? [] : cs.airItems()
         return VStack(alignment: .leading, spacing: 10) {
-            if cs.away {
+            if cs.away && !SatelliteMode.active {
                 Picker(L("보낼 곳"), selection: $itemAway) {
                     Text(L("녹화하는 맥")).tag(true)
                     Text(L("이 맥")).tag(false)
@@ -370,7 +370,8 @@ struct ClipStudioWindow: View {
             }
             .pickerStyle(.radioGroup).font(.system(size: 11))
             if away {
-                Text(L("그 맥에 같은 이름의 항목이 있으면 거기에 추가됩니다. 그 맥의 Clip Studio에서 '다른 맥에서 받기'가 켜져 있어야 합니다."))
+                Text(SatelliteMode.active ? L("진행 맥에 같은 이름의 항목이 있으면 거기에 추가됩니다.")
+                     : L("그 맥에 같은 이름의 항목이 있으면 거기에 추가됩니다. 그 맥의 Clip Studio에서 '다른 맥에서 받기'가 켜져 있어야 합니다."))
                     .font(.system(size: 10)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if !items.isEmpty {
@@ -389,10 +390,12 @@ struct ClipStudioWindow: View {
         .padding(12).frame(width: 300)
     }
 
+    private var toHost: Bool { SatelliteMode.active || (cs.away && itemAway) }
+
     private func send(_ group: UUID?, _ name: String) {
         let n = name.trimmingCharacters(in: .whitespaces)
         cs.sendToItem(chosen, name: n.isEmpty ? chosenName : n, group: group, startOnAir: itemOnAir,
-                      away: cs.away && itemAway, pre: pre, post: post)
+                      away: toHost, pre: pre, post: post)
         itemOpen = false; selected = []
     }
 

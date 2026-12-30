@@ -104,6 +104,9 @@ struct ClipItemFile: Codable, Equatable {
     var item: String
     var startOnAir: Bool
     var clips: [Clip]
+    /// Sent by a satellite: its id and signature (SatelliteModel.swift).
+    var from: String? = nil
+    var mac: String? = nil
 
     static let ext = "hongmixitem", failedExt = "failed"
 

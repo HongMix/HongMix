@@ -51,8 +51,10 @@ struct HongMixApp: App {
         let _ = AppLook.syncCompact(compact)
         Window("HongMix", id: "main") {
             InterfaceZoomed {
-                ContentView().id(language + skin + look)
-                LaunchOverlay()
+                if SatelliteMode.active { SatelliteWindow().id(language + skin + look) } else {
+                    ContentView().id(language + skin + look)
+                    LaunchOverlay()
+                }
             }
                 .environment(engine)
                 .preferredColorScheme(.dark)
@@ -63,6 +65,13 @@ struct HongMixApp: App {
                     AppLog.info("HongMix \(AppInfo.version) (\(AppInfo.build)) started · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
                     mc_ndi_set_extra_ips(UserDefaults.standard.string(forKey: "ndiExtraIPs") ?? "")
                     engine.startEngine()
+                    if SatelliteMode.active {       // no session, no outputs: only the link to the host
+                        ProjectIO.startAutosave(engine)                 // its own file; also the clean quit on SIGTERM
+                        RecoveryWriter.shared.sync(engine: engine)
+                        HangWatchdog.start()
+                        SatelliteClient.shared.start(engine)
+                        return
+                    }
                     ProjectIO.restoreLastSession(into: engine)
                     if NDIStagger.active {      // 2.9.5: Backstage saw two crashes within 30 s
                         AppLog.error("Crash loop: restarted with NDI inputs connecting one by one")
@@ -76,7 +85,7 @@ struct HongMixApp: App {
                     HangWatchdog.start()                            // 2.9.6: a frozen main thread leaves stacks
                 }
         }
-        .commands { AppMenuCommands(engine: engine) }   // 3.0.1: its own Commands, so it follows a language switch
+        .commands { if !SatelliteMode.active { AppMenuCommands(engine: engine) } }   // 3.0.1: its own Commands, so it follows a language switch
 
         Window("Rundown", id: "rundown") {
             RundownView(rundown: engine.rundown)
@@ -238,6 +247,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1040, height: 640)
+        Window(L("위성"), id: "satellites") {
+            SatellitesWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 620, height: 420)
         Window("Video Cue", id: "videocue") {
             VideoCueWindow()
                 .id(language + skin + look)
@@ -350,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let translatedWindowTitles: [String: String] = [
         "avsync": "A/V 싱크 측정", "audiomatrix": "오디오 매트릭스", "auxmatrix": "AUX 영상 매트릭스",
         "stingers": "Stinger 설정", "colormatch": "카메라 색 맞춤", DetailedEQ.windowID: "상세 EQ",
-        "statistics": "통계 및 모니터링", "titledesk": "H 타이틀 데스크", "features": "기능 켜기",
+        "satellites": "위성", "statistics": "통계 및 모니터링", "titledesk": "H 타이틀 데스크", "features": "기능 켜기",
     ]
 
     @MainActor static func retitleWindows() {
@@ -469,7 +485,7 @@ enum AfterLaunch {
         VideohubEngine.shared.start()
         ScrollBench.install()
         HyperDeckEngine.shared.start()
-        MainActor.assumeIsolated { ClipStudio.shared.startReceiving(engine) }
+        MainActor.assumeIsolated { ClipStudio.shared.startReceiving(engine); SatelliteHost.shared.start(engine) }
         RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
         UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch unless the pre-show check asked already, never while live
         FocusGuard.shared.launch {
@@ -596,7 +612,7 @@ enum ProjectIO {
         alert.buttons[1].keyEquivalent = "\r"
         AppLog.info("Quit asked (outputs running: \(live), Replay would be deleted: \(replay)): waiting for the operator")
         NonModalAlert.show(alert, id: "quitWhileLive", replace: true, focus: NSApp.isActive) { r in
-            guard r == .alertFirstButtonReturn else { relaunchAfterQuit = false; UpdateInstaller.shared.quitCancelled(); AppLog.info("Quit cancelled"); return }
+            guard r == .alertFirstButtonReturn else { relaunchAfterQuit = false; SatelliteMode.next = nil; UpdateInstaller.shared.quitCancelled(); AppLog.info("Quit cancelled"); return }
             if UpdateInstaller.shared.stoppedByShow() { AppLog.info("Update: not now, recording or streaming started"); return }
             // on air, or Replay recorded something, since the question: ask about that
             if !live && engineRef?.anythingGoesOut == true || screenOnly && sending() || !replay && quitDeletesReplay { DispatchQueue.main.async { requestQuit() }; return }
@@ -622,6 +638,7 @@ enum ProjectIO {
         if UpdateInstaller.shared.leaving(signal: terminatingFromSignal) { return }     // the updater starts HongMix again
         guard relaunchAfterQuit, !terminatingFromSignal else { return }
         relaunchAfterQuit = false
+        SatelliteMode.commit()
         let pid = ProcessInfo.processInfo.processIdentifier
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -1295,6 +1312,7 @@ private struct ToolsMenuItems: View {
         Button("Macro Panel") { openWindow(id: "macros") }
         Button("Audio Player") { openWindow(id: "audioplayer") }
         Button("Clip Studio") { openWindow(id: "clipstudio") }
+        Button(L("위성")) { openWindow(id: "satellites") }
         Button("Camera Control") { openWindow(id: "ccu") }
         Button(L("H 타이틀 데스크")) { openWindow(id: "titledesk") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }

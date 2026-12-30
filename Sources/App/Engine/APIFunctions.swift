@@ -169,7 +169,7 @@ enum APIProcessor {
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
-                                         "colormatchtest", "clipstudiotest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
+                                         "colormatchtest", "clipstudiotest", "satellitetest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
                                          "datasourceset", "datasourceremove", "datasourcedump", "datasourceresolve",
                                          "datasourcetabs", "uiaudit", "datasourcepathtree", "datasourcefindpath", "titledump", "testdump", "projectsaveto",
                                          "projectopenfrom", "captioncorrect", "titleimporttest", "testhittest", "relaunchchromekeepdrawing"]
@@ -285,6 +285,12 @@ enum APIProcessor {
         if fn.hasPrefix("replay") { return ReplayEngine.shared.api(fn, value, q) }
         if fn.hasPrefix("audioplayer") { return AudioPlayerEngine.shared.api(fn, value) }
         if fn == "clipmarker" { return MainActor.assumeIsolated { ClipStudio.shared.liveMarker(e, value: value) } }
+        if fn == "satellitetest" {                         // test hook
+            return MainActor.assumeIsolated {
+                if SatelliteMode.active { SatelliteClient.shared.test(value); return SatelliteClient.shared.summary }
+                SatelliteHost.shared.test(value); return SatelliteHost.shared.summary
+            }
+        }
         if fn == "clipstudiotest" { return MainActor.assumeIsolated { ClipStudio.shared.test(value) } }   // test hook
         if fn.hasPrefix("videocue") {   // HongMix: Player = 1, 2, … or Input = a Video Cue input picks the player (else 1)
             if let p = q["player"], !p.isEmpty {

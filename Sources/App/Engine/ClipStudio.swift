@@ -50,7 +50,7 @@ import AppKit
     }
 
     /// A set of clips on its way to Program: exported one by one (in order), then handed to Video Cue as an item.
-    private struct AirSet { var name: String; var group: UUID?; var startOnAir: Bool; var away: Bool; var left: Int; var failed = 0; var clips: [VideoCue] = [] }
+    private struct AirSet { var name: String; var group: UUID?; var startOnAir: Bool; var away: Bool; var sat: String? = nil; var left: Int; var failed = 0; var clips: [VideoCue] = [] }
     @Published private var airSets: [UUID: AirSet] = [:]
     var sending: Bool { !airSets.isEmpty }
 
@@ -131,6 +131,7 @@ import AppKit
     /// shortcut: a running recording is one that grew in the last 10 s; a network that hangs longer looks like its end.
     private func isGrowing(_ u: URL) -> Bool {
         live.contains { $0.url == u } || grewAt[u].map { Date().timeIntervalSince($0) < 10 } ?? false
+            || (SatelliteMode.active && SatelliteClient.shared.stillRecording(u))
     }
 
     /// Opening the file again also makes the network volume ask for its size: else macOS keeps showing the old
@@ -194,7 +195,7 @@ import AppKit
         markers = file.markers
         saveFailed = false
         openedAt = Date()
-        away = (try? u.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false
+        away = SatelliteMode.active || (try? u.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false
             && !Self.runningRecordings(engine).contains { $0.url == u }
         duration = 0; time = 0; message = ""
         refreshLive()
@@ -434,7 +435,8 @@ import AppKit
         let ms = ms.filter { !$0.isOpen }
         guard url != nil, engine != nil, !ms.isEmpty else { return }
         let id = UUID()
-        airSets[id] = AirSet(name: name, group: group, startOnAir: startOnAir, away: away, left: ms.count)
+        airSets[id] = AirSet(name: name, group: group, startOnAir: startOnAir, away: away,
+                              sat: SatelliteMode.active ? SatelliteClient.shared.begin(name) : nil, left: ms.count)
         export(ms, pre: pre, post: post, vertical: false, cropX: 0.5, air: id)
     }
 
@@ -449,6 +451,7 @@ import AppKit
             set.clips.append(c)
         } else { set.failed += 1 }
         airSets[id] = set.left > 0 ? set : nil
+        if set.left <= 0, set.clips.isEmpty, let f = set.sat { SatelliteClient.shared.set(f, .failed) }
         guard set.left <= 0, !set.clips.isEmpty, let engine else { return }
         if set.away { sendAway(set, folder: Self.clips(of: j.source)); return }
         guard let p = Self.airPlayer(engine) else { message = L("Video Cue 플레이어가 모두 사용 중입니다."); return }
@@ -496,9 +499,19 @@ import AppKit
         exportStatus[j.marker.id] = L("내보내는 중…")
         Task.detached(priority: .utility) { [weak self] in
             let result = await Self.run(j)
+            // a satellite whose shared folder dropped out: the clip stays in the queue until it is back
+            var offline = false
+            if case .failure = result { offline = SatelliteMode.active && !FileManager.default.fileExists(atPath: j.source.path) }
+            let again = offline
             await MainActor.run {
                 guard let self else { return }
                 self.exporting = false
+                if again {
+                    self.jobs.insert(j, at: 0)
+                    self.exportStatus[j.marker.id] = L("공유 폴더를 기다리는 중…")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.startJobs() }
+                    return
+                }
                 switch result {
                 case .success(let out):
                     self.exportStatus[j.marker.id] = L("완료")
@@ -537,39 +550,50 @@ import AppKit
 
     private var receiving = false
     private func receive() {
-        // off: only look, and only for an open window
-        guard UserDefaults.standard.bool(forKey: Self.receiveKey) || poll != nil, !receiving, let engine else { return }
+        // off: only look, for an open window or for what our satellites sent
+        guard UserDefaults.standard.bool(forKey: Self.receiveKey) || poll != nil || !SatelliteHost.shared.book.list.isEmpty,
+              !SatelliteMode.active, !receiving, let engine else { return }
         let recs = engine.outputs.filter { $0.config.kind == .record }
         let folders = Set(recs.map { ($0.config.recordFolder as NSString).expandingTildeInPath + "/Clips" }
             + recs.filter { !$0.lastFile.isEmpty }.map { Self.clips(of: URL(fileURLWithPath: $0.lastFile)).path })
         let skip = taken
         receiving = true
         io.async { [weak self] in
-            var found: [(URL, ClipItemFile?)] = []
+            var found: [(url: URL, item: ClipItemFile?, complete: Bool)] = []
             for f in folders {
                 for n in ((try? FileManager.default.contentsOfDirectory(atPath: f)) ?? []).sorted()
                 where n.hasSuffix("." + ClipItemFile.ext) && !n.hasPrefix(".") && !skip.contains(n) {
                     let u = URL(fileURLWithPath: f).appendingPathComponent(n)
-                    var item = (try? Data(contentsOf: u)).flatMap(ClipItemFile.read)
-                    if let i = item, !i.clips.allSatisfy({ FileManager.default.fileExists(atPath: f + "/" + $0.file) }) { item = nil }
-                    found.append((u, item))
+                    let item = (try? Data(contentsOf: u)).flatMap(ClipItemFile.read)
+                    found.append((u, item, item?.clips.allSatisfy { FileManager.default.fileExists(atPath: f + "/" + $0.file) } ?? false))
                 }
             }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.receiving = false
                 let on = UserDefaults.standard.bool(forKey: Self.receiveKey)
-                let names = on ? [] : found.compactMap { $0.1?.item }
+                var names: [String] = []
+                for (u, item, complete) in found {
+                    switch item.map({ SatelliteHost.shared.book.decide($0, receiveOn: on) }) ?? (on ? .refuse : .wait) {
+                    case .take: self.take(complete ? item : nil, from: u, satellite: item?.from != nil)
+                    case .refuse: self.take(nil, from: u, satellite: item?.from != nil)
+                    case .wait: if complete, let item, item.from == nil { names.append(item.item) }
+                    }
+                }
                 if self.waitingItems != names { self.waitingItems = names }
-                if on { for (u, item) in found { self.take(item, from: u) } }
             }
         }
     }
 
     /// Into Video Cue like an item made here; one with the same name gets the clips added.
-    private func take(_ item: ClipItemFile?, from u: URL) {
+    private func take(_ item: ClipItemFile?, from u: URL, satellite: Bool) {
         taken.insert(u.lastPathComponent)
+        if satellite, SatelliteHost.shared.result(u.lastPathComponent) == true {       // taken in before a restart
+            io.async { try? FileManager.default.removeItem(at: u) }
+            return
+        }
         guard let item, let engine, let p = Self.airPlayer(engine) else {
+            if satellite { SatelliteHost.shared.note(u.lastPathComponent, taken: false) }
             AppLog.error("Clip Studio: could not take in \(u.lastPathComponent)")
             io.async { try? FileManager.default.moveItem(at: u, to: u.appendingPathExtension(ClipItemFile.failedExt)) }
             return
@@ -582,6 +606,7 @@ import AppKit
         }, named: item.item, to: airItems().first { $0.name == item.item }?.id, startOnAir: item.startOnAir, toList: Self.airList)
         message = Lf("%@에 준비됨: %@", p.title, item.item)
         AppLog.info("Clip Studio: item \(item.item) (\(item.clips.count) clips) from another Mac")
+        if satellite { SatelliteHost.shared.note(u.lastPathComponent, taken: true) }
         io.async { try? FileManager.default.removeItem(at: u) }
     }
 
@@ -589,6 +614,11 @@ import AppKit
     private func sendAway(_ set: AirSet, folder: URL) {
         let item = ClipItemFile(item: set.name, startOnAir: set.startOnAir, clips: set.clips.map {
             .init(file: ($0.path as NSString).lastPathComponent, name: $0.name, note: $0.note) })
+        if let f = set.sat {
+            message = ""
+            SatelliteClient.shared.deliver(item, as: f, in: folder)
+            return
+        }
         let u = folder.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000)).\(ClipItemFile.ext)")
         let bad = u.appendingPathExtension(ClipItemFile.failedExt)
         let failed = set.failed > 0 ? " · " + Lf("클립 %@개 실패", "\(set.failed)") : ""
