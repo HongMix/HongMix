@@ -6,5 +6,5 @@ cd "$(dirname "$0")/../.."
 OUT="${1:-${TMPDIR:-/tmp}/hongmix-bgremoval-test}"
 mkdir -p "$OUT"
 swiftc -O -swift-version 5 -module-cache-path "$OUT/mcache" -o "$OUT/bgremoval_test" \
-  Sources/App/Engine/BackgroundRemoval.swift tests/bgremoval/main.swift
+  Sources/App/Engine/BackgroundRemoval.swift Sources/App/Engine/PersonOutline.swift tests/bgremoval/main.swift
 "$OUT/bgremoval_test"

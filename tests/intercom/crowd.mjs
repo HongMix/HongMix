@@ -1,0 +1,15 @@
+// 45 people open the link in the same moment: the page server lets 30 through, the others ask again by themselves and keep the
+// invitation (the part after #).   node tests/intercom/crowd.mjs <net_test, built by run.sh … net>
+import { spawn } from 'node:child_process'; import { mkdtempSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'
+const N = 45, page = new URL('../../Resources/intercom-phone.html', import.meta.url).pathname, srv = spawn(process.argv[2], ['serve', page], { stdio: ['ignore', 'pipe', 'inherit'] }), port = +await new Promise(k => srv.stdout.once('data', d => k(String(d))))
+const packed = await new Promise(async k => { const h = await import('node:http'); h.get({ port, host: '127.0.0.1', path: '/Abcdefgh12345678', headers: { 'accept-encoding': 'gzip' } }, r => { let n = 0; r.on('data', d => n += d.length); r.on('end', () => k([r.headers['content-encoding'], n])) }) })
+const ud = mkdtempSync(join(tmpdir(), 'hm-host-')), c = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', '--mute-audio', '--user-data-dir=' + ud, '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
+const u = await new Promise(k => { let s = ''; c.stderr.on('data', d => { s += d; const m = s.match(/ws:\S+/); if (m) k(m[0]) }) }), w = new WebSocket(u); await new Promise(r => w.onopen = r); let i = 0; const W = new Map(); w.onmessage = e => { const m = JSON.parse(e.data); W.get(m.id)?.(m) }
+const s = (method, params = {}, sessionId) => new Promise(k => { W.set(++i, k); w.send(JSON.stringify({ id: i, method, params, sessionId })) }), sleep = ms => new Promise(r => setTimeout(r, ms))
+let ok = false
+try {
+  const t0 = Date.now(), tabs = await Promise.all(Array.from({ length: N }, async (_, n) => { const t = (await s('Target.createTarget', { url: `http://localhost:${port}/Abcdefgh12345678#r=aaaaaaaaaaaaaaaaaaaaaaaa&k=b&s=open&t=person${n}` })).result.targetId; return (await s('Target.attachToTarget', { targetId: t, flatten: true })).result.sessionId }))
+  let waited = 0; const done = await Promise.all(tabs.map(async (S, n) => { let late = false; while (Date.now() - t0 < 60000) { const v = (await s('Runtime.evaluate', { expression: `typeof link==='object'&&typeof Q==='object'?Q.get('t'):/One moment/.test(document.body?.innerText)?'later':''`, returnByValue: true }, S)).result?.result?.value; if (v === 'later' && !late) { late = true; waited++ } if (v === 'person' + n) return Date.now() - t0; await sleep(100) } return Infinity }))
+  ok = done.every(x => x < 30000) && waited > 0; console.log(`${ok ? 'PASS' : 'FAIL'}: ${done.filter(x => x < 1e9).length} of ${N} have the page with their own invitation, ${waited} saw "one moment", the last after ${Math.max(...done)} ms; ${packed[1]} bytes ${packed[0]}`)
+} finally { srv.kill(); const end = new Promise(r => c.on('exit', r)); c.kill(); await end; rmSync(ud, { recursive: true, force: true, maxRetries: 5 }) }
+process.exit(ok ? 0 : 1)

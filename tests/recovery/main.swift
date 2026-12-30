@@ -89,6 +89,10 @@ do {
     var r = LiveState(); r.replay = true
     check(r.hasLive, "replay recording → something to restore")
     var m = LiveState(); m.multiCorder = true; m.overlays = [1: UUID()]
+    var rest = m; rest.paused = [UUID()]
+    check((try? JSONDecoder().decode(LiveState.self, from: JSONEncoder().encode(rest)))?.paused == rest.paused && rest != m, "paused recordings survive JSON and count as a change")
+    var some = m; some.multiCorderOnly = [UUID()]
+    check((try? JSONDecoder().decode(LiveState.self, from: JSONEncoder().encode(some)))?.multiCorderOnly == some.multiCorderOnly && !some.sameLive(as: m), "an input ended on its own: which ones still record survives JSON and counts as a change")
     var obj = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(m))) as? [String: Any] ?? [:]
     obj["replay"] = nil                                       // as written by 2.9.2
     let old = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data()

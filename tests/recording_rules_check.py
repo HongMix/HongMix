@@ -22,7 +22,7 @@ say("state == Int32(MC_STATE_RUNNING)" in stats, "a recording in error is left t
 say(bool(split) and not any(calls(split, x) for x in ("stop", "start", "restartRecordingFile")), "a split that fails leaves the recording alone")
 say("mc_output_current_file" in split and "[folderNow, here]" in split, "the new file goes where the current one is when the folder is gone")
 say("splitAgainAt" in split and "splitAgainAt" in stats, "a split that failed waits before the next try")
-mc = body(eng, "private func splitMultiCorder() {")
+mc = body(eng, "private func splitMultiCorder(_ due: Set<UUID>) {")
 say(bool(mc) and not calls(mc, "stopMultiCorder") and not calls(mc, "startMultiCorder") and calls(mc, "reopenISO"), "MultiCorder: only the input that cannot split is opened again")
 iso = body(eng, "private func isoFile(for i: InputSource, folder: String, stamp: String) -> (path: String, ext: String) {")
 say("freeFile(" in iso, "MultiCorder: no file name twice")
@@ -35,7 +35,7 @@ say("DeckLinkDevice.locate(name: c.deckLinkName" in body(out, "func start(format
 rep = open(os.path.join(R, "Sources/App/Engine/Replay.swift"), encoding="utf-8").read()
 for src, head, what in ((out, "private func nextRecordFile(in other: String? = nil) -> Result<(path: String, container: String), RecordFileError> {", "recording"),
                         (out, "func start(format: VideoFormat) -> String? {", "output with a delay on disk"),
-                        (eng, "private func splitMultiCorder() {", "MultiCorder split"), (rep, "func startRecording() -> String? {", "Replay")):
+                        (eng, "private func splitMultiCorder(_ due: Set<UUID>) {", "MultiCorder split"), (rep, "func startRecording() -> String? {", "Replay")):
     b = body(src, head)
     say("SlowDisk.makeFolder(" in b and "createDirectory(" not in b, f"{what}: the folder is made with a time limit")
 say(len(re.findall(r"SlowDisk\.makeFolder\(", eng)) == 3 and len(re.findall(r"createDirectory\(", eng)) == 2, "MultiCorder: every folder is made with a time limit")

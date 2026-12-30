@@ -17,7 +17,7 @@ OLD=(); for f in holds_picture open_failed cancel_next; do
   grep -q "^int mc_input_$f" "$SRC_INPUT" || OLD+=("int mc_input_$f(void *in) { (void)in; return 0; }")
 done
 printf '%s\n' "/* not in this mc_input.c */" ${OLD[@]+"${OLD[@]}"} > "$W/missing.c"
-cc -std=gnu11 -O2 -Dav_read_frame=test_read_frame -Dav_hwdevice_ctx_create=test_hwdevice -ISources/Core -I"$SRTD/include" tests/input_files_test.c "$SRC_INPUT" "$W/missing.c" \
+cc -std=gnu11 -O2 -Dav_read_frame=test_read_frame -Dav_hwdevice_ctx_create=test_hwdevice -DMC_PACE_GAP=test_pace_gap -ISources/Core -I"$SRTD/include" tests/input_files_test.c "$SRC_INPUT" "$W/missing.c" \
   tests/core_stubs.c Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
   $(pkg-config --cflags --libs $PKG) -Wl,-rpath,"$FFP/lib" -lpthread -lm \
   -framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation || exit 1
@@ -121,6 +121,24 @@ HW=1 t beforestill "$W/still.mkv" 25 40
 HW=1 t playstill "$W/still.mkv"
 HW=1 t beforestill "$W/onestill.mp4" 100 40
 for m in start cue seek loop; do HW=1 t begin "$W/hd60.mkv" $m 0; done
+# MKV gives no DTS after a seek: the next round has to be made ready all the same, with Mark In far from a keyframe too
+ff -i "$W/hd60.mkv" -c:v h264_videotoolbox -b:v 30M -g 97 -c:a copy "$W/hdmid.mkv"
+for k in 1 2 3; do HW=1 STAND=30 t begin "$W/hd60.mkv" loop 0; HW=1 STAND=30 t begin "$W/hdmid.mkv" loop 0; done
+# .ts has no table of keyframes, .flv no streams until their first packet: the same loop. (Not "in time": .ts counts from 1.4 s, .flv keeps the AAC start.)
+ff -i "$W/hd60.mkv" -c:v h264_videotoolbox -b:v 20M -g 120 -c:a aac "$W/hd60.ts"
+ff -i "$W/hd60.mkv" -c:v h264_videotoolbox -b:v 20M -g 120 -c:a aac "$W/hd60.flv"
+# x265 with open GOPs: the pictures after a keyframe show before it. FLV finds by DTS: the keyframe at 1.04 s when Mark In is 1.0
+if "$FFMPEG" -hide_banner -encoders 2>/dev/null | grep -q libx265; then
+  ff -i "$W/hd60.mkv" -c:v libx265 -preset ultrafast -x265-params "open-gop=1:keyint=61:min-keyint=61:bframes=4:log-level=error" -c:a copy "$W/open.mkv"
+  HW=1 STAND=30 t begin "$W/open.mkv" loop 0
+fi
+ff -i "$W/hd60.mkv" -r 25 "${V[@]}" -bf 3 -g 26 -sc_threshold 0 -c:a aac "$W/bf25.flv"
+NOSYNC=1 HW=1 STAND=60 t begin "$W/bf25.flv" loop 0
+# far into the file, one picture before a keyframe (at 21.92 s)
+ff -f lavfi -i testsrc2=size=1280x720:rate=25:duration=30 -f lavfi -i sine=r=48000:d=30 "${V[@]}" -bf 3 -g 26 -sc_threshold 0 -c:a aac "$W/far.flv"
+HW=1 t loopmarks "$W/far.flv" 21800 24000 55 25000
+HW=1 t loopmarks "$W/hd60.mkv" 1000 3000 120 59940
+for f in ts flv; do for k in 1 2; do NOSYNC=1 HW=1 STAND=30 t begin "$W/hd60.$f" loop 0; done; NOSYNC=1 HW=1 STAND=400 t begin "$W/hd60.$f" seek 0; done
 HW=1 NOVT=1 t refused "$W/still.mkv" 50
 t loopmarks "$W/l59.mp4" 500 1500 60 59940
 t loopmarks "$W/b.mp4" 1000 2000 25 25000
@@ -195,6 +213,7 @@ t seekendplay "$W/a.mp4" 1960 "$W/b.mp4"
 t seekendplay "$W/plain.mp4" 1960 "$W/b.mp4"
 t seeksound "$W/sound.m4a"
 t seekshort "$W/short.mp4"
+t soundrace "$W/short.mp4"
 t seekvfr "$W/vfr.mp4" b
 t seekvfr "$W/vfrnob.mp4"
 t seekslow "$W/slow.mp4"

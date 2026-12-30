@@ -34,6 +34,14 @@ int test_read_frame(AVFormatContext *s, AVPacket *pkt) {
 /* NOVT=1: the Mac's video hardware is not there, as when it refuses a clip */
 #undef av_hwdevice_ctx_create
 int av_hwdevice_ctx_create(AVBufferRef **ctx, enum AVHWDeviceType type, const char *device, AVDictionary *opts, int flags);
+static _Atomic int gap_ms;       // the next picture stops this long just before it is timed
+void test_pace_gap(void);
+void test_pace_gap(void) {
+    int g = atomic_load(&gap_ms);
+    if (!g) return;
+    mc_sleep_us(g * 1000);
+    atomic_store(&gap_ms, 0);
+}
 int test_hwdevice(AVBufferRef **ctx, enum AVHWDeviceType type, const char *device, AVDictionary *opts, int flags) {
     static atomic_int calls;            // VTMOST=n: only so many, as when macOS gives no further hardware session
     if (getenv("VTMOST") && atomic_fetch_add(&calls, 1) >= atoi(getenv("VTMOST"))) return AVERROR(ENOSYS);
@@ -41,6 +49,7 @@ int test_hwdevice(AVBufferRef **ctx, enum AVHWDeviceType type, const char *devic
 }
 
 static atomic_int frames, last_state, block_ms;
+static atomic_llong nth_pts[1024], nth_at[1024];      // every picture as it came: what is read later may be a newer one
 static atomic_llong sound, max_gap_us, last_at, last_pts, back_us, wrap_gap_us;
 static atomic_llong gap_from;       // max_gap_us counts from here on (what stood before is not asked)
 static atomic_int drops;
@@ -58,6 +67,8 @@ static void picture(int64_t pts) {
     if (atomic_load(&frames) && p - pts > 2500000) atomic_store(&wrap_gap_us, now - was);      // round again
     if (atomic_load(&rate_at) && !atomic_load(&after_rate_us)) atomic_store(&after_rate_us, now - atomic_load(&rate_at));
     if (atomic_load(&frames) && p - pts > atomic_load(&back_us)) atomic_store(&back_us, p - pts);
+    int k = atomic_load(&frames) & 1023;
+    atomic_store(&nth_pts[k], pts); atomic_store(&nth_at[k], now);
     atomic_fetch_add(&frames, 1);
     int ms = atomic_exchange(&block_ms, 0);
     if (ms) mc_sleep_us(ms * 1000LL);
@@ -278,6 +289,22 @@ int main(int argc, char **argv) {
         printf("picture %.2f s after the seek, then %d in 0.5 s\n", first, atomic_load(&frames) - n);
         check(first < 1.5 && atomic_load(&frames) - n >= 9, "a seek does not wait for the way it jumped over");
         mc_input_close(in);
+    } else if (!strcmp(what, "soundrace")) {       // picture 1 s, sound 6 s: a picture is about to set the clock while the seek is done; only sound is left there
+        for (int k = 0; k < 6; k++) {
+            mc_input *in = open_file(file, 0);
+            mc_sleep_us(200000 + k * 60000);
+            atomic_store(&gap_ms, 80);
+            mc_sleep_us(45000);
+            mc_input_seek(in, 3000000);
+            mc_sleep_us(80000);
+            long long a = atomic_load(&sound);
+            int64_t t0 = mc_now_us();
+            while (atomic_load(&sound) - a < 9600 && mc_now_us() - t0 < 5000000) mc_sleep_us(1000);
+            double t = (mc_now_us() - t0) / 1e6;
+            printf("0.2 s of sound %.2f s after the seek\n", t + 0.08);
+            check(t < 0.8, "the sound does not wait for the way the seek jumped over");
+            mc_input_close(in);
+        }
     } else if (!strcmp(what, "droprate")) {        // pictures left out after a stall, and the speed changes just then
         mc_input *in = open_file(file, 0);
         while (atomic_load(&frames) < 20) mc_sleep_us(2000);
@@ -425,10 +452,10 @@ int main(int argc, char **argv) {
         int n = atomic_load(&frames); int64_t t0 = mc_now_us();
         mc_input_set_paused(in, 0);
         while (atomic_load(&frames) == n && mc_now_us() - t0 < 4000000) mc_sleep_us(1000);
-        double w = (mc_now_us() - t0) / 1e6;
-        printf("Play: the next picture (%.2f s) after %.2f s\n", atomic_load(&last_pts) / 1e6, w);
-        if (late) check(w < 0.2 && llabs(atomic_load(&last_pts) - 9040000) < 3000, "Play goes on with the very next picture");
-        else check(w > 1.35 && w < 1.65 && llabs(atomic_load(&last_pts) - 9000000) < 3000, "it stands for what is left of it, then the very next picture");
+        double w = (atomic_load(&nth_at[n & 1023]) - t0) / 1e6; long long q = atomic_load(&nth_pts[n & 1023]);
+        printf("Play: the next picture (%.2f s) after %.2f s; looked %.2f s later\n", q / 1e6, w, (mc_now_us() - t0) / 1e6 - w);
+        if (late) check(w < 0.2 && llabs(q - 9040000) < 3000, "Play goes on with the very next picture");
+        else check(w > 1.35 && w < 1.65 && llabs(q - 9000000) < 3000, "it stands for what is left of it, then the very next picture");
         mc_input_close(in);
         atomic_store(&last_pts, 0); atomic_store(&last_at, 0); atomic_store(&wrap_gap_us, 0);
         in = open_file(file, 0);                   // a plain loop, no seek
@@ -714,8 +741,9 @@ int main(int argc, char **argv) {
         if (getenv("VTMOST")) check(mc_input_video_decode_mode(in) == 1 && atomic_load(&frames) > n0 + 60, "no further hardware session: the one on air stays");
         if (most >= 0) {
             check(atomic_load(&drops) - d0 <= most, "no picture left out at the beginning");
+            if (getenv("STAND")) check(atomic_load(&max_gap_us) < atoi(getenv("STAND")) * 1000, "no picture stands longer than it should");
             check(first >= 0 && second - first < 0.3, "it moves within 0.3 s of its first picture");
-            check(blocks > 10 && fabs(err) < 0.03, "in time with the picture");
+            if (!getenv("NOSYNC")) check(blocks > 10 && fabs(err) < 0.03, "in time with the picture");
             if (!strcmp(how, "start")) check(fabs(begins - second) < 0.06, "sound and picture start together");
         }
         mc_input_close(in);

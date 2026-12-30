@@ -39,6 +39,14 @@ int main(void) {
     CHECK(mc_cc608_push(c, big, MC_CC608_CAP) == MC_CC608_CAP, "fills exactly");
     CHECK(mc_cc608_push(c, big, 1) == 0 && mc_cc608_dropped(c) == 2, "full refused");
     mc_cc608_free(c);
+    /* a pause (3.0.7): what waited before it is gone, the line on screen is erased, what came after it goes out */
+    c = mc_cc608_new(25, 1);
+    mc_cc608_push(c, a, 3); mc_cc608_mark(c); mc_cc608_push(c, a + 2, 1);
+    mc_cc608_skip(c);
+    static const uint16_t want[5] = {0x942C, 0x942C, 0x94AE, 0x94AE, 0xC1C2};
+    for (int i = 0; i < 5; i++) CHECK(mc_cc608_next(c, t) == 1 && (t[1] << 8 | t[2]) == want[i], "pause: erase, then the new line");
+    CHECK(mc_cc608_next(c, t) == 0 && mc_cc608_pending(c) == 0, "pause: nothing old left");
+    mc_cc608_free(c);
     /* two threads: producer pushes 0..99999 in lines of 7, consumer sees them in order */
     shared = mc_cc608_new(1, 600000);        /* tiny fps: every call is a slot */
     pthread_t th; pthread_create(&th, NULL, consumer, NULL);
