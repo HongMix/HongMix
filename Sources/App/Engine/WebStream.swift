@@ -45,10 +45,11 @@ final class WebStreamHub {
     static let maxViewers = 16
     private static func snap(_ v: Int, _ steps: [Int]) -> Int { steps.min { abs($0 - v) < abs($1 - v) } ?? steps[0] }
 
-    func attach(_ conn: NWConnection, query q: [String: String]) {
+    /// `large`: the Telestrator page, where a presenter follows the match.
+    func attach(_ conn: NWConnection, query q: [String: String], large: Bool = false) {
         let source = (q["source"] ?? "program").lowercased() == "preview" ? "preview" : "program"
-        let fps = Self.snap(apiInt(q["fps"] ?? "") ?? 8, Self.fpsSteps)
-        let width = Self.snap(apiInt(q["w"] ?? q["width"] ?? "") ?? 640, Self.widthSteps)
+        let fps = large ? 25 : Self.snap(apiInt(q["fps"] ?? "") ?? 8, Self.fpsSteps)
+        let width = large ? 1280 : Self.snap(apiInt(q["w"] ?? q["width"] ?? "") ?? 640, Self.widthSteps)
         let head = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=\(Self.boundary)\r\n"
             + "Cache-Control: no-store, no-cache\r\nPragma: no-cache\r\nConnection: close\r\n\r\n"
         queue.async {

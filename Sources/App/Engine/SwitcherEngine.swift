@@ -715,6 +715,7 @@ final class SwitcherEngine {
         uiMaxGap = 0
         uiStallMs = 0
         ReplayEngine.shared.engine = self
+        MainActor.assumeIsolated { Telestrator.shared.engine = self }
         AudioPlayerEngine.ensureInput = { [weak self] in
             guard let self, !self.inputs.contains(where: { $0.kind == .audioPlayer }) else { return }
             var c = InputConfig(kind: .audioPlayer, name: "Audio Player")
@@ -4209,6 +4210,7 @@ final class SwitcherEngine {
         let frames = audioAccumulator / fmt.fpsNum
         audioAccumulator -= frames * fmt.fpsNum
         tickMarks.append(("tally", CACurrentMediaTime()))
+        if ins.contains(where: { $0.kind == .telestrator }) { TelePlayer.shared.tick() }      // only a signal: it draws on its own queue
         var delays = delayMap(ins, st)
         if delays != nil { noteDelays(&delays!, liveOuts, st) }
         let replayAudioIDs = ReplayEngine.shared.tickAudioIDs().union(delays?.delayInputs ?? [])

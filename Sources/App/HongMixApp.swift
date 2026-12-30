@@ -210,6 +210,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1200, height: 760)
+        Window("Telestrator", id: "telestrator") {
+            TelestratorWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 860, height: 620)
         Window("Talent Cue", id: "talentcue") {
             TalentCueWindow()
                 .id(language + skin + look)
@@ -1280,6 +1287,7 @@ private struct ToolsMenuItems: View {
             .keyboardShortcut("2", modifiers: [.command, .option])      // the only ME 2 default key
         Button("Remote Studio") { openWindow(id: "remotestudio") }
         Button("Teleprompter") { openWindow(id: "prompter") }
+        Button("Telestrator") { openWindow(id: "telestrator") }
         if videohub { Button("Videohub") { openWindow(id: "videohub") } }
         if hyperdeck { Button("HyperDeck") { openWindow(id: "hyperdeck") } }
         Button("Scripts") { openWindow(id: "scripts") }

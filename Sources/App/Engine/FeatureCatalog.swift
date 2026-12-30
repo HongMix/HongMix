@@ -102,6 +102,8 @@ final class FeatureCenter: ObservableObject {
                     caption: L("엑셀·CSV·웹 데이터를 자막에")),
             Feature(id: "prompter", title: "Teleprompter", icon: "text.alignleft", group: .graphics, kind: .tool, window: "prompter",
                     module: .prompter, caption: L("프롬프터 원고")),
+            Feature(id: "telestrator", title: "Telestrator", icon: "hand.draw", group: .graphics, kind: .tool, window: "telestrator",
+                    caption: L("발표자가 태블릿으로 영상에 그리기")),
             Feature(id: "talentcue", title: "Talent Cue", icon: "person.wave.2", group: .graphics, kind: .tool, window: "talentcue",
                     caption: L("출연자 화면에 큐·시간")),
             Feature(id: "videocue", title: "Video Cue", icon: "film.stack", group: .graphics, kind: .tool, window: "videocue",

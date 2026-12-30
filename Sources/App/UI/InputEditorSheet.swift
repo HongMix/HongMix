@@ -34,6 +34,7 @@ struct InputEditorSheet: View {
         case multiLayout = "MultiLayout"
         case clock = "Clock"
         case prompter = "Teleprompter"
+        case telestrator = "Telestrator"
         case testSignal = "Test Signal"
         case virtualPTZ = "Virtual PTZ"        // 3.0.0: VirtualPTZ.swift (a moving box of another input)
 
@@ -86,7 +87,7 @@ struct InputEditorSheet: View {
             case .video, .list, .image, .photos, .powerpoint: return .media
             case .ndiDesktop, .omt, .stream, .browser, .videoCall: return .network
             case .title, .colour, .testSignal, .virtualSet, .multiLayout: return .content
-            case .replay, .videoCue, .clock, .prompter, .virtualPTZ: return .production
+            case .replay, .videoCue, .clock, .prompter, .telestrator, .virtualPTZ: return .production
             }
         }
         /// Order inside a group.
@@ -124,6 +125,7 @@ struct InputEditorSheet: View {
             case .multiLayout: return "rectangle.3.group"
             case .clock: return "clock"
             case .prompter: return "text.alignleft"
+            case .telestrator: return "hand.draw"
             case .testSignal: return "waveform.path.ecg.rectangle"
             case .virtualPTZ: return "arrow.up.left.and.arrow.down.right"
             }
@@ -151,6 +153,7 @@ struct InputEditorSheet: View {
             case .videoCall: return .videoCall
             case .clock: return .clock
             case .prompter: return .prompter
+            case .telestrator: return .telestrator
             }
         }
     }
@@ -246,6 +249,7 @@ struct InputEditorSheet: View {
         case .videoCall: return "Guest"
         case .clock: return "Clock"
         case .prompter: return "Teleprompter"
+        case .telestrator: return "Telestrator"
         }
     }
 
@@ -273,6 +277,7 @@ struct InputEditorSheet: View {
         case .videoCall: return .videoCall
         case .clock: return .clock
         case .prompter: return .prompter
+        case .telestrator: return .telestrator
         default: return .media
         }
     }
@@ -382,6 +387,11 @@ struct InputEditorSheet: View {
                     }
                 }
                 Text(L("큐 목록 재생 입력입니다. 큐 목록, GO/STOP, 페이드는 Video Cue 창(아래쪽 버튼)에서 다룹니다. 소리는 오디오 믹서의 채널로 나오니 버스로 보내 별도 출력에 연결할 수 있습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        case .telestrator:
+            Section("Telestrator") {
+                Text(L("발표자가 태블릿에서 재생하고 그림을 그리는 영상입니다. 링크와 조각은 도구 › Telestrator 창에 있습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
         case .prompter:

@@ -169,7 +169,7 @@ enum APIProcessor {
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
-                                         "colormatchtest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
+                                         "colormatchtest", "telestratortest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
                                          "datasourceset", "datasourceremove", "datasourcedump", "datasourceresolve",
                                          "datasourcetabs", "uiaudit", "datasourcepathtree", "datasourcefindpath", "titledump", "testdump", "projectsaveto",
                                          "projectopenfrom", "captioncorrect", "titleimporttest", "testhittest", "relaunchchromekeepdrawing"]
@@ -283,6 +283,8 @@ enum APIProcessor {
             return nil
         }
         if fn.hasPrefix("replay") { return ReplayEngine.shared.api(fn, value, q) }
+        if fn == "telestratoradd", !remotePathOK(value) { return pathRefused }
+        if fn.hasPrefix("telestrator") { return MainActor.assumeIsolated { Telestrator.shared.api(fn, value, e) } }
         if fn.hasPrefix("audioplayer") { return AudioPlayerEngine.shared.api(fn, value) }
         if fn.hasPrefix("videocue") {   // HongMix: Player = 1, 2, … or Input = a Video Cue input picks the player (else 1)
             if let p = q["player"], !p.isEmpty {
@@ -2407,7 +2409,7 @@ enum APIProcessor {
     /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout", "Replay|A"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal", "audioplayer", "title", "gt", "xaml", "replay"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed (2.9.6: Title| = Lower Third)
+        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal", "audioplayer", "telestrator", "title", "gt", "xaml", "replay"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed (2.9.6: Title| = Lower Third)
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         // 2.9.3: from another device, local files only from media places, stream / web inputs only network addresses
@@ -2446,6 +2448,8 @@ enum APIProcessor {
             c.virtualSet.backgroundPath = arg
         case "videocue":                       // Value=VideoCue| (the cue list is in the Video Cue window / VideoCueAdd)
             c = InputConfig(kind: .videoCue, name: "Video Cue")
+        case "telestrator":                    // Value=Telestrator| (clips: Telestrator window / TelestratorAdd)
+            c = InputConfig(kind: .telestrator, name: "Telestrator")
         case "audioplayer":                    // Value=AudioPlayer| (tracks: Audio Player window / AudioPlayerAdd); one only
             guard !e.inputs.contains(where: { $0.kind == .audioPlayer }) else { return "There is already an Audio Player input" }
             c = InputConfig(kind: .audioPlayer, name: "Audio Player")
@@ -2589,6 +2593,7 @@ enum APIProcessor {
         case .videoCall: return "VideoCall"
         case .clock: return "Clock"
         case .prompter: return "Teleprompter"
+        case .telestrator: return "Telestrator"
         }
     }
 

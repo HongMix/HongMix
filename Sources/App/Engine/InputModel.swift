@@ -12,6 +12,7 @@ enum InputKind: String, Codable, CaseIterable {
     case prompter                           // Prompter.swift (teleprompter text)
     case omt                                // OMT (Open Media Transport), Inputs.swift
     case audioPlayer                        // AudioPlayer.swift (music player: sound only)
+    case telestrator                        // TelestratorPlayer.swift (clips a presenter plays and draws on)
 
     /// Sound only, no picture (audio device input, Audio Player): no tile picture, never a video source.
     var isAudioOnly: Bool { self == .audio || self == .audioPlayer }
@@ -34,6 +35,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .replay: return "Instant Replay"
         case .videoCue: return "Video Cue"
         case .audioPlayer: return "Audio Player"
+        case .telestrator: return "Telestrator"
         case .photos: return "사진 (슬라이드쇼)"
         case .pdfSlides: return "PDF 슬라이드"
         case .virtualSet: return "가상 세트"
@@ -62,6 +64,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .replay: return "gobackward"
         case .videoCue: return "play.rectangle.on.rectangle"
         case .audioPlayer: return "music.note.list"
+        case .telestrator: return "hand.draw"
         case .photos: return "photo.on.rectangle.angled"
         case .pdfSlides: return "doc.richtext"
         case .virtualSet: return "person.crop.rectangle"
@@ -1518,6 +1521,7 @@ class InputSource: ObservableObject, Identifiable {
         case .replay: return ReplayInput(config: config)
         case .videoCue: return VideoCueInput(config: config)
         case .audioPlayer: return AudioPlayerInput(config: config)
+        case .telestrator: return TelestratorInput(config: config)
         case .photos: return PhotosInput(config: config)
         case .pdfSlides: return PDFSlidesInput(config: config)
         case .virtualSet: return VirtualSetInput(config: config)

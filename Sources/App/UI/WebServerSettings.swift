@@ -15,6 +15,7 @@ struct WebServerSettings: View {
     @AppStorage(WebFeature.videoCue.key) private var videoCueOn = true
     @AppStorage(WebFeature.mixer.key) private var mixerOn = true
     @AppStorage(WebFeature.tally.key) private var tallyOn = true
+    @AppStorage(WebFeature.telestrator.key) private var telestratorOn = true
     @AppStorage(WebEvents.enabledKey) private var pushOn = false     // 2.8.10
     @AppStorage(WebRemote.holdDangerKey) private var holdOn = false  // 2.8.10
     /// This Mac's address and the keys, read on appear / on a new link (getifaddrs and first key writes stay out of body).
@@ -45,6 +46,7 @@ struct WebServerSettings: View {
             Item(id: "videocue", port: 8088, name: L("Video Cue 리모트"), about: L("다른 기기에서 cue GO/STOP·썸네일"), path: "/videocue?key=", keyed: true),
             Item(id: "mixer", port: 8088, name: L("오디오 믹서 리모트"), about: L("휴대폰으로 페이더·뮤트"), path: "/mixer?key=", keyed: true),
             Item(id: "prompter", port: 8088, name: L("텔레프롬프터"), about: L("조작 페이지 (PIN으로 연결) · 보기 링크는 텔레프롬프터 창에서"), path: "/prompter/control", keyed: false),
+            Item(id: "telestrator", port: 8088, name: "Telestrator", about: L("발표자가 태블릿으로 영상에 그리기"), path: "/telestrator?key=", keyed: true),
             Item(id: "inbox", port: 8088, name: L("Video Cue 받은 편지함"), about: L("다른 사람이 영상 파일을 올려 cue에 추가"), path: "/videocue/inbox?key=", keyed: true),
             Item(id: "tally", port: 8088, name: L("탤리"), about: L("카메라맨용 빨강/초록 화면 · 비밀번호 없이 보기만"), path: "/tally", keyed: false),
             Item(id: "backstage", port: Int(Backstage.port), name: L("Backstage 사회자 링크"),
@@ -129,6 +131,7 @@ struct WebServerSettings: View {
         case "videocue": return $videoCueOn
         case "mixer": return $mixerOn
         case "tally": return $tallyOn
+        case "telestrator": return $telestratorOn
         case "prompter": return $prompterOn
         case "inbox": return $inboxOn
         default: return nil
@@ -166,7 +169,7 @@ struct WebServerSettings: View {
         let k: String
         switch it.id {
         case "talent", "backstage": k = key("talent")
-        case "videocue", "mixer", "inbox": k = key(it.id)
+        case "videocue", "mixer", "inbox", "telestrator": k = key(it.id)
         default: k = ""
         }
         return "http://\(h):\(it.port)\(it.path)\(k)"
@@ -190,6 +193,7 @@ struct WebServerSettings: View {
         case "videocue": VideoCueRemote.newToken()
         case "mixer": AudioMixerRemote.newToken()
         case "inbox": VideoCueInbox.newToken()
+        case "telestrator": TelestratorRemote.newToken()
         default: break
         }
         refresh()
@@ -199,7 +203,7 @@ struct WebServerSettings: View {
     private func refresh() {
         ip = HTTPAPIServer.localIPAddress()
         keys = ["talent": TalentCue.shared.token, "videocue": VideoCueRemote.token,
-                "mixer": AudioMixerRemote.token, "inbox": VideoCueInbox.token]
+                "mixer": AudioMixerRemote.token, "inbox": VideoCueInbox.token, "telestrator": TelestratorRemote.token]
     }
 
     private func check() async {

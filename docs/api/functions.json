@@ -2697,8 +2697,8 @@
   "name": "AddInput",
   "section": "Input",
   "params": "Value=Type|path",
-  "en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, MultiLayout, VideoCall|slot.",
-  "ko": "입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title|템플릿, Clock[|모드], VirtualSet, VideoCue, MultiLayout, VideoCall|슬롯.",
+  "en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall|slot.",
+  "ko": "입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title|템플릿, Clock[|모드], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall|슬롯.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": false,
@@ -6761,6 +6761,91 @@
   "category": "Inputs",
   "state": [],
   "since": "2.9.4",
+  "safe": true
+ },
+ {
+  "name": "TelestratorAdd",
+  "section": "Lists & Media",
+  "params": "Value=file",
+  "en": "Adds a video file to the clips the Telestrator presenter can call up.",
+  "ko": "Telestrator 발표자가 불러올 수 있는 조각에 영상 파일을 추가합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "TelestratorMoment",
+  "section": "Lists & Media",
+  "params": "Value=seconds[,name]",
+  "en": "Saves the last seconds of the running recording (default 10, and 3 s of what follows) as a Telestrator clip.",
+  "ko": "실행 중인 녹화의 지난 몇 초(기본 10초, 이어지는 3초 포함)를 Telestrator 조각으로 저장합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "seconds[,name]"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "TelestratorClear",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Clears the Telestrator drawing.",
+  "ko": "Telestrator 그림을 지웁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "TelestratorLock",
+  "section": "Lists & Media",
+  "params": "Value=on|off|toggle",
+  "en": "Locks the Telestrator presenter: no drawing or playing, the picture stays.",
+  "ko": "Telestrator 발표자를 잠급니다: 그리기와 재생이 멈추고 화면은 그대로 있습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.7",
   "safe": true
  },
  {
@@ -12950,6 +13035,31 @@
   "category": "Color",
   "state": [],
   "since": "2.9.4",
+  "safe": false
+ },
+ {
+  "name": "TelestratorTest",
+  "section": "Test hooks",
+  "params": "Value=state|reset",
+  "en": "Answers with the state of the Telestrator (test hook).",
+  "ko": "Telestrator 상태를 답합니다 (시험용).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "state",
+     "reset"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.7",
   "safe": false
  },
  {

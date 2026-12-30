@@ -133,7 +133,7 @@ enum APIAccess {
     static func isLinkPath(_ p: String) -> Bool {
         WebRemote.isPublic(p) || TalentRemote.isTalentPath(p) || VideoCueRemote.isPath(p) || AudioMixerRemote.isPath(p)
             || VideoCueInbox.isPath(p)
-            || PrompterRemote.isPath(p)
+            || PrompterRemote.isPath(p) || TelestratorRemote.isPath(p)
     }
 
     /// true = this connection may talk to the API.
@@ -332,6 +332,12 @@ final class HTTPAPIServer {
                 }
                 return
             }
+            if TelestratorRemote.isPath(path) {
+                TelestratorRemote.handle(conn, path, APIProcessor.parseQuery(HTTPAPIServer.queryPart(target)), headers: headers, queue: self.queue) {
+                    self.reply(conn, $0, $1, $2, extra: $3)
+                }
+                return
+            }
             if path == "/videocue/upload" {
                 // an editor's file (its own link key): the body goes to disk in pieces, never into memory whole
                 guard parts.first == "POST", let end = data.range(of: Data("\r\n\r\n".utf8)) else {
@@ -437,7 +443,7 @@ final class HTTPAPIServer {
         // only this page itself (same-origin) or a typed address / Companion (none or no header) may send
         if let site = h["sec-fetch-site"], site != "same-origin", site != "none",
            !TalentAccess.allowsCrossSiteNavigation(path: path, fetchMode: h["sec-fetch-mode"]),
-           !((path == "/videocue" || path == "/videocue/" || path == "/mixer" || path == "/mixer/" || path == "/prompter/control"
+           !((path == "/videocue" || path == "/videocue/" || path == "/mixer" || path == "/mixer/" || path == "/prompter/control" || path == "/telestrator"
               || path.hasPrefix("/prompter/view/")) && h["sec-fetch-mode"] == "navigate") {
             return ("403 Forbidden", "cross-site request blocked", "")
         }
@@ -464,7 +470,7 @@ final class HTTPAPIServer {
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
         if !pw.isEmpty && !WebRemote.isPublic(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path)
             && !VideoCueInbox.isPath(path)
-            && !PrompterRemote.isPath(path) {
+            && !PrompterRemote.isPath(path) && !TelestratorRemote.isPath(path) {
             if !(APIRules.basicPassword(h["authorization"]).map { TalentAccess.keyMatches($0, token: pw) } ?? false) { return ("401 Unauthorized", "password required", "WWW-Authenticate: Basic realm=\"HongMix\"\r\n") }
         }
         return nil

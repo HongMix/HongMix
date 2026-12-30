@@ -190,6 +190,8 @@ enum UISnapshots {
         case "macros:module":
             return view(MacroPanelModule(module: ModuleConfig(kind: .macros)).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 340, height: 300), to: path)
+        case "telestrator":
+            return view(TelestratorWindow().environment(engine), size: NSSize(width: 860, height: 620), to: path)
         case "videocue":
             return view(VideoCueWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 720), to: path)

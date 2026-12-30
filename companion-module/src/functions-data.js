@@ -1901,7 +1901,7 @@ export default [
 	{
 		"name": "AddInput",
 		"category": "Inputs",
-		"en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, MultiLayout, VideoCall|slot.",
+		"en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall|slot.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -4770,6 +4770,63 @@ export default [
 				"name": "Input",
 				"type": "input",
 				"optional": true
+			}
+		]
+	},
+	{
+		"name": "TelestratorAdd",
+		"category": "Inputs",
+		"en": "Adds a video file to the clips the Telestrator presenter can call up.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file"
+			}
+		]
+	},
+	{
+		"name": "TelestratorMoment",
+		"category": "Inputs",
+		"en": "Saves the last seconds of the running recording (default 10, and 3 s of what follows) as a Telestrator clip.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "seconds[,name]"
+			}
+		]
+	},
+	{
+		"name": "TelestratorClear",
+		"category": "Inputs",
+		"en": "Clears the Telestrator drawing.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "TelestratorLock",
+		"category": "Inputs",
+		"en": "Locks the Telestrator presenter: no drawing or playing, the picture stays.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
 			}
 		]
 	},
@@ -9127,6 +9184,24 @@ export default [
 				"type": "text",
 				"optional": false,
 				"format": "targets[;chart|scene|face[;parade|vector|wave]]"
+			}
+		]
+	},
+	{
+		"name": "TelestratorTest",
+		"category": "System",
+		"en": "Answers with the state of the Telestrator (test hook).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"state",
+					"reset"
+				]
 			}
 		]
 	},
