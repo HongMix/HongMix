@@ -43,6 +43,8 @@ In Companion, use the **HongMix module** (hongmix-switcher). Every HongMix funct
 > **Companion on the same Mac as HongMix needs module 0.7.0 (3.0.2).** Commands from an older module are treated as coming from another device: files outside the allowed folders do not open, and changing a stream to a different server address clears the saved stream key.
 >
 > **0.7.2 (3.0.5):** reconnects by itself, and input numbers follow the project. Install the new module from the release.
+>
+> **0.8.0 (3.0.7):** adds buttons for the intercom (talk to one number, talk to all, call) and recording pause. Install module 0.8.0 from the release to use them.
 
 > [!NOTE]
 > HongMix's HTTP and TCP API also works with tools made for vMix, so Companion and Stream Deck buttons you already have keep working after changing only the IP.
@@ -169,6 +171,25 @@ The HongMix module for Bitfocus Companion: every HongMix function as a button, w
    - **Data**: previous / next row, refresh (amber = stale), freeze while on air (red).
    - Video Cue, MultiLayouts, Talent Cue, PTZ.
 4. Any other function: add the action named after the API function (for example **VirtualPTZFollowFace**); its fields are typed (dropdowns, numbers).
+
+### Intercom and recording pause buttons (3.0.7)
+
+Drag them from **Presets › Intercom** in Companion. The buttons work by **number**, not by name, so renaming a person changes nothing on them.
+
+| Color and word | Meaning |
+|---|---|
+| Blue, `TALK` | You are talking to that number |
+| Red / green | That number is on air / next |
+| Blinking yellow, `CALLING` | That number is calling. Press to answer |
+| Dim, `OFFLINE` | Not connected |
+| `SPEAKS`, `ON AIR`, `NEXT`, `MIC OFF`, `READY` | Is talking, on Program, on Preview, microphone off, ready |
+
+- **Hold to talk**: only while held. If Companion or the network drops, it closes by itself within 3 seconds. **Talk on / off** stays on until pressed again.
+- Also: talk to and call everyone or the directors, answer, clear calls, listen, volume, my microphone, all sound off, the picture for phones, open the Intercom window.
+- Variables, for example: `$(hongmix:intercom_2_name)`, `$(hongmix:intercom_2_status)`, `$(hongmix:intercom_2_ping)`, `$(hongmix:intercom_talking_to)`, `$(hongmix:intercom_calls)`.
+- Your own tools: send `IntercomTalkHold` every second while the button is down and `IntercomTalkOff` when it is released. To open talk from another computer, HongMix's remote control must have a password.
+
+**Presets › Recording Pause**: pause and resume all recordings, or one MultiCorder input. Orange `PAUSED` = all paused, yellow = some.
 
 **How it works**
 - Buttons call the HongMix HTTP API (`/api/?Function=…`). The list of actions is made from HongMix's own `docs/api/functions.json`, so every API function has a button.

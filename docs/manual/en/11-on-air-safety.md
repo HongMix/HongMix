@@ -4,6 +4,45 @@
 
 HongMix's safety features come in four layers: **checks before the show → monitoring during the show → incident records → auto recovery**. Most are off by default, so turn them on in the order below.
 
+## Status Light (3.0.7)
+
+One light in the top bar watches streams, recordings, sound, inputs and the Mac together, once a second.
+
+<img src="../../screenshots/3.0.7/status-en.png" width="640" alt="Status Light: all OK, look soon, act now">
+
+| Light | Meaning |
+|---|---|
+| Green dot | All OK. Nothing to do. |
+| Orange dot | HongMix is working on it, or it needs a look soon. Example: **Twitch disconnected · Reconnecting · nothing to do** |
+| Red square | You need to do something now. Example: **Recording stopped · Disk full · Click for details** |
+
+- With several problems at once it shows the most urgent one and **+N more**. Click it for the full list.
+- A stream that is not back for good after 30 seconds turns into a red square. HongMix goes on reconnecting. (An SRT stream in listener mode stays orange: it waits for the receiver to connect.)
+- **Backup** recording on, but only one of the two disks is written: orange, so you can look at the other disk while the recording goes on.
+- The light only tells you. It never changes an output.
+
+## Show Lock (3.0.7)
+
+Protects a running show from a wrong click. Click **[Lock]** beside the Status Light to turn it on; hold **[LOCKED]** for 2 seconds to turn it off.
+
+<img src="../../screenshots/3.0.7/lock-en.png" width="640" alt="Show Lock: hold for 2 seconds">
+
+| Works as usual while locked | Needs a 2-second hold |
+|---|---|
+| Cuts, fades, stingers | Pausing or ending a recording, stopping a stream, External or display output |
+| Titles, overlays, sound | Closing an input (it also says when the input is on air) |
+| Replay playback, overlay settings | Opening settings (HongMix, outputs, Display, MultiCorder, Replay) |
+| Starting recordings and streams | A HyperDeck that is recording: stop, play, change clip |
+| | New project, opening a project, quitting HongMix |
+
+- **STREAM** and **EXTERNAL**: hold the button itself for 2 seconds. Let go early and nothing happens.
+- **REC** opens the recording box. Pausing and ending need the 2-second hold, resuming does not.
+- Everything else opens a small window. Hold its button for 2 seconds. Esc closes it, and it closes by itself after 12 seconds. Your cut shortcuts keep working while it is open.
+- It holds the mouse and keyboard of this Mac only. **Companion, the web remote, MIDI, macros and the API are not locked.**
+- HongMix always starts unlocked.
+
+**Where to show them:** in the **⋯ Tools** menu on the bottom bar, choose **Show Status Light & Lock in the Top Bar** (on by default) and **Show Status Light & Lock on the Bottom Bar** (off by default). With both off you can still lock and unlock from ⋯ Tools.
+
 ## Pre-show Check
 
 <img src="../../screenshots/2.9.0/startup-en.png" width="640" alt="Pre-show Check">

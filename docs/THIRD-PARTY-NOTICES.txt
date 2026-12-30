@@ -9,6 +9,13 @@ included in this download (Sony's licence does not allow redistribution).
 Community contributions: Niels Gietelink (otiumvisuals) — ME 2, CCU window, Title Desk, AR follow, Audio
 Player and more (GitHub pull requests #123, #125–#134), contributed under the HongMix licence.
 
+VDO.Ninja SDK — MPL 2.0 (https://github.com/steveseguin/ninjasdk). Not included in the app: the browser pages of
+Remote Guests and the phone intercom load it, unchanged, from a public CDN with a fixed checksum.
+  License text: licenses/VDO.Ninja-SDK-LICENSE.txt
+cloudflared — Apache License 2.0 (https://github.com/cloudflare/cloudflared), Copyright Cloudflare, Inc. A separate
+  program, unchanged apart from its signature (Contents/Helpers/cloudflared) that gives the phone intercom its temporary web address; it runs only while the
+  intercom does. HongMix is not affiliated with or endorsed by Cloudflare. License text: licenses/cloudflared-LICENSE.txt
+
 FFmpeg — LGPL v3 (configured with --enable-version3, WITHOUT --enable-gpl / --enable-nonfree)
   libavcodec, libavformat, libavutil, libswscale, libswresample — dynamically linked
   (HongMix.app/Contents/Frameworks). You may replace them with your own build of the same version.

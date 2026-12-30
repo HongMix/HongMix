@@ -34,7 +34,7 @@ Words that appear on HongMix's screens and in this manual, in short. The link af
 | **Frame-rate conform (60 ↔ 59.94)** | Plays a 60.00 file 0.1% slower in a 59.94 program so no frame is dropped about every 17 seconds (**Settings › General › Playback**) |
 | **LUT** | A `.cube` color table that turns camera Log footage (S-Log3, V-Log, C-Log …) into Rec.709 or applies a look ([Chapter 6](06-input-settings.md#color-correction-and-luts)) |
 | **Key / chroma key** | Makes part of a picture transparent: a color (green screen), the file's own alpha, or AI background removal ([Chapter 6](06-input-settings.md#key)) |
-| **Alpha / Fill & Key** | Transparency. **Overlay alpha** outputs send the overlays on a transparent background; on DeckLink cards with external keying they go out as fill + key ([Chapter 9](09-outputs.md#external-ndi-and-decklink)) |
+| **Alpha / Fill & Key** | Transparency. **Overlay alpha** outputs send the overlays on a transparent background; on DeckLink cards with external keying they go out as fill + key ([Chapter 9](09-outputs.md#external-ndi-omt-and-decklink)) |
 | **MultiView** | One monitor picture made of several sources, with labels, tally borders, and scope and meter cells ([Chapter 8](08-titles-multiview.md#multiview)) |
 | **Scopes** | Picture measurements (waveform, RGB parade, vectorscope, histogram) in the Scopes window and in MultiView cells ([Chapter 8](08-titles-multiview.md#scopes-window)) |
 | **Test Signal** | A built-in test picture: color bars, a sweep with flash and beep for A/V sync, tone and countdown, for checking outputs without a camera ([Chapter 3](03-inputs.md#test-signal)) |
@@ -71,7 +71,7 @@ Words that appear on HongMix's screens and in this manual, in short. The link af
 
 | Term | Meaning |
 |---|---|
-| **REC / STREAM / EXTERNAL / DISPLAY** | The four output buttons on the bottom bar: recording, streaming, NDI and DeckLink, full-screen monitors ([Chapter 9](09-outputs.md)) |
+| **REC / STREAM / EXTERNAL / DISPLAY** | The four output buttons on the bottom bar: recording, streaming, NDI, OMT and DeckLink, full-screen monitors ([Chapter 9](09-outputs.md)) |
 | **Output 2–4 (Aux)** | Extra output buses with their own source. Monitors and displays can follow one, so changing it changes all of them |
 | **ISO / MultiCorder** | Recording each input to its own file at the same time ([Chapter 9](09-outputs.md#multicorder-iso-recording-per-input)) |
 | **Instant Replay** | Recording up to 4 cameras so a moment can be played back right away, in slow motion too. **IN / OUT** mark the clip ([Chapter 10](10-replay-captions.md#instant-replay)) |

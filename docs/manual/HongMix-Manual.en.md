@@ -103,21 +103,29 @@ HongMix is not notarized by Apple yet, so macOS checks it once.
 2. Click **Open** in the warning dialog. From then on it opens normally.
 3. On the first launch the **Pre-show Check** window appears ([Chapter 11](#pre-show-check)). Look over the Mac and network status, then close it.
 
-### Try a demo project (3.0.1)
+### Try a demo project (3.0.1, new shows in 3.0.7)
 
 <img src="../../screenshots/3.0.1/demo-window-en.png" width="560" alt="Try a Demo Project window">
 
 You can try HongMix right away without any cameras.
 
 1. Open **Help › Try a Demo Project…**.
-2. Pick a scene:
-   - **Interview**: one camera, AI background blur, a lower third, virtual PTZ on host and guest
-   - **Performance**: five cameras, name straps, replay, a multiview with waveform, vectorscope and audio
-   - **Basic (offline)**: test signal, opening title, lower third. Nothing to download
-3. Click **Start Demo**. Interview and Performance download free Pexels clips once to `~/Movies/HongMix/Demo`.
+2. Pick a show. Each opens with a shot in Program, the next one in Preview and its titles already on air:
+
+   | Show | What you can try | Download |
+   |---|---|---|
+   | **News** | Breaking news strap, ticker and weather table from a data source, clock, anchor with a footage box over the shoulder, reporter 2-box | about 53 MB |
+   | **Talk Show** | Four angles from two cameras (Virtual PTZ), face follow, 2-box, opening title, name titles, break screen with countdown | about 13 MB |
+   | **Sports** | Four cameras, Replay A and B, scoreboard with a running clock, player title, half-time screen | about 44 MB |
+   | **Concert** | Five cameras, 3×3 MultiView with waveform and audio meters, song title, lyrics, ME 2 for a stage LED screen | about 45 MB |
+   | **Basic (offline)** | Test signal, opening title, lower third, LIVE logo | none |
+
+3. Click **Start Demo**. The free Pexels clips are downloaded once to `~/Movies/HongMix/Demo`. If a clip can't be downloaded, Basic still works.
 4. The top bar shows **● Demo**. When you're done, click **Back to My Project**.
 
-- A demo can't start while on air or recording. Streaming, recording, NDI and DeckLink outputs are all off in the demo.
+- **Try this:** News: AUTO brings in the reporter 2-box. Talk Show: overlay 3 and 4 are the guest's and host's names. Sports: start REC in the Replay window, then overlay 4 shows the REPLAY tag. Concert: overlay 3 is the lyrics; the next text preset is the next line.
+- The names, teams, towns and songs are made up.
+- A demo can't start while on air or recording. Streaming, recording, NDI, OMT and DeckLink outputs are all off in the demo.
 - Your project is saved first and comes back exactly as it was. If you create or open another project during the demo, the saved one is kept as `demo-return-<time>.bmix`.
 
 ### Permissions
@@ -245,7 +253,7 @@ The main window has the layout broadcast switchers use: PREVIEW and PROGRAM on t
 |---|---|
 | **Add Input** | Opens the Add Input window (⌘I) |
 | **REC** | Start/stop recording. Gear = Recording Settings |
-| **EXTERNAL** | Start/stop NDI and DeckLink output. Gear = External Output Settings |
+| **EXTERNAL** | Start/stop NDI, OMT and DeckLink output. Gear = External Output Settings |
 | **STREAM** | Start/stop streaming. Gear = Streaming Settings |
 | **DISPLAY** | Turn full-screen monitor output on/off. Gear = display settings |
 | **Replay** | Instant Replay window |
@@ -1022,7 +1030,7 @@ The XML status (`/api`) lists the on-air input of each channel under `<overlays>
 
 ### Leaving overlays off an output
 
-You can leave some overlays off each output (for example, a recording without the logo and a stream with it). See [Chapter 9](#output-sources-and-leaving-out-overlays). If you need a picture with no overlays at all, choose **Clean (no overlays)** as the output source. For an external keyer, **Overlay alpha** sends only the overlays with transparency ([Chapter 9](#external-ndi-and-decklink)).
+You can leave some overlays off each output (for example, a recording without the logo and a stream with it). See [Chapter 9](#output-sources-and-leaving-out-overlays). If you need a picture with no overlays at all, choose **Clean (no overlays)** as the output source. For an external keyer, **Overlay alpha** sends only the overlays with transparency ([Chapter 9](#external-ndi-omt-and-decklink)).
 
 ---
 
@@ -1759,7 +1767,7 @@ HongMix renders progressive frames at the field rate, and only the DeckLink and 
 
 <img src="../../screenshots/2.9.0/outputformat-en.png" width="640" alt="Per-output format">
 
-NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
+NDI and DeckLink outputs can each have their own resolution, p/i and frame rate. OMT outputs can too, progressive only.
 
 1. Click the gear on **EXTERNAL** › choose an output.
 2. Under **Output format**, choose **Same as program** (default) or **Custom**.
@@ -1786,7 +1794,7 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 6. **Test disk speed**: writes briefly to the recording folder's disk and tells you whether it is fast enough for this recording (not available while recording).
 7. Press **REC**. The estimated recording time left appears at the top.
 
-- Pressing **REC** while recording asks "The recording is running. Are you sure you want to stop it?" and the default button is **Cancel**. **STREAM** works the same way. The API `StopRecording` / `StopStreaming` does not ask.
+- Pressing **REC** while recording opens a box right above the button: pause, end or keep recording ([Pausing a recording](#pausing-a-recording-307)). Ending asks once more. Stopping a **STREAM** asks too. The API `StopRecording` / `StopStreaming` does not ask.
 - If you start two recordings in the same folder in the same second, `_2` is added to the later file.
 - **Add Recording** lets you create several recording outputs (for example a ProRes master plus an H.264 proxy).
 - A running output can't be removed. Stop it first, then right-click › **Delete**. (3.0.2)
@@ -1814,11 +1822,29 @@ Measures in about 40 seconds how much video this Mac can encode at once. It runs
 - Only clicks ask. Shortcuts, the API and Companion start right away.
 - It covers encoding only. Check disk space and upload speed in the [Pre-show Check](#pre-show-check). Limits differ from Mac to Mac.
 
+#### Pausing a recording (3.0.7)
+
+<img src="../../screenshots/3.0.7/recpause-en.png" width="420" alt="Recording box">
+
+Leaves breaks out and keeps one file. Picture and sound during the pause are not in the file, and the recording goes on without a gap.
+
+1. Press **REC** while recording.
+2. With one recording, choose **Pause**, **End recording** or **Keep recording**. With several, **Recordings** and **Input recordings (MultiCorder)** are listed apart: handle them one by one or with **Pause all** / **Resume all**.
+3. While paused, the REC button blinks orange and shows how long it has been paused. With one recording, one press resumes into the same file. With several, the box opens.
+
+- Streams, Replay and the other recordings go on.
+- With **Show Lock** on, pausing and ending need a 2-second hold. Resuming does not.
+- Everything up to the pause is saved to the file as you pause. If you pause before anything was recorded and then end it, no empty file is left.
+- After 10 minutes of pause HongMix reminds you once. Change the time under **Recording Safety**, **Remind me when a recording stays paused**.
+- Timecode counts on from the start of the file, so after a pause it differs from the time of day by the length of the pause.
+- API: `PauseRecording`, `ResumeRecording`, `PauseResumeRecording`, `PauseMultiCorder`, `ResumeMultiCorder`, `PauseResumeMultiCorder` (Input = that input only).
+
 #### Recording Safety (backup disk and spill)
 
 | Setting | What it does |
 |---|---|
 | **Warn when disk time is low** | Off, or a warning at N minutes of recording left |
+| **Remind me when a recording stays paused** | One reminder after N minutes of pause (10 by default), or off |
 | **Backup recording (second disk)** | Choose a folder on a second disk. The same file is written to both disks at once (encoded once) |
 | **Continue on another disk when full** | When the recording disk fills up, the next file starts on the backup disk with no frames lost |
 | **Continue in folder (empty = backup folder)** | Where that next file goes, if not the backup folder |
@@ -1893,15 +1919,31 @@ Stream and recording outputs can go out late by a fixed time, so you have time t
 > [!TIP]
 > **Use it when** a live call-in or audience Q&A could go wrong. With 30 seconds of delay, DUMP removes the bad moment before anyone sees it.
 
-### EXTERNAL (NDI and DeckLink)
+### EXTERNAL (NDI, OMT and DeckLink)
 
-1. Open **External Output Settings (NDI · DeckLink)** with the gear on **EXTERNAL**.
-2. Under **Add External Output**, choose NDI or DeckLink (SDI/HDMI). For NDI, set the **NDI Source Name**; for DeckLink, the **Output device**.
+1. Open **External Output Settings (NDI · OMT · DeckLink)** with the gear on **EXTERNAL**.
+2. Under **Add External Output**, choose NDI, OMT or DeckLink (SDI/HDMI). For NDI, set the **NDI Source Name**; for OMT, the **Name other computers see** and **Quality**; for DeckLink, the **Output device**.
 3. Set the **Output format** if needed (see above).
 4. Press **EXTERNAL**.
 
 - **Fill & Key (transparent background, overlays only)**: on DeckLink cards that support external keying, sends overlays with alpha. Set the video source to Output 2–4 and set that Output to **Overlay alpha**.
 - An NDI output with no receivers skips the video and audio work, and when a new receiver connects it sends the picture within about 0.1 second.
+
+#### OMT output
+
+<img src="../../screenshots/3.0.7/omt-en.png" width="480" alt="OMT output settings">
+
+Sends picture and sound to other computers over OMT (Open Media Transport). HongMix does not include the OMT library, so [install OMT](#omt) once first. Without it, the output settings show the same guide and the output does not start.
+
+- **Quality**: High, Medium (default) or Low. The OMT project's estimates at 1080p60 are about 260, 200 and 86 Mbps. A wired gigabit network is recommended.
+- Video source (Program, Preview, Output 2–4, MultiView, an input) and audio bus are chosen as for NDI. OMT goes out progressive only.
+- Alpha (Fill & Key) is sent when the Output chosen as video source is **Overlay alpha** at the moment the output starts. After changing it, stop and start the output.
+- The output's row shows the number of receivers, their tally and dropped pictures. With no receiver, nothing is compressed.
+
+A project with an OMT output still opens in 3.0.6 and earlier, without that output; saving it there removes the output from the file.
+
+> [!NOTE]
+> Not yet tested against a real OMT receiver. Use NDI where you need a proven setup.
 
 ### Output sources and leaving out overlays
 
@@ -2285,6 +2327,45 @@ Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one
 
 HongMix's safety features come in four layers: **checks before the show → monitoring during the show → incident records → auto recovery**. Most are off by default, so turn them on in the order below.
 
+### Status Light (3.0.7)
+
+One light in the top bar watches streams, recordings, sound, inputs and the Mac together, once a second.
+
+<img src="../../screenshots/3.0.7/status-en.png" width="640" alt="Status Light: all OK, look soon, act now">
+
+| Light | Meaning |
+|---|---|
+| Green dot | All OK. Nothing to do. |
+| Orange dot | HongMix is working on it, or it needs a look soon. Example: **Twitch disconnected · Reconnecting · nothing to do** |
+| Red square | You need to do something now. Example: **Recording stopped · Disk full · Click for details** |
+
+- With several problems at once it shows the most urgent one and **+N more**. Click it for the full list.
+- A stream that is not back for good after 30 seconds turns into a red square. HongMix goes on reconnecting. (An SRT stream in listener mode stays orange: it waits for the receiver to connect.)
+- **Backup** recording on, but only one of the two disks is written: orange, so you can look at the other disk while the recording goes on.
+- The light only tells you. It never changes an output.
+
+### Show Lock (3.0.7)
+
+Protects a running show from a wrong click. Click **[Lock]** beside the Status Light to turn it on; hold **[LOCKED]** for 2 seconds to turn it off.
+
+<img src="../../screenshots/3.0.7/lock-en.png" width="640" alt="Show Lock: hold for 2 seconds">
+
+| Works as usual while locked | Needs a 2-second hold |
+|---|---|
+| Cuts, fades, stingers | Pausing or ending a recording, stopping a stream, External or display output |
+| Titles, overlays, sound | Closing an input (it also says when the input is on air) |
+| Replay playback, overlay settings | Opening settings (HongMix, outputs, Display, MultiCorder, Replay) |
+| Starting recordings and streams | A HyperDeck that is recording: stop, play, change clip |
+| | New project, opening a project, quitting HongMix |
+
+- **STREAM** and **EXTERNAL**: hold the button itself for 2 seconds. Let go early and nothing happens.
+- **REC** opens the recording box. Pausing and ending need the 2-second hold, resuming does not.
+- Everything else opens a small window. Hold its button for 2 seconds. Esc closes it, and it closes by itself after 12 seconds. Your cut shortcuts keep working while it is open.
+- It holds the mouse and keyboard of this Mac only. **Companion, the web remote, MIDI, macros and the API are not locked.**
+- HongMix always starts unlocked.
+
+**Where to show them:** in the **⋯ Tools** menu on the bottom bar, choose **Show Status Light & Lock in the Top Bar** (on by default) and **Show Status Light & Lock on the Bottom Bar** (off by default). With both off you can still lock and unlock from ⋯ Tools.
+
 ### Pre-show Check
 
 <img src="../../screenshots/2.9.0/startup-en.png" width="640" alt="Pre-show Check">
@@ -2606,6 +2687,75 @@ Add `?role=` to the address and the page opens straight in that role. The device
 > [!WARNING]
 > The web remote still follows the HTTP password and the **Allow** setting. Set a password on shared venue Wi-Fi.
 
+### Phone intercom (3.0.7)
+
+<img src="../../screenshots/3.0.7/intercom-mac-en.png" width="480" alt="HongMix Intercom window">
+<img src="../../screenshots/3.0.7/intercom-phone-en.png" width="480" alt="Phone screens of the director and a camera operator">
+
+Camera operators and other directors talk to the director and see their tally on **their own phones**. There is no app to install: they open a link or a QR code. Intercom sound never goes into Program, recordings or streams.
+
+**Prepare (once)**
+1. Open **Tools › Intercom › Prepare Numbers, Tally, Sound**. Plug earphones or a headset into the Mac.
+2. **Numbers & Roles**: **Add Number** or **Make from Inputs**. Cameras are ticked for you; tick graphics or Replay only if you want them.
+3. **Tally**: choose for each number where its on-air signal comes from: **HongMix, ATEM, TSL** or **Number only**. You can mix them.
+   - **TSL** keeps the last color it received, because many switchers send only when something changes. To see whether a cable came out, look at **Last signal 2 min ago** in the setup and the Intercom window. If your switcher repeats its signal all the time, you can switch on **Show unknown when the signal stops for 30 s** in **TSL Setup**. Leave it off for a switcher that sends only changes: its tally would turn unknown on air.
+4. **Sound and Video**: choose this Mac's microphone, where you listen, and the picture for phones.
+
+**Start and invite**
+1. Press **Start Intercom**. Before that it uses no network and no CPU.
+2. When **Link ready** appears, use the link and QR code. They open HongMix’s phone page, so there is nothing to wait for. HongMix makes a temporary address only when that page does not open. That can take a few minutes; the window counts them. Your show is not affected.
+3. Send a link or show the QR code.
+
+| Link | For whom |
+|---|---|
+| All Cameras | One link for everyone. They tap their own number on the phone. Nobody can become director with it |
+| Director | Only for directors. They see every tally and talk to one person or everyone |
+| One Number | Goes straight to the number you chose |
+
+4. On the phone: **Start → allow the microphone → number → sound test → enter**. Tablets and computers work too.
+
+- Links keep working after you quit and reopen HongMix. **Make all links new when your crew changes.** Only links made with a temporary address end when HongMix quits. Phones already in go on even if the address is gone.
+- Anyone with a link can come in. Sent it to the wrong person? **New link**: the old one no longer lets anyone in, but its holder can still knock. To stop that too, change all of them: **Address and all links › Make All Links New**.
+- To remove a phone, right-click its number in the Intercom window and choose **Hang Up This Phone**. That browser stays out until you allow it again. Whoever has the link can come back with another browser: to be sure, choose **Hang Up and Make a New Link**.
+- The phone page is an empty page, the same for everyone. The room and its secret keys never go to that page’s server.
+- If you host the phone page yourself (`intercom-phone.html` on an https address), enter its full address under **Address and all links**. It is used exactly as entered: **Make All Links New** renews the links but cannot change that address. Leave the field empty for the temporary address.
+
+**Talk and call**
+
+| Button | What it does |
+|---|---|
+| Talk (right) | Hold: only while held. Tap: stays on |
+| Listen (left), volume | Turns that number's sound off and on, sets how loud it is |
+| Call (bell) | Plays a tone on their phone (vibration where the phone supports it) |
+| Answer (shown only when someone calls) | Opens talk to the person who called |
+| Talk to everyone / Call everyone | Everybody who is connected |
+| Mute my microphone / Mute all sound | Everything at once |
+
+- Closing the window keeps the phones connected and ends only the talk keys left on.
+- An ATEM is only read, never controlled. When the signal is lost, phones show **tally unknown**.
+- When a phone leaves Wi-Fi for LTE it reconnects by itself. Meanwhile it shows an orange **DISCONNECTED**, and a talk key that was left on comes back off.
+- **Connect directly to phones on other networks** (Intercom window › **Address and all links**, on by default): a phone on LTE reaches this Mac without a relay server, with much less delay. HongMix opens a way in the router for a while and closes it when the phone leaves. It may not work when UPnP is off in the router, or on a hotspot or VPN. HongMix then picks the fastest of the free relay servers by itself, and picks again when the Mac's network changes. A relay is slower than a direct connection.
+- Phones also show Program. Under **Sound and Video** choose who sees it (directors, everyone, off), the quality, and the data per phone. **Auto** lowers size and data together when the internet is slow. The picture is a little behind the show.
+- Choose the microphone and where you listen in **Sound settings** at the top. The device remembers it as long as the link's address stays the same. The listening choice appears only in browsers that offer it.
+- When you are done, **Sound settings › Leave and forget this device** removes your name and settings.
+- **Direct** / **Relayed** and the ms next to a person show the path of the sound and the round trip.
+
+**Keys on a computer** (devices with a mouse or trackpad)
+
+| Key | What it does |
+|---|---|
+| Space | Talk to the chosen person while held |
+| Digits | Director: choose that number (for 12 press 1, then 2) |
+| 0 | Choose everyone |
+| Esc | Stop all talk |
+
+While you type in a text field, these keys never open talk. A held talk key ends when you switch to another window; one you tapped to stay on stays on.
+
+> [!IMPORTANT]
+> When a phone's screen turns off, the phone may stop its microphone and sound. Keep the screen on during the show, and test talking with every phone before it.
+
+For Stream Deck, see [chapter 13](#intercom-and-recording-pause-buttons-307).
+
 ---
 
 ---
@@ -2653,6 +2803,8 @@ In Companion, use the **HongMix module** (hongmix-switcher). Every HongMix funct
 > **Companion on the same Mac as HongMix needs module 0.7.0 (3.0.2).** Commands from an older module are treated as coming from another device: files outside the allowed folders do not open, and changing a stream to a different server address clears the saved stream key.
 >
 > **0.7.2 (3.0.5):** reconnects by itself, and input numbers follow the project. Install the new module from the release.
+>
+> **0.8.0 (3.0.7):** adds buttons for the intercom (talk to one number, talk to all, call) and recording pause. Install module 0.8.0 from the release to use them.
 
 > [!NOTE]
 > HongMix's HTTP and TCP API also works with tools made for vMix, so Companion and Stream Deck buttons you already have keep working after changing only the IP.
@@ -2779,6 +2931,25 @@ The HongMix module for Bitfocus Companion: every HongMix function as a button, w
    - **Data**: previous / next row, refresh (amber = stale), freeze while on air (red).
    - Video Cue, MultiLayouts, Talent Cue, PTZ.
 4. Any other function: add the action named after the API function (for example **VirtualPTZFollowFace**); its fields are typed (dropdowns, numbers).
+
+#### Intercom and recording pause buttons (3.0.7)
+
+Drag them from **Presets › Intercom** in Companion. The buttons work by **number**, not by name, so renaming a person changes nothing on them.
+
+| Color and word | Meaning |
+|---|---|
+| Blue, `TALK` | You are talking to that number |
+| Red / green | That number is on air / next |
+| Blinking yellow, `CALLING` | That number is calling. Press to answer |
+| Dim, `OFFLINE` | Not connected |
+| `SPEAKS`, `ON AIR`, `NEXT`, `MIC OFF`, `READY` | Is talking, on Program, on Preview, microphone off, ready |
+
+- **Hold to talk**: only while held. If Companion or the network drops, it closes by itself within 3 seconds. **Talk on / off** stays on until pressed again.
+- Also: talk to and call everyone or the directors, answer, clear calls, listen, volume, my microphone, all sound off, the picture for phones, open the Intercom window.
+- Variables, for example: `$(hongmix:intercom_2_name)`, `$(hongmix:intercom_2_status)`, `$(hongmix:intercom_2_ping)`, `$(hongmix:intercom_talking_to)`, `$(hongmix:intercom_calls)`.
+- Your own tools: send `IntercomTalkHold` every second while the button is down and `IntercomTalkOff` when it is released. To open talk from another computer, HongMix's remote control must have a password.
+
+**Presets › Recording Pause**: pause and resume all recordings, or one MultiCorder input. Orange `PAUSED` = all paused, yellow = some.
 
 **How it works**
 - Buttons call the HongMix HTTP API (`/api/?Function=…`). The list of actions is made from HongMix's own `docs/api/functions.json`, so every API function has a button.
@@ -3437,7 +3608,7 @@ A backup is made at every launch (before the last session is opened) and before 
 | Program format and scan (p/i) | Language, skin and the other **Settings** options (everything except the program format) |
 | Inputs with all their settings: position, layers, color and LUT path, key, audio (EQ, delay, plugins and their state), triggers, PTZ connection and presets, backup input | **Settings › Shortcuts** and **Settings › MIDI** |
 | Program and Preview, transitions 1–4, Stinger, overlay settings | Web server and remote control (including the HTTP password) |
-| Outputs: recording, stream (with keys), External (NDI · DeckLink), Output 2–4 sources | Display output monitors and output windows |
+| Outputs: recording, stream (with keys), External (NDI · OMT · DeckLink), Output 2–4 sources | Display output monitors and output windows |
 | Audio: master volume, buses, ducking | Layer presets, recent and saved SRT, MultiLayout library layouts |
 | MultiViews, MultiCorder settings | Caption settings, Talent Cue, Remote Studio links |
 | Data Sources, Scheduler, Rundown | HyperDeck and Videohub devices |
@@ -3702,7 +3873,7 @@ Words that appear on HongMix's screens and in this manual, in short. The link af
 | **Frame-rate conform (60 ↔ 59.94)** | Plays a 60.00 file 0.1% slower in a 59.94 program so no frame is dropped about every 17 seconds (**Settings › General › Playback**) |
 | **LUT** | A `.cube` color table that turns camera Log footage (S-Log3, V-Log, C-Log …) into Rec.709 or applies a look ([Chapter 6](#color-correction-and-luts)) |
 | **Key / chroma key** | Makes part of a picture transparent: a color (green screen), the file's own alpha, or AI background removal ([Chapter 6](#key)) |
-| **Alpha / Fill & Key** | Transparency. **Overlay alpha** outputs send the overlays on a transparent background; on DeckLink cards with external keying they go out as fill + key ([Chapter 9](#external-ndi-and-decklink)) |
+| **Alpha / Fill & Key** | Transparency. **Overlay alpha** outputs send the overlays on a transparent background; on DeckLink cards with external keying they go out as fill + key ([Chapter 9](#external-ndi-omt-and-decklink)) |
 | **MultiView** | One monitor picture made of several sources, with labels, tally borders, and scope and meter cells ([Chapter 8](#multiview)) |
 | **Scopes** | Picture measurements (waveform, RGB parade, vectorscope, histogram) in the Scopes window and in MultiView cells ([Chapter 8](#scopes-window)) |
 | **Test Signal** | A built-in test picture: color bars, a sweep with flash and beep for A/V sync, tone and countdown, for checking outputs without a camera ([Chapter 3](#test-signal)) |
@@ -3739,7 +3910,7 @@ Words that appear on HongMix's screens and in this manual, in short. The link af
 
 | Term | Meaning |
 |---|---|
-| **REC / STREAM / EXTERNAL / DISPLAY** | The four output buttons on the bottom bar: recording, streaming, NDI and DeckLink, full-screen monitors ([Chapter 9](#9-outputs)) |
+| **REC / STREAM / EXTERNAL / DISPLAY** | The four output buttons on the bottom bar: recording, streaming, NDI, OMT and DeckLink, full-screen monitors ([Chapter 9](#9-outputs)) |
 | **Output 2–4 (Aux)** | Extra output buses with their own source. Monitors and displays can follow one, so changing it changes all of them |
 | **ISO / MultiCorder** | Recording each input to its own file at the same time ([Chapter 9](#multicorder-iso-recording-per-input)) |
 | **Instant Replay** | Recording up to 4 cameras so a moment can be played back right away, in slow motion too. **IN / OUT** mark the clip ([Chapter 10](#instant-replay-1)) |
@@ -3777,7 +3948,7 @@ ME 2 is **off by default**. While it is off it renders nothing and costs no CPU 
 
 Open **Settings › ME 2**:
 
-1. **Where does ME 2 go?** Tick Output 2–4, NDI and/or a monitor (for example Output 3 = the hall screen). NDI sends as "HongMix ME 2".
+1. **Where does ME 2 go?** Tick Output 2–4, NDI, OMT and/or a monitor (for example Output 3 = the hall screen). NDI and OMT send as "HongMix ME 2".
 2. **Sound.** The bus (A–G) that carries ME 2's sound, or none. Master keeps ME 1's sound.
 3. **ME 2 multiview.** Show the ready-made **ME 2** layout (big ME 2 Program, ME 2 Preview, ME 1 Program and inputs) in the ME 2 window or on a monitor, or not at all.
 

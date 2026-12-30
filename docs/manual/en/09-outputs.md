@@ -34,7 +34,7 @@ HongMix renders progressive frames at the field rate, and only the DeckLink and 
 
 <img src="../../screenshots/2.9.0/outputformat-en.png" width="640" alt="Per-output format">
 
-NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
+NDI and DeckLink outputs can each have their own resolution, p/i and frame rate. OMT outputs can too, progressive only.
 
 1. Click the gear on **EXTERNAL** › choose an output.
 2. Under **Output format**, choose **Same as program** (default) or **Custom**.
@@ -61,7 +61,7 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 6. **Test disk speed**: writes briefly to the recording folder's disk and tells you whether it is fast enough for this recording (not available while recording).
 7. Press **REC**. The estimated recording time left appears at the top.
 
-- Pressing **REC** while recording asks "The recording is running. Are you sure you want to stop it?" and the default button is **Cancel**. **STREAM** works the same way. The API `StopRecording` / `StopStreaming` does not ask.
+- Pressing **REC** while recording opens a box right above the button: pause, end or keep recording ([Pausing a recording](#pausing-a-recording-307)). Ending asks once more. Stopping a **STREAM** asks too. The API `StopRecording` / `StopStreaming` does not ask.
 - If you start two recordings in the same folder in the same second, `_2` is added to the later file.
 - **Add Recording** lets you create several recording outputs (for example a ProRes master plus an H.264 proxy).
 - A running output can't be removed. Stop it first, then right-click › **Delete**. (3.0.2)
@@ -89,11 +89,29 @@ Measures in about 40 seconds how much video this Mac can encode at once. It runs
 - Only clicks ask. Shortcuts, the API and Companion start right away.
 - It covers encoding only. Check disk space and upload speed in the [Pre-show Check](11-on-air-safety.md#pre-show-check). Limits differ from Mac to Mac.
 
+### Pausing a recording (3.0.7)
+
+<img src="../../screenshots/3.0.7/recpause-en.png" width="420" alt="Recording box">
+
+Leaves breaks out and keeps one file. Picture and sound during the pause are not in the file, and the recording goes on without a gap.
+
+1. Press **REC** while recording.
+2. With one recording, choose **Pause**, **End recording** or **Keep recording**. With several, **Recordings** and **Input recordings (MultiCorder)** are listed apart: handle them one by one or with **Pause all** / **Resume all**.
+3. While paused, the REC button blinks orange and shows how long it has been paused. With one recording, one press resumes into the same file. With several, the box opens.
+
+- Streams, Replay and the other recordings go on.
+- With **Show Lock** on, pausing and ending need a 2-second hold. Resuming does not.
+- Everything up to the pause is saved to the file as you pause. If you pause before anything was recorded and then end it, no empty file is left.
+- After 10 minutes of pause HongMix reminds you once. Change the time under **Recording Safety**, **Remind me when a recording stays paused**.
+- Timecode counts on from the start of the file, so after a pause it differs from the time of day by the length of the pause.
+- API: `PauseRecording`, `ResumeRecording`, `PauseResumeRecording`, `PauseMultiCorder`, `ResumeMultiCorder`, `PauseResumeMultiCorder` (Input = that input only).
+
 ### Recording Safety (backup disk and spill)
 
 | Setting | What it does |
 |---|---|
 | **Warn when disk time is low** | Off, or a warning at N minutes of recording left |
+| **Remind me when a recording stays paused** | One reminder after N minutes of pause (10 by default), or off |
 | **Backup recording (second disk)** | Choose a folder on a second disk. The same file is written to both disks at once (encoded once) |
 | **Continue on another disk when full** | When the recording disk fills up, the next file starts on the backup disk with no frames lost |
 | **Continue in folder (empty = backup folder)** | Where that next file goes, if not the backup folder |
@@ -168,15 +186,31 @@ Stream and recording outputs can go out late by a fixed time, so you have time t
 > [!TIP]
 > **Use it when** a live call-in or audience Q&A could go wrong. With 30 seconds of delay, DUMP removes the bad moment before anyone sees it.
 
-## EXTERNAL (NDI and DeckLink)
+## EXTERNAL (NDI, OMT and DeckLink)
 
-1. Open **External Output Settings (NDI · DeckLink)** with the gear on **EXTERNAL**.
-2. Under **Add External Output**, choose NDI or DeckLink (SDI/HDMI). For NDI, set the **NDI Source Name**; for DeckLink, the **Output device**.
+1. Open **External Output Settings (NDI · OMT · DeckLink)** with the gear on **EXTERNAL**.
+2. Under **Add External Output**, choose NDI, OMT or DeckLink (SDI/HDMI). For NDI, set the **NDI Source Name**; for OMT, the **Name other computers see** and **Quality**; for DeckLink, the **Output device**.
 3. Set the **Output format** if needed (see above).
 4. Press **EXTERNAL**.
 
 - **Fill & Key (transparent background, overlays only)**: on DeckLink cards that support external keying, sends overlays with alpha. Set the video source to Output 2–4 and set that Output to **Overlay alpha**.
 - An NDI output with no receivers skips the video and audio work, and when a new receiver connects it sends the picture within about 0.1 second.
+
+### OMT output
+
+<img src="../../screenshots/3.0.7/omt-en.png" width="480" alt="OMT output settings">
+
+Sends picture and sound to other computers over OMT (Open Media Transport). HongMix does not include the OMT library, so [install OMT](03-inputs.md#omt) once first. Without it, the output settings show the same guide and the output does not start.
+
+- **Quality**: High, Medium (default) or Low. The OMT project's estimates at 1080p60 are about 260, 200 and 86 Mbps. A wired gigabit network is recommended.
+- Video source (Program, Preview, Output 2–4, MultiView, an input) and audio bus are chosen as for NDI. OMT goes out progressive only.
+- Alpha (Fill & Key) is sent when the Output chosen as video source is **Overlay alpha** at the moment the output starts. After changing it, stop and start the output.
+- The output's row shows the number of receivers, their tally and dropped pictures. With no receiver, nothing is compressed.
+
+A project with an OMT output still opens in 3.0.6 and earlier, without that output; saving it there removes the output from the file.
+
+> [!NOTE]
+> Not yet tested against a real OMT receiver. Use NDI where you need a proven setup.
 
 ## Output sources and leaving out overlays
 

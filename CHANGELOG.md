@@ -2,6 +2,37 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.7 — Phone intercom, recording pause, OMT, Status Light and Show Lock
+
+_2026-12-31_
+
+**New**
+- **Intercom on Phones** (Tools › Intercom): join with a link or QR code, no app. Talk and call, see tally and the Program picture, with quality and data-per-phone choices. ATEM and TSL tally is read-only. Connects across networks. Needs the internet and relies on free public services (GitHub Pages, VDO.Ninja, and Cloudflare as a second way). Companion buttons included.
+- **Recording pause:** pause normal recordings and input recordings (MultiCorder), then continue into the same file with no gap.
+- **OMT output:** OMT is now an external output. The OMT libraries are a separate install.
+- **Status Light:** one light in the top bar says how streams, recordings, sound, inputs and the Mac are doing, and what to do.
+- **Show Lock:** stopping, closing inputs, settings, quitting and the like need a 2-second hold. It holds this Mac's mouse and keyboard only.
+- **Demo projects:** four new shows, News, Talk Show, Sports and Concert.
+
+**Changed**
+- Resizing the main window is smoother with many inputs.
+- AI background removal gives a cleaner outline around people.
+
+**Fixed**
+- In web browser inputs running on the fallback (WebKit) engine, sound a page makes itself did not reach the mixer.
+- A very short piece of sound was missing from the very end of a recording.
+- Program could now and then skip a few pictures at the moment Replay recording started, most often with ProRes. ProRes also needs less of the graphics chip now.
+- Files as inputs: a loop from Mark In could skip one or two pictures at every round with MKV and FLV files. With .ts files the picture stood still for up to a few seconds after a loop or a seek. The sound of MKV and FLV loops now fits to the sample. A seek to a part where only sound is left could, now and then, stay silent for as long as the seek had jumped over.
+- Phone intercom: the picture on the phones goes on while the HongMix window is held up for a moment.
+- After a crash of HongMix, the helper process for web pages could stay behind and keep using memory.
+- After a crash, the setting that resumes streams, recordings and overlays did not bring anything back. Found and fixed by @otiumvisuals, thank you.
+- WebKit web inputs: a repeating page sound that stops by itself is started again.
+
+**Not tested yet**
+- A real iPhone, a real change from Wi-Fi to mobile data during a call, Bluetooth earphones, real ATEM or TSL switchers, DeckLink, UltraStudio and HyperDeck hardware, OMT over a wired network and with other makers' products.
+
+[Phone intercom](docs/manual/en/12-web-remote.md) · [Recording and OMT](docs/manual/en/09-outputs.md) · [Status Light and Show Lock](docs/manual/en/11-on-air-safety.md) · [Companion](docs/manual/en/13-external-control.md)
+
 ## 3.0.6 — Streams on a slow line, SRT and cameras
 
 _2026-12-29_

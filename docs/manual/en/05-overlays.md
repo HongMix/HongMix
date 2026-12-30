@@ -76,7 +76,7 @@ The XML status (`/api`) lists the on-air input of each channel under `<overlays>
 
 ## Leaving overlays off an output
 
-You can leave some overlays off each output (for example, a recording without the logo and a stream with it). See [Chapter 9](09-outputs.md#output-sources-and-leaving-out-overlays). If you need a picture with no overlays at all, choose **Clean (no overlays)** as the output source. For an external keyer, **Overlay alpha** sends only the overlays with transparency ([Chapter 9](09-outputs.md#external-ndi-and-decklink)).
+You can leave some overlays off each output (for example, a recording without the logo and a stream with it). See [Chapter 9](09-outputs.md#output-sources-and-leaving-out-overlays). If you need a picture with no overlays at all, choose **Clean (no overlays)** as the output source. For an external keyer, **Overlay alpha** sends only the overlays with transparency ([Chapter 9](09-outputs.md#external-ndi-omt-and-decklink)).
 
 ---
 

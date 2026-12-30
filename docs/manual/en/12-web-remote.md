@@ -154,6 +154,75 @@ Add `?role=` to the address and the page opens straight in that role. The device
 > [!WARNING]
 > The web remote still follows the HTTP password and the **Allow** setting. Set a password on shared venue Wi-Fi.
 
+## Phone intercom (3.0.7)
+
+<img src="../../screenshots/3.0.7/intercom-mac-en.png" width="480" alt="HongMix Intercom window">
+<img src="../../screenshots/3.0.7/intercom-phone-en.png" width="480" alt="Phone screens of the director and a camera operator">
+
+Camera operators and other directors talk to the director and see their tally on **their own phones**. There is no app to install: they open a link or a QR code. Intercom sound never goes into Program, recordings or streams.
+
+**Prepare (once)**
+1. Open **Tools › Intercom › Prepare Numbers, Tally, Sound**. Plug earphones or a headset into the Mac.
+2. **Numbers & Roles**: **Add Number** or **Make from Inputs**. Cameras are ticked for you; tick graphics or Replay only if you want them.
+3. **Tally**: choose for each number where its on-air signal comes from: **HongMix, ATEM, TSL** or **Number only**. You can mix them.
+   - **TSL** keeps the last color it received, because many switchers send only when something changes. To see whether a cable came out, look at **Last signal 2 min ago** in the setup and the Intercom window. If your switcher repeats its signal all the time, you can switch on **Show unknown when the signal stops for 30 s** in **TSL Setup**. Leave it off for a switcher that sends only changes: its tally would turn unknown on air.
+4. **Sound and Video**: choose this Mac's microphone, where you listen, and the picture for phones.
+
+**Start and invite**
+1. Press **Start Intercom**. Before that it uses no network and no CPU.
+2. When **Link ready** appears, use the link and QR code. They open HongMix’s phone page, so there is nothing to wait for. HongMix makes a temporary address only when that page does not open. That can take a few minutes; the window counts them. Your show is not affected.
+3. Send a link or show the QR code.
+
+| Link | For whom |
+|---|---|
+| All Cameras | One link for everyone. They tap their own number on the phone. Nobody can become director with it |
+| Director | Only for directors. They see every tally and talk to one person or everyone |
+| One Number | Goes straight to the number you chose |
+
+4. On the phone: **Start → allow the microphone → number → sound test → enter**. Tablets and computers work too.
+
+- Links keep working after you quit and reopen HongMix. **Make all links new when your crew changes.** Only links made with a temporary address end when HongMix quits. Phones already in go on even if the address is gone.
+- Anyone with a link can come in. Sent it to the wrong person? **New link**: the old one no longer lets anyone in, but its holder can still knock. To stop that too, change all of them: **Address and all links › Make All Links New**.
+- To remove a phone, right-click its number in the Intercom window and choose **Hang Up This Phone**. That browser stays out until you allow it again. Whoever has the link can come back with another browser: to be sure, choose **Hang Up and Make a New Link**.
+- The phone page is an empty page, the same for everyone. The room and its secret keys never go to that page’s server.
+- If you host the phone page yourself (`intercom-phone.html` on an https address), enter its full address under **Address and all links**. It is used exactly as entered: **Make All Links New** renews the links but cannot change that address. Leave the field empty for the temporary address.
+
+**Talk and call**
+
+| Button | What it does |
+|---|---|
+| Talk (right) | Hold: only while held. Tap: stays on |
+| Listen (left), volume | Turns that number's sound off and on, sets how loud it is |
+| Call (bell) | Plays a tone on their phone (vibration where the phone supports it) |
+| Answer (shown only when someone calls) | Opens talk to the person who called |
+| Talk to everyone / Call everyone | Everybody who is connected |
+| Mute my microphone / Mute all sound | Everything at once |
+
+- Closing the window keeps the phones connected and ends only the talk keys left on.
+- An ATEM is only read, never controlled. When the signal is lost, phones show **tally unknown**.
+- When a phone leaves Wi-Fi for LTE it reconnects by itself. Meanwhile it shows an orange **DISCONNECTED**, and a talk key that was left on comes back off.
+- **Connect directly to phones on other networks** (Intercom window › **Address and all links**, on by default): a phone on LTE reaches this Mac without a relay server, with much less delay. HongMix opens a way in the router for a while and closes it when the phone leaves. It may not work when UPnP is off in the router, or on a hotspot or VPN. HongMix then picks the fastest of the free relay servers by itself, and picks again when the Mac's network changes. A relay is slower than a direct connection.
+- Phones also show Program. Under **Sound and Video** choose who sees it (directors, everyone, off), the quality, and the data per phone. **Auto** lowers size and data together when the internet is slow. The picture is a little behind the show.
+- Choose the microphone and where you listen in **Sound settings** at the top. The device remembers it as long as the link's address stays the same. The listening choice appears only in browsers that offer it.
+- When you are done, **Sound settings › Leave and forget this device** removes your name and settings.
+- **Direct** / **Relayed** and the ms next to a person show the path of the sound and the round trip.
+
+**Keys on a computer** (devices with a mouse or trackpad)
+
+| Key | What it does |
+|---|---|
+| Space | Talk to the chosen person while held |
+| Digits | Director: choose that number (for 12 press 1, then 2) |
+| 0 | Choose everyone |
+| Esc | Stop all talk |
+
+While you type in a text field, these keys never open talk. A held talk key ends when you switch to another window; one you tapped to stay on stays on.
+
+> [!IMPORTANT]
+> When a phone's screen turns off, the phone may stop its microphone and sound. Keep the screen on during the show, and test talking with every phone before it.
+
+For Stream Deck, see [chapter 13](13-external-control.md#intercom-and-recording-pause-buttons-307).
+
 ---
 
 [← 11. On-air safety](11-on-air-safety.md) · [Contents](README.md) · [13. External control →](13-external-control.md)

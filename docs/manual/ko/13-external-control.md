@@ -43,6 +43,8 @@ Companion에서는 **HongMix 모듈**(hongmix-switcher)을 씁니다. HongMix의
 > **HongMix와 같은 맥에서 Companion을 쓰면 모듈 0.7.0이 필요합니다 (3.0.2).** 예전 모듈의 명령은 다른 기기에서 온 것으로 다룹니다. 허용된 폴더 밖의 파일은 열리지 않고, 스트림을 다른 서버 주소로 바꾸면 저장된 스트림 키가 지워집니다.
 >
 > **0.7.2 (3.0.5):** 연결이 끊기면 스스로 다시 연결하고, 입력 번호가 프로젝트를 따라갑니다. 릴리스의 새 모듈을 설치하세요.
+>
+> **0.8.0 (3.0.7):** 인터컴(번호별 말하기, 모두에게 말하기, 호출)과 녹화 일시정지 버튼이 추가됐습니다. 새 버튼을 쓰려면 릴리스에 있는 0.8.0 모듈을 설치하세요.
 
 > [!NOTE]
 > HongMix의 HTTP·TCP API는 vMix용 도구와도 호환되므로, 예전에 만든 Companion·Stream Deck 버튼은 IP만 바꿔 그대로 씁니다.
@@ -169,6 +171,25 @@ Bitfocus Companion용 HongMix 모듈입니다. HongMix의 모든 기능을 버�
    - **Data**: 이전 / 다음 줄, 새로 고침(주황 = 오래됨), 방송 중 고정(빨강).
    - Video Cue, MultiLayouts, Talent Cue, PTZ.
 4. 그 밖의 기능은 API 함수 이름의 액션을 넣습니다 (예: **VirtualPTZFollowFace**). 입력 칸은 형식에 맞게(목록, 숫자) 나옵니다.
+
+### 인터컴과 녹화 일시 정지 버튼 (3.0.7)
+
+Companion의 **Presets › Intercom**에서 끌어 놓습니다. 버튼은 이름이 아니라 **번호**로 움직이므로, 이름을 바꿔도 그대로 쓸 수 있습니다.
+
+| 버튼 색과 글자 | 뜻 |
+|---|---|
+| 파랑, `TALK` | 그 번호에게 말하는 중 |
+| 빨강 / 초록 | 그 번호가 방송 중 / 다음 |
+| 노랑 깜빡임, `CALLING` | 그 번호가 호출 중. 누르면 응답합니다 |
+| 어두움, `OFFLINE` | 연결되지 않음 |
+| `SPEAKS`, `ON AIR`, `NEXT`, `MIC OFF`, `READY` | 말하는 중, 방송 중, 다음, 마이크 꺼짐, 준비됨 |
+
+- **Hold to talk**: 누르는 동안만 말합니다. Companion이나 네트워크가 끊기면 3초 안에 저절로 꺼집니다. **Talk on / off**는 다시 누를 때까지 켜 둡니다.
+- 그 밖에: 모두·감독에게 말하기와 호출, 응답, 호출 지우기, 듣기, 소리 크기, 내 마이크, 소리 모두 끄기, 폰 화면 보내기, 인터컴 창 열기.
+- 변수 예: `$(hongmix:intercom_2_name)`, `$(hongmix:intercom_2_status)`, `$(hongmix:intercom_2_ping)`, `$(hongmix:intercom_talking_to)`, `$(hongmix:intercom_calls)`.
+- 직접 만드는 도구는 누르는 동안 `IntercomTalkHold`를 1초마다 보내고, 뗄 때 `IntercomTalkOff`를 보내세요. 다른 컴퓨터에서 말하기를 켜려면 HongMix 원격 제어에 비밀번호가 있어야 합니다.
+
+**Presets › Recording Pause**: 녹화를 모두 멈추기·이어서 하기, MultiCorder 입력 하나만 멈추기. 주황 `PAUSED`는 모두 쉬는 중, 노랑은 일부만 쉬는 중입니다.
 
 **어떻게 동작하나**
 - 버튼은 HongMix HTTP API(`/api/?Function=…`)를 부릅니다. 액션 목록은 HongMix의 `docs/api/functions.json`에서 만들어서, API 함수마다 버튼이 있습니다.

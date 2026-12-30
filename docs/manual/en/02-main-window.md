@@ -35,7 +35,7 @@ The main window has the layout broadcast switchers use: PREVIEW and PROGRAM on t
 |---|---|
 | **Add Input** | Opens the Add Input window (⌘I) |
 | **REC** | Start/stop recording. Gear = Recording Settings |
-| **EXTERNAL** | Start/stop NDI and DeckLink output. Gear = External Output Settings |
+| **EXTERNAL** | Start/stop NDI, OMT and DeckLink output. Gear = External Output Settings |
 | **STREAM** | Start/stop streaming. Gear = Streaming Settings |
 | **DISPLAY** | Turn full-screen monitor output on/off. Gear = display settings |
 | **Replay** | Instant Replay window |

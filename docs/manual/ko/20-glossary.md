@@ -34,7 +34,7 @@ HongMix 화면과 이 설명서에 나오는 말을 짧게 풀었습니다. 용�
 | **프레임레이트 맞춤 (60 ↔ 59.94)** | 60.00 파일을 59.94 프로그램에서 0.1% 느리게 재생해 약 17초마다 생기던 드롭을 없앱니다 (**설정 › 일반 › 재생 설정**) |
 | **LUT** | 카메라 Log 영상(S-Log3, V-Log, C-Log …)을 Rec.709로 바꾸거나 룩을 입히는 `.cube` 색 표 ([6장](06-input-settings.md#색-보정과-lut)) |
 | **Key / 크로마 키** | 화면 일부를 투명하게: 특정 색(그린 스크린), 파일의 알파, AI 배경 제거 ([6장](06-input-settings.md#key)) |
-| **알파 / Fill & Key** | 투명도. **Overlay 알파** 출력은 오버레이를 투명 배경으로 보내고, 외부 키를 지원하는 DeckLink 카드에서는 fill + key로 나갑니다 ([9장](09-outputs.md#external-ndidecklink)) |
+| **알파 / Fill & Key** | 투명도. **Overlay 알파** 출력은 오버레이를 투명 배경으로 보내고, 외부 키를 지원하는 DeckLink 카드에서는 fill + key로 나갑니다 ([9장](09-outputs.md#external-ndiomtdecklink)) |
 | **MultiView** | 여러 소스를 한 화면에 모은 모니터 화면. 이름표, 탤리 테두리, 스코프·미터 칸 ([8장](08-titles-multiview.md#multiview)) |
 | **스코프** | 화면 측정 도구(웨이브폼, RGB 퍼레이드, 벡터스코프, 히스토그램). Scopes 창과 MultiView 칸에 ([8장](08-titles-multiview.md#scopes-창)) |
 | **Test Signal (테스트 신호)** | 앱 안에서 만드는 시험 화면: 컬러 바, A/V 싱크용 스윕·번쩍·삐, 톤, 카운트다운. 카메라 없이 출력을 확인합니다 ([3장](03-inputs.md#test-signal-테스트-신호)) |
@@ -71,7 +71,7 @@ HongMix 화면과 이 설명서에 나오는 말을 짧게 풀었습니다. 용�
 
 | 용어 | 뜻 |
 |---|---|
-| **REC / STREAM / EXTERNAL / DISPLAY** | 아래 바의 출력 버튼 네 개: 녹화, 송출, NDI·DeckLink, 전체 화면 모니터 ([9장](09-outputs.md)) |
+| **REC / STREAM / EXTERNAL / DISPLAY** | 아래 바의 출력 버튼 네 개: 녹화, 송출, NDI·OMT·DeckLink, 전체 화면 모니터 ([9장](09-outputs.md)) |
 | **Output 2~4 (Aux)** | 소스를 따로 고르는 추가 출력. 모니터·디스플레이가 이것을 따라가게 하면 소스를 바꿀 때 모두 함께 바뀝니다 |
 | **ISO / MultiCorder** | 입력마다 따로 파일로 동시에 녹화 ([9장](09-outputs.md#multicorder-입력별-iso-녹화)) |
 | **인스턴트 리플레이** | 카메라 최대 4대를 녹화해 두었다가 방금 장면을 바로(슬로모션으로도) 다시 보여 줍니다. **IN / OUT**으로 클립을 정합니다 ([10장](10-replay-captions.md#인스턴트-리플레이)) |

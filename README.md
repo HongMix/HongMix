@@ -16,11 +16,14 @@
   &nbsp;·&nbsp; <a href="docs/manual/en/README.md">Manual</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
+  &nbsp;·&nbsp; <a href="#wanted">🎁 Gear wanted</a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
 </p>
 
 > [!NOTE]
-> **HongMix 3.0.6 (2026-12-28)**: RTMP and SRT streams use the whole bitrate you set, and on a slow line VBR streams lower their quality instead of skipping pictures. SRT inputs no longer repeat a picture now and then, and uneven USB camera pictures are shown in order (not yet measured with a real camera). [What's new](CHANGELOG.md)
+> **HongMix 3.0.7 (2026-12-31)**: an **intercom on phones** (talk, call, tally and the Program picture through a link, no app), **recording pause**, **OMT output**, **Status Light** and **Show Lock**, and four new demo shows. [What's new](CHANGELOG.md)
+>
+> **HongMix 3.0.6 (2026-12-29)**: RTMP and SRT streams use the whole bitrate you set, and on a slow line VBR streams lower their quality instead of skipping pictures. SRT inputs no longer repeat a picture now and then, and uneven USB camera pictures are shown in order (not yet measured with a real camera). [What's new](CHANGELOG.md)
 >
 > **HongMix 3.0.5 (2026-12-27)**: fixes for stability, titles and sound. USB cameras no longer stay black, a slow disk no longer costs pictures, and network sources play in sync. Streams and recordings with the same settings are encoded once. DeckLink and UltraStudio support, missing from the 3.0.1 to 3.0.4 downloads, is back (**not tested with real hardware yet**). [What changed](CHANGELOG.md)
 >
@@ -32,7 +35,117 @@
 >
 > **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.6/HongMix-3.0.6.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.6/HongMix-3.0.6.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.6/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.6/hongmix-switcher-0.7.2.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.7/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.7/hongmix-switcher-0.8.0.tgz)
+
+## 3.0.7: an intercom on phones, and a calmer show
+
+### Intercom on Phones
+
+Your camera operators' phones become the intercom. They join with a link or QR code, **no app to install**, then talk with the director, call, and see the tally for their number and the Program picture.
+
+<p align="center"><img src="docs/screenshots/3.0.7/intercom-steps-en.png" width="100%" alt="Open the link, pick a number, then the camera operator and director screens"></p>
+
+<table>
+  <tr>
+    <td width="25%" align="center">① Open the link, press Start</td>
+    <td width="25%" align="center">② Pick your number</td>
+    <td width="25%" align="center">③ Camera: tally and talk</td>
+    <td width="25%" align="center">④ Director: talk to everyone</td>
+  </tr>
+</table>
+
+1. Make numbers in **Tools › Intercom** and press **Start Intercom**.
+2. Send the **All Cameras** link to the crew, and the **Director** link to the director only.
+3. On the phone, press **Start** and pick a number. Now you can talk.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-mac-en.png" width="420" alt="Intercom window on the Mac"><br><b>Intercom window on the Mac</b><br>Listen, volume, call and talk for every number. Companion buttons too.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-director-en.png" width="420" alt="Director screen (tablet)"><br><b>Director screen (tablet)</b><br>Watch the program, talk to any number and answer calls.</td>
+  </tr>
+</table>
+
+**Set it up on the Mac in four steps.**
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-setup-numbers-en.png" width="420" alt="① Numbers and roles"><br><b>① Numbers and roles</b><br>Give every number a role and a name, or make them all from your inputs.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-setup-tally-en.png" width="420" alt="② Tally"><br><b>② Tally</b><br>Pick HongMix, ATEM or TSL for each number and mix them freely. ATEM and TSL were tested with simulated gear only.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-setup-sound-en.png" width="420" alt="③ Sound and video"><br><b>③ Sound and video</b><br>Choose the microphone, the earphones and the picture quality for phones. Intercom sound never goes into the program or recordings.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-invite-en.png" width="420" alt="④ Start and invite"><br><b>④ Start and invite</b><br>Scan the QR code or send the link. The code in this picture is only an example and opens HongMix on GitHub.</td>
+  </tr>
+</table>
+
+**Works over LTE and 5G too.** Phones on other networks try a direct connection first and use a free relay if that fails. Sound can then be 1 to 2 seconds late.
+
+<p align="center"><img src="docs/screenshots/3.0.7/intercom-direct-en.png" width="100%" alt="Connect directly to phones on other networks"></p>
+
+> Needs the internet and uses free public services (GitHub Pages, VDO.Ninja, Cloudflare). We do not run them, so we cannot promise they are always available. Test every phone before the show.
+
+### Keeps your show safe
+
+<p align="center"><img src="docs/screenshots/3.0.7/status-en.png" width="100%" alt="Status Light"></p>
+
+**Status Light:** One light in the top bar watches streams, recordings, sound, inputs and the Mac, and says what to do.
+
+<p align="center"><img src="docs/screenshots/3.0.7/lock-en.png" width="100%" alt="Show Lock"></p>
+
+**Show Lock:** While it is on, risky buttons such as stopping a recording or stream need a 2-second hold. Cuts and titles work as usual.
+
+### Recording and output
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/recpause-en.png" width="420" alt="Recording pause"><br><b>Recording pause</b><br>Leave out the break and keep one file. <b>REC › Pause</b>, then <b>Resume</b>.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/omt-en.png" width="300" alt="OMT output"><br><b>OMT output</b><br><b>Add External Output › OMT</b>. Install the OMT library once first.</td>
+  </tr>
+</table>
+
+### Steadier recording and Replay
+
+We ran recording, Replay, a one-hour delay, 4 streams and 2 intercom phones **all at once for 2 hours**.
+
+| In 2 hours | Pictures lost |
+|---|---|
+| Program and the recording | **0** |
+| 3 Replay cameras (ProRes) | **0** |
+| One-hour delay | **0** |
+
+- Program no longer skips a few pictures at the moment Replay recording starts.
+- The very last bit of sound now stays in the recording.
+- After a crash, HongMix starts your recording and stream again if you turned that setting on (checked with a recording, not yet with a stream). Found and fixed by @otiumvisuals.
+
+Measured on one M1 Max MacBook Pro with a build almost the same as the final one. The final build ran the same set-up for 30 minutes (with a 2-minute delay) and also lost 0.
+
+### Demo shows to try right away
+
+<p align="center"><img src="docs/screenshots/3.0.7/demo-shows-en.png" width="100%" alt="Demo shows to try right away"></p>
+
+Pick **News, Talk Show, Sports or Concert** in **Help › Try a Demo Project…** and start switching.
+
+[Intercom](docs/manual/en/12-web-remote.md) · [Recording and OMT](docs/manual/en/09-outputs.md) · [On-air safety](docs/manual/en/11-on-air-safety.md) · [What changed in 3.0.7](CHANGELOG.md)
+
+<a id="wanted"></a>
+
+## 🎁 Wanted: Blackmagic gear (Korea, any condition)
+
+HongMix is built by one person in Korea. It has DeckLink code. **It does not have a DeckLink.** 😅
+
+| Wanted | How things stand | What I would do with it |
+|---|---|---|
+| **DeckLink** | All code, no card. Like owning sheet music but no piano | Test input, output, 1080i and Fill & Key |
+| **UltraStudio** | I know the name by heart | Plug it into a MacBook and leave it on all day |
+| **SDI and HDMI capture cards** | I hear each one has its own personality | Get to know them one by one |
+| **ATEM switcher** | Tested with a pretend ATEM. Pretend ATEMs are always polite | Get tally from a real one |
+| **HyperDeck** | So far I only talk to a simulator | Light up a real REC button |
+
+- **Condition:** dust welcome, scratches welcome. It only has to power on.
+- **Payment:** late-night testing, fixed bugs and a thank-you in the changelog.
+- **Contact:** write "I have one in a drawer" in [Issues](https://github.com/HongMix/HongMix/issues). Please leave out addresses and phone numbers, because everyone can read them.
+
+Only half serious, so no pressure. The best gift is trying HongMix with gear you already own and **[telling me how it went](https://github.com/HongMix/HongMix/issues/159)**. "It did not work" is welcome news too.
 
 ## 3.0.4: update with one button
 
@@ -260,7 +373,8 @@ Since December 21 we have logged **more than 200 test runs, about 30 hours in to
 | **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, scripts, Quick Play, Video Cue lists/groups, MultiLayout scenes, **ME 2** (a second mix/effects bank with Master Overlays, off by default) |
 | **Picture & titles** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, AI upscaling, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** (window and MultiView cells), titles, **Scoreboard** (score, period, game clock), Data Sources tickers, **H Title Desk** (TAKE / OUT / NEXT), **data-linked titles**, **vMix GT title import** (experimental) |
 | **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, **detailed parametric EQ + live spectrum**, compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS**, per-channel interface inputs, **Mackie Control / X-Touch** motor faders and scribble strips, headphone monitor, **MultiView audio meters** |
-| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **closed captions** (CEA-608, H.264), **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink with **per-output format** (size, p/i, rate), **interlaced output** (1080i50/59.94/60, 576i50, 480i59.94), **Aux** outputs that follow Output 2–4, MultiView/Talent/display windows, independent canvas size and frame rate |
+| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **closed captions** (CEA-608, H.264), **broadcast delay + DUMP**, MultiCorder, NDI/OMT/DeckLink with **per-output format** (size, p/i, rate; OMT progressive only), **interlaced output** (1080i50/59.94/60, 576i50, 480i59.94), **Aux** outputs that follow Output 2–4, MultiView/Talent/display windows, independent canvas size and frame rate |
+| **Intercom & show safety** | Intercom on phones (talk, call, tally, Program picture, read-only ATEM/TSL tally), recording pause, Status Light, Show Lock |
 | **PTZ** | VISCA over IP (Sony), VISCA TCP (PTZOptics), VISCA UDP, NDI PTZ, and Virtual PTZ inputs; presets, joystick, **person tracking** (on-device Vision) with size hold and pan/tilt lock, control-surface style |
 | **Camera control** | **CCU** panel like an RCP (Blackmagic, VISCA incl. Sony FR7 / BRC paint, Panasonic AW, Canon PTZ), camera wall, HongMix Correction; **Virtual PTZ**: several inputs cut out of one camera, person follow A–D |
 | **Ops tools** | Pre‑show and Pre‑flight checks, **Encoding Test**, **Frames lost** and **REC STOPPED** notices, USB speed warning, SRT dashboard, incident black box, redacted app log, three session backups, **freeze detection and automatic show recovery** (Backstage), Mac Cleanup and system-health banner, storage and recording cleanup, live captions/translation, Replay with **Delay** per channel, data sources, Video Cue, Talent Cue, teleprompter, **Test Signal with TEST SIGNAL warnings** |
@@ -346,7 +460,7 @@ Since December 21 we have logged **more than 200 test runs, about 30 hours in to
 ## 5-minute start
 
 1. **Install.** Download the PKG from [Releases](https://github.com/HongMix/HongMix/releases/latest) and open it. The first time, if macOS blocks HongMix, use **System Settings › Privacy & Security › Open Anyway** (see [Install](#install)).
-   - **No cameras yet?** **Help › Try a Demo Project…** opens a ready-made Interview, Performance or Basic show with all outputs off, and **Back to My Project** brings your own project back.
+   - **No cameras yet?** **Help › Try a Demo Project…** opens a ready-made News, Talk Show, Sports, Concert or Basic show with all outputs off, and **Back to My Project** brings your own project back.
 2. **Add inputs.** **Add Input** (⌘I): a camera, an SRT or NDI feed, a file, a web page, or a **Test Signal**. Drag files straight onto the input area.
 3. **Set up outputs.** **STREAM ⚙** (pick a platform for recommended settings), **REC**, **EXTERNAL** (NDI / DeckLink) or **DISPLAY** for a monitor. Run **Pre-flight Check** and fix anything red.
 4. **Go live.** Click a tile to put it in Preview, press **Space** to CUT (or Return for Quick Play), start STREAM / REC. Turn on **Settings › General › Crash safety net (Backstage)** for automatic recovery.
@@ -366,6 +480,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Known limits
 
+- **The phone intercom** needs the internet and free external services. Up to 16 phones; above 10, sound may break up. Not yet checked with a real iPhone, a switch between Wi-Fi and mobile data, Bluetooth earphones, or real ATEM/TSL switchers.
+- **OMT output** is not yet checked over a wired network or with other makers' OMT products.
 - **Closed captions are CEA-608 only** (English and Western European letters), H.264 streams and recordings only; not on NDI, DeckLink, HEVC or ProRes, and not on an output that shows a Delay channel. Checked by reading them back from recordings and local RTMP / SRT loopback streams, not yet on YouTube or a real player.
 - **How much a Mac can encode differs from Mac to Mac.** We have measured one so far (MacBook Pro, M1 Max, 32 GB). Run the Encoding Test on yours.
 - **Delay needs the Replay recording.** The delay fills again from the start after a restart.
@@ -379,7 +495,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.6** (latest release): VBR streams on a slow line lower their quality instead of skipping pictures, SRT input and uneven cameras play evenly.<br>
+> **3.0.7** (latest release): intercom on phones, recording pause, OMT output, Status Light, Show Lock, four new demo shows.<br>
+> **3.0.6**: VBR streams on a slow line lower their quality instead of skipping pictures, SRT input and uneven cameras play evenly.<br>
 > **3.0.5**: fixes for stability, titles and sound, one encode for outputs with the same settings, DeckLink and UltraStudio support back (not tested with real hardware yet), Companion module 0.7.2.<br>
 > **3.0.4** (hotfix): update with one button from inside HongMix, and a correct "up to date" answer right after launch.<br>
 > **3.0.3**: a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.<br>
@@ -404,7 +521,7 @@ No Windows PC. No virtual machine. No Rosetta.
 Open the lid. Plug in your camera, your SRT feed and your NDI sources. Go live.
 
 - **1.5 ms** average render per frame at 1080p59.94, **0 dropped frames** on an M‑series Mac
-- **Almost zero setup:** FFmpeg, SRT, the NDI® runtime and a Chromium web engine are all inside one installer. Only optional extras need their own install: the OMT library for OMT input, and Blackmagic Desktop Video for DeckLink cards (see "Extra installs").
+- **Almost zero setup:** FFmpeg, SRT, the NDI® runtime and a Chromium web engine are all inside one installer. Only optional extras need their own install: the OMT library for OMT, and Blackmagic Desktop Video for DeckLink cards (see "Extra installs").
 - **Your muscle memory still works:** the familiar switcher layout and shortcuts, and an HTTP/TCP API that Bitfocus Companion and Stream Deck drive directly
 
 ## Why I built this
@@ -497,7 +614,8 @@ No. OBS is a great streaming encoder. HongMix is a classic production switcher: 
 | **macOS** | 14 Sonoma or later. Live captions use a newer engine on macOS 26; AI Upscaling needs macOS 26. |
 | **NDI®** | Nothing to install: the NDI 6 runtime is inside the app (2.8.x ships NDI 6.4). NDI Tools are optional, for testing. |
 | **DeckLink / UltraStudio** | Blackmagic **Desktop Video** driver. |
-| **OMT input** | `libomt.dylib` and `libvmx.dylib` (v1.0.0.19) in `/usr/local/lib`, see the [manual](docs/manual/HongMix-Manual.en.md#omt). |
+| **OMT input and output** | `libomt.dylib` and `libvmx.dylib` (v1.0.0.19) in `/usr/local/lib`, see the [manual](docs/manual/HongMix-Manual.en.md#omt). |
+| **Phone intercom** | Internet and free external services (GitHub Pages, VDO.Ninja, Cloudflare). Earphones recommended on the Mac and phones. |
 | **Live captions** | Speech Recognition permission. Recognition runs on the Mac. |
 | **Remote Guests** | Internet (it uses the external VDO.Ninja service). Off by default. |
 
@@ -512,7 +630,7 @@ Manuals: [English](docs/manual/HongMix-Manual.en.md) · [한국어](docs/manual/
 | You want to use | What to do | Otherwise |
 |---|---|---|
 | Everything basic (cameras, SRT/RTMP, NDI, web browser, recording, streaming, Test Signal) | Nothing. It's all in the installer | — |
-| **OMT input** | Install `libomt.dylib` and `libvmx.dylib` as described in the [English manual](docs/manual/HongMix-Manual.en.md#omt); allow Local Network | Add Input › OMT says the library was not found |
+| **OMT input and output** | Install `libomt.dylib` and `libvmx.dylib` as described in the [English manual](docs/manual/HongMix-Manual.en.md#omt); allow Local Network | HongMix says the library was not found, and it does not start |
 | **Blackmagic DeckLink cards** | Install Blackmagic **Desktop Video** from Blackmagic Support | No DeckLink devices listed |
 | **Companion / Stream Deck** | **Settings › Web server**: remote control on; allow **Devices on the network**. Use the HongMix module | No connection; **Links only** does not permit Companion |
 | **HongMix Companion module** | Companion 5.1 or later; import `hongmix-switcher-<version>.tgz` (0.7.0 for HongMix 3.0.2) from the release (Modules › Import module package); see the manual | Check the IP, port 8088 and the password |
@@ -534,7 +652,7 @@ HongMix asks macOS the first time you use each feature (System Settings › Priv
 |---|---|
 | Desktop Capture input, system audio | **Screen & System Audio Recording** |
 | Camera / capture-card input | Camera |
-| Audio Input (microphone, interface), capture-card audio | Microphone |
+| Audio Input (microphone, interface), capture-card audio, the Mac's intercom microphone | Microphone |
 | NDI and OMT discovery, SRT/RTMP receive, remote control, Companion | Local Network |
 | Live captions | Speech Recognition |
 | Do Not Disturb on open/quit (optional) | Approve the HongMix shortcut once (Shortcuts) |
@@ -564,6 +682,7 @@ macOS may treat HongMix as a new app while System Settings still shows the old "
 | CEF | `scripts/fetch-cef.sh` → `ThirdParty/cef` (current stable macOS arm64 minimal build). Without it the browser input is missing. |
 | NDI SDK for Apple | 6.4.0 or newer in `/Library/NDI SDK for Apple`. `make-dmg.sh` bundles its runtime and stops if it is older. |
 | DeckLink SDK | Desktop Video SDK (16.0 tested), `Mac/include` copied to `ThirdParty/DeckLinkSDK/include` |
+| cloudflared | `scripts/cloudflared.sh get` → `ThirdParty/cloudflared` (fixed version, checked). Gives the phone intercom its temporary web address. `make-dmg.sh` stops without it. |
 | OMT | Optional, `scripts/fetch-omt.sh`; public releases do not bundle it |
 
 A fresh clone still builds without CEF, the DeckLink SDK or `build/ffmpeg-lgpl`, but the app then silently lacks the browser input or DeckLink. Check the build log before you ship a build.
@@ -572,6 +691,7 @@ A fresh clone still builds without CEF, the DeckLink SDK or `build/ffmpeg-lgpl`,
 xcode-select --install                 # Command Line Tools (Xcode not required)
 ./scripts/build-ffmpeg-lgpl.sh         # LGPL FFmpeg → build/ffmpeg-lgpl (once)
 ./scripts/fetch-cef.sh                 # Chromium Embedded Framework → ThirdParty/cef (once)
+./scripts/cloudflared.sh get           # helper of the phone intercom → ThirdParty/cloudflared (once)
 ./scripts/build-cli.sh                 # → build/cli/HongMix.app
 ./scripts/make-dmg.sh                  # → build/dist/HongMix-<version>.dmg / .pkg
 brew install ffmpeg srt pkgconf        # needed by scripts/test-all.sh

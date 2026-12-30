@@ -519,11 +519,56 @@
   "safe": true
  },
  {
+  "name": "PauseRecording",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Pauses every running recording. The pause is not in the file.",
+  "ko": "진행 중인 녹화를 모두 잠시 멈춥니다. 쉬는 동안은 파일에 담기지 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "ResumeRecording",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Goes on with every paused recording in the same file.",
+  "ko": "쉬고 있는 녹화를 모두 같은 파일에 이어서 녹화합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "PauseResumeRecording",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Pauses the recordings, or resumes them if all are paused.",
+  "ko": "녹화를 잠시 멈추고, 모두 쉬고 있으면 이어서 녹화합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
   "name": "StartExternal",
   "section": "Output & Recording",
   "params": "",
-  "en": "Starts the NDI and DeckLink outputs.",
-  "ko": "NDI·DeckLink 출력을 켭니다.",
+  "en": "Starts the NDI, OMT and DeckLink outputs.",
+  "ko": "NDI·OMT·DeckLink 출력을 켭니다.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": false,
@@ -540,8 +585,8 @@
   "name": "StopExternal",
   "section": "Output & Recording",
   "params": "",
-  "en": "Stops the NDI and DeckLink outputs.",
-  "ko": "NDI·DeckLink 출력을 끕니다.",
+  "en": "Stops the NDI, OMT and DeckLink outputs.",
+  "ko": "NDI·OMT·DeckLink 출력을 끕니다.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": false,
@@ -558,8 +603,8 @@
   "name": "StartStopExternal",
   "section": "Output & Recording",
   "params": "",
-  "en": "Toggles the NDI and DeckLink outputs together.",
-  "ko": "NDI·DeckLink 출력을 함께 켜고 끕니다.",
+  "en": "Toggles the NDI, OMT and DeckLink outputs together.",
+  "ko": "NDI·OMT·DeckLink 출력을 함께 켜고 끕니다.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": false,
@@ -621,6 +666,69 @@
    "multiCorder"
   ],
   "since": "2.9.4",
+  "safe": true
+ },
+ {
+  "name": "PauseMultiCorder",
+  "section": "Output & Recording",
+  "params": "[Input]",
+  "en": "Pauses MultiCorder. With Input, only that input's recording.",
+  "ko": "MultiCorder 녹화를 잠시 멈춥니다. Input을 주면 그 입력의 녹화만 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true
+   }
+  ],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "ResumeMultiCorder",
+  "section": "Output & Recording",
+  "params": "[Input]",
+  "en": "Resumes MultiCorder in the same files. With Input, only that input's recording.",
+  "ko": "MultiCorder를 같은 파일에 이어서 녹화합니다. Input을 주면 그 입력만 이어 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true
+   }
+  ],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "PauseResumeMultiCorder",
+  "section": "Output & Recording",
+  "params": "[Input]",
+  "en": "Pauses MultiCorder, or resumes it if all are paused. With Input, only that input's recording.",
+  "ko": "MultiCorder 녹화를 잠시 멈추고, 모두 쉬고 있으면 이어서 녹화합니다. Input을 주면 그 입력만 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true
+   }
+  ],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.7",
   "safe": true
  },
  {
@@ -782,8 +890,8 @@
   "name": "SetOutputExternal2",
   "section": "Output & Recording",
   "params": "Value=Output|Output2–4",
-  "en": "Sets which Output bus the second NDI/DeckLink output sends.",
-  "ko": "두 번째 NDI/DeckLink 출력이 보낼 Output 버스를 정합니다.",
+  "en": "Sets which Output bus the second NDI/OMT/DeckLink output sends.",
+  "ko": "두 번째 NDI/OMT/DeckLink 출력이 보낼 Output 버스를 정합니다.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": false,
@@ -935,6 +1043,35 @@
   "category": "Recording",
   "state": [],
   "since": "2.9.4",
+  "safe": true
+ },
+ {
+  "name": "RecordPauseReminder",
+  "section": "Output & Recording",
+  "params": "Value=5|10|20|30|60|0",
+  "en": "Reminds once when a recording has been paused for this many minutes (0 = never).",
+  "ko": "녹화가 이 시간(분)만큼 쉬고 있으면 한 번 알립니다 (0 = 안 함).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "5",
+     "10",
+     "20",
+     "30",
+     "60",
+     "0"
+    ]
+   }
+  ],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.7",
   "safe": true
  },
  {
@@ -10506,6 +10643,400 @@
   "safe": true
  },
  {
+  "name": "IntercomStart",
+  "section": "Remote",
+  "params": "",
+  "en": "Starts the phone intercom.",
+  "ko": "폰 인터컴을 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomStop",
+  "section": "Remote",
+  "params": "",
+  "en": "Ends the phone intercom and disconnects all phones.",
+  "ko": "폰 인터컴을 끝냅니다. 들어온 폰이 모두 끊어집니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomToggle",
+  "section": "Remote",
+  "params": "",
+  "en": "Starts or ends the phone intercom.",
+  "ko": "폰 인터컴을 시작하거나 끝냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomWindow",
+  "section": "Remote",
+  "params": "",
+  "en": "Opens the Intercom window. It does not start the intercom.",
+  "ko": "인터컴 창을 엽니다. 인터컴을 시작하지는 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomTalk",
+  "section": "Remote",
+  "params": "Value=number, role, all or directors",
+  "en": "Turns talking to that number on or off (stays on until pressed again). Answers the call if that number is calling. From another computer only when the remote control has a password.",
+  "ko": "그 번호에게 말하기를 켜거나 끕니다 (다시 누를 때까지 켜 둡니다). 그 번호가 호출 중이면 응답합니다. 다른 컴퓨터에서는 원격 제어에 비밀번호가 있을 때만 됩니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "number, role, all or directors"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomTalkOn",
+  "section": "Remote",
+  "params": "Value=number, role, all or directors",
+  "en": "Starts talking to that number and stays on until IntercomTalkOff. For a held button use IntercomTalkHold.",
+  "ko": "그 번호에게 말하기를 켭니다. IntercomTalkOff까지 켜져 있습니다. 누르는 동안만 말하려면 IntercomTalkHold를 쓰세요.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "number, role, all or directors"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomTalkHold",
+  "section": "Remote",
+  "params": "Value=number, role, all or directors",
+  "en": "Talks to that number while a button is held: send it again every second. Closes by itself 3 seconds after the last one, or at once with IntercomTalkOff.",
+  "ko": "버튼을 누르는 동안 그 번호에게 말합니다. 1초마다 다시 보내세요. 마지막으로 보낸 뒤 3초가 지나면 저절로 꺼지고, IntercomTalkOff로 바로 꺼집니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "number, role, all or directors"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomTalkOff",
+  "section": "Remote",
+  "params": "[Value=number, role, all or directors]",
+  "en": "Stops talking to that number (button up). Empty = all.",
+  "ko": "그 번호에게 말하기를 끕니다 (버튼을 뗄 때). 비우면 모두 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": true,
+    "format": "number, role, all or directors"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomListen",
+  "section": "Remote",
+  "params": "Value=number;on|off|toggle",
+  "en": "Turns listening to that number on or off.",
+  "ko": "그 번호 듣기를 켜거나 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "number;on|off|toggle"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomVolume",
+  "section": "Remote",
+  "params": "Value=number;0-100|+5|-5",
+  "en": "Sets the volume of that number (0–100), or moves it up or down (+5, -5).",
+  "ko": "그 번호의 소리 크기를 정하거나(0–100), 올리고 내립니다(+5, -5).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "number;0-100|+5|-5"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomCall",
+  "section": "Remote",
+  "params": "Value=number, role, all or directors",
+  "en": "Calls that number (tone and vibration).",
+  "ko": "그 번호를 호출합니다 (호출음과 진동).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "number, role, all or directors"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomReply",
+  "section": "Remote",
+  "params": "[Value=number]",
+  "en": "Answers the newest waiting call, or the call of that number, and starts talking to that person.",
+  "ko": "가장 최근 호출에, 또는 그 번호의 호출에 응답하고 그 사람에게 말하기를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": true,
+    "step": 1
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomCallClear",
+  "section": "Remote",
+  "params": "[Value=number]",
+  "en": "Clears that number's waiting call without answering. Empty = all calls.",
+  "ko": "그 번호의 호출을 응답하지 않고 지웁니다. 비우면 모두 지웁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": true,
+    "step": 1
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomMicMute",
+  "section": "Remote",
+  "params": "[Value=on|off|toggle]",
+  "en": "Mutes or unmutes my intercom microphone. Empty = toggle.",
+  "ko": "인터컴의 내 마이크를 끄거나 켭니다. 비우면 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomSoundMute",
+  "section": "Remote",
+  "params": "[Value=on|off|toggle]",
+  "en": "Mutes or unmutes all intercom sound. Empty = toggle.",
+  "ko": "인터컴 소리를 모두 끄거나 켭니다. 비우면 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomTally",
+  "section": "Remote",
+  "params": "Value=number;program|preview|off|unknown",
+  "en": "Sets the tally of a number whose tally source is “Number only”.",
+  "ko": "탈리를 “번호만”으로 둔 번호의 탈리를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "number;program|preview|off|unknown"
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
+  "name": "IntercomPicture",
+  "section": "Remote",
+  "params": "[Value=on|off|toggle|directors|everyone]",
+  "en": "Turns the picture sent to phones on or off, or sets who gets it: only directors, or everyone. Empty = toggle.",
+  "ko": "폰에 보내는 방송 화면을 켜거나 끄고, 감독만 볼지 모두 볼지 정합니다. 비우면 켜고 끄기를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle",
+     "directors",
+     "everyone"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [
+   "intercom"
+  ],
+  "since": "3.0.7",
+  "safe": true
+ },
+ {
   "name": "RemoteStudioConnect",
   "section": "Remote",
   "params": "Value=link name (empty = first)",
@@ -12181,9 +12712,9 @@
  {
   "name": "DemoStart",
   "section": "Windows & UI",
-  "params": "Value=interview|performance|basic",
-  "en": "Opens a demo project (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. This Mac only.",
-  "ko": "체험 프로젝트를 엽니다 (도움말 › 체험 프로젝트). ON AIR·녹화 중에는 거절하고, 지금 프로젝트는 먼저 저장합니다. 이 맥에서만 됩니다.",
+  "params": "Value=news|talk|sports|concert|basic",
+  "en": "Opens a demo show (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. The older names interview (talk) and performance (concert) still work. This Mac only.",
+  "ko": "체험 프로젝트를 엽니다 (도움말 › 체험 프로젝트). ON AIR·녹화 중에는 거절하고, 지금 프로젝트는 먼저 저장합니다. 예전 이름 interview(토크쇼), performance(콘서트)도 됩니다. 이 맥에서만 됩니다.",
   "aliases": [],
   "scope": "this Mac only",
   "hongmix_extension": true,
@@ -12193,8 +12724,10 @@
     "type": "enum",
     "optional": false,
     "values": [
-     "interview",
-     "performance",
+     "news",
+     "talk",
+     "sports",
+     "concert",
      "basic"
     ]
    }
@@ -14499,6 +15032,72 @@
   "category": "System",
   "state": [],
   "since": "3.0.4",
+  "safe": false
+ },
+ {
+  "name": "HoldWindow",
+  "section": "Test hooks",
+  "params": "Value=title,x,y[,seconds]",
+  "en": "Presses the mouse button in that window and lets go after that many seconds (never moves the pointer).",
+  "ko": "그 창에서 마우스 버튼을 누르고 그 시간(초) 뒤에 놓습니다 (실제 포인터는 움직이지 않음).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "title,x,y[,seconds]"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.7",
+  "safe": false
+ },
+ {
+  "name": "TestIntercom",
+  "section": "Test hooks",
+  "params": "Value=state|relay:on|relay:off|lab:ws address|sdk:path|page:local|link:number|inputs|demo:on|demo:off",
+  "en": "Intercom test hook (QC). Works only when HongMix was started with HONGMIX_INTERCOM_TEST=1 in its environment, and only as a direct call from this Mac: returns the state, forces relayed connections, sets the server and SDK file for offline tests, returns an invitation link, fills in a demo crew.",
+  "ko": "인터컴 시험용(QC). HongMix를 환경 변수 HONGMIX_INTERCOM_TEST=1로 켰을 때만, 이 Mac에서 바로 부를 때만 됩니다: 상태를 돌려주고, 중계 연결만 쓰게 하고, 인터넷 없이 시험할 서버와 SDK 파일을 정하고, 초대 링크를 돌려주고, 체험용 사람을 채웁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "state|relay:on|relay:off|lab:ws address|sdk:path|page:local|link:number|inputs|demo:on|demo:off"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.7",
+  "safe": false
+ },
+ {
+  "name": "TestShowSafety",
+  "section": "Test hooks",
+  "params": "Value=on|off|state|finish|cancel|light:ok|light:watch|light:act|light:real",
+  "en": "Turns Show Lock on or off, answers its question, or shows an example on the Status Light; state reports both.",
+  "ko": "방송 잠금을 켜고 끄거나 잠금 창에 답하고, 상태등에 예시를 띄웁니다. state는 둘의 상태를 알려 줍니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "on|off|state|finish|cancel|light:ok|light:watch|light:act|light:real"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.7",
   "safe": false
  }
 ]

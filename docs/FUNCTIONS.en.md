@@ -43,7 +43,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 |---|---:|---:|---:|
 | [Transition](#transition) | 14 | 38 | 5 |
 | [Overlay](#overlay) | 6 | 49 | 0 |
-| [Output & Recording](#output--recording) | 26 | 28 | 13 |
+| [Output & Recording](#output--recording) | 33 | 35 | 20 |
 | [Streaming](#streaming) | 11 | 11 | 4 |
 | [Audio](#audio) | 39 | 41 | 14 |
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
@@ -60,9 +60,9 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 15 | 15 | 12 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
-| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
-| [Test hooks](#appendix-test-hooks) | 70 | 70 | 70 |
-| **Total** | **621** | **815** | **410** |
+| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 106 | 115 | 93 |
+| [Test hooks](#appendix-test-hooks) | 73 | 73 | 73 |
+| **Total** | **648** | **842** | **437** |
 
 ## Transition
 
@@ -101,25 +101,32 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `StartRecording` |  | Starts every recording output. |
 | `StopRecording` |  | Stops every recording output. |
 | `StartStopRecording` |  | Starts the recordings, or stops them if any is running. |
-| `StartExternal` |  | Starts the NDI and DeckLink outputs. |
-| `StopExternal` |  | Stops the NDI and DeckLink outputs. |
-| `StartStopExternal` |  | Toggles the NDI and DeckLink outputs together. |
+| `PauseRecording` <sup>HM</sup> |  | Pauses every running recording. The pause is not in the file. |
+| `ResumeRecording` <sup>HM</sup> |  | Goes on with every paused recording in the same file. |
+| `PauseResumeRecording` <sup>HM</sup> |  | Pauses the recordings, or resumes them if all are paused. |
+| `StartExternal` |  | Starts the NDI, OMT and DeckLink outputs. |
+| `StopExternal` |  | Stops the NDI, OMT and DeckLink outputs. |
+| `StartStopExternal` |  | Toggles the NDI, OMT and DeckLink outputs together. |
 | `StartMultiCorder` |  | Starts ISO recording of the inputs ticked for MultiCorder. |
 | `StopMultiCorder` |  | Stops MultiCorder. |
 | `StartStopMultiCorder` |  | Toggles MultiCorder. |
+| `PauseMultiCorder` <sup>HM</sup> | [Input] | Pauses MultiCorder. With Input, only that input's recording. |
+| `ResumeMultiCorder` <sup>HM</sup> | [Input] | Resumes MultiCorder in the same files. With Input, only that input's recording. |
+| `PauseResumeMultiCorder` <sup>HM</sup> | [Input] | Pauses MultiCorder, or resumes it if all are paused. With Input, only that input's recording. |
 | `SetMultiCorder` <sup>HM</sup> | Input, Value=On\|Off | Ticks or unticks the input for MultiCorder (anything but Off = on). Takes effect at the next start. |
 | `SetOutput2–4` | Value=Output\|Preview\|Clean\|MultiView\|Input, [Input] | Sets what Output 2–4 carries; Input (or an unknown Value with Input=) picks an input. |
 | `SetOutputSource` <sup>HM</sup> | Value=output,source | Sets one output's source: Output/Output2–4, Preview, Clean, MultiView, MultiView2… or name, or an input (name/number, or Input=). |
 | `SetOutputOverlays` <sup>HM</sup> | Value=output[,overlay,…] | Leaves the listed overlays (1–8) off one output that shows Program; no list = all overlays on. |
 | `SetOutputOrientation` <sup>HM</sup> | Value=output,0\|90\|180\|270[,h][,v] | Rotates an output and optionally flips it horizontally (h) or vertically (v). Takes effect at the next start. |
 | `SetOutputCrop` <sup>HM</sup> | Value=output,left\|center\|right\|0–1 | Moves the crop of a 9:16 or 1:1 output, live. |
-| `SetOutputExternal2` | Value=Output\|Output2–4 | Sets which Output bus the second NDI/DeckLink output sends. |
+| `SetOutputExternal2` | Value=Output\|Output2–4 | Sets which Output bus the second NDI/OMT/DeckLink output sends. |
 | `SetCanvas` <sup>HM</sup> | Value=WxH[@num/den] | Changes the project size and frame rate (1–120 fps), e.g. 1080x1920 or 1920x1080@50/1; all outputs must be stopped. |
 | `SetRecordingFormat` <sup>HM</sup> | Value=[recording name,]Project\|1080p\|720p50… | Sets a recording's size (smaller than the project) and frame rate (same or half). Takes effect at the next start. |
 | `SetRecordAudioTracks` <sup>HM</sup> | Value=bus letters, e.g. AB (empty = off) | Records the listed buses as extra audio tracks in every recording. Refused while any recording is running. |
 | `SetRecordBackup` <sup>HM</sup> | Value=folder (empty = off) | Sets a backup recording folder for every recording output. Takes effect at the next start. |
 | `SetRecordSpill` <sup>HM</sup> | Value=on\|off[,folder] | Continues recording on another disk when the main disk is full. Takes effect at the next start. |
 | `RecordDiskWarning` <sup>HM</sup> | Value=10\|30\|60\|0 | Warns when recording time left drops below that many minutes (0 = off). |
+| `RecordPauseReminder` <sup>HM</sup> | Value=5\|10\|20\|30\|60\|0 | Reminds once when a recording has been paused for this many minutes (0 = never). |
 | `SetDelay` <sup>HM</sup> | Value=seconds | Sets the broadcast delay of all stream and recording outputs (up to 6 hours). Takes effect at the next start. |
 | `DelayDump` <sup>HM</sup> |  | Throws away the delayed part of every running delayed output and goes live. |
 | `Snapshot` | [Value=file] | Saves Program as PNG (default ~/Pictures/HongMix). From another device only a file name in ~/Pictures/HongMix. |
@@ -615,7 +622,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `DoNotDisturbOnOff` <sup>HM</sup> |  | Toggles Do Not Disturb. |
 | `StartupCheck` <sup>HM</sup><br>also: `ShowStartupCheck` |  | Opens the pre-show check (signals, audio, storage, network, outputs). |
 | `ResizeWindow` <sup>HM</sup> | Value=width,height | Resizes the first titled window's content. |
-| `DemoStart` <sup>HM</sup> | Value=interview\|performance\|basic | Opens a demo project (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. This Mac only. |
+| `DemoStart` <sup>HM</sup> | Value=news\|talk\|sports\|concert\|basic | Opens a demo show (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. The older names interview (talk) and performance (concert) still work. This Mac only. |
 | `DemoReturn` <sup>HM</sup> |  | Closes the demo and reopens the project that was open before it, exactly as it was. This Mac only. |
 | `FeaturesWindow` <sup>HM</sup> |  | Opens the Turn On Features window (⌘N). Nothing is turned on or off. |
 | `FeatureOn` <sup>HM</sup> | Value=audiomixer\|audioplayer\|audiomatrix\|avsync\|ptz\|virtualptz\|ccu\|colormatch\|replay\|titledesk\|rundown\|datasources\|prompter\|talentcue\|videocue\|scripts\|stingers\|multilayouts\|me2\|hyperdeck\|videohub\|remoteguests\|remotestudio\|auxmatrix\|toolsmenu\|toolviewer\|scopes\|multiview\|statistics\|backstage\|modules\|auplugins\|dlscheduled\|dlhotplug\|ndiuyvy\|framesync\|singlegpuwait\|ownclock\|lipsynccapture\|adaptivejitter\|chromiumoop | Turns a feature on, the same way as its Settings toggle (no window). The project and outputs don't change. There is no off from the API. |
@@ -641,6 +648,23 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `GuestCallName` <sup>HM</sup> | Value=name | Sets the call name (not during a call). |
 | `GuestCallReturnVideo` <sup>HM</sup> | Value=program\|preview\|input | Sets the video the guests see. |
 | `GuestCallReturnAudio` <sup>HM</sup> | Value=minus\|off\|master\|A–G | Sets the audio the guests hear. |
+| `IntercomStart` <sup>HM</sup> |  | Starts the phone intercom. |
+| `IntercomStop` <sup>HM</sup> |  | Ends the phone intercom and disconnects all phones. |
+| `IntercomToggle` <sup>HM</sup> |  | Starts or ends the phone intercom. |
+| `IntercomWindow` <sup>HM</sup> |  | Opens the Intercom window. It does not start the intercom. |
+| `IntercomTalk` <sup>HM</sup> | Value=number, role, all or directors | Turns talking to that number on or off (stays on until pressed again). Answers the call if that number is calling. From another computer only when the remote control has a password. |
+| `IntercomTalkOn` <sup>HM</sup> | Value=number, role, all or directors | Starts talking to that number and stays on until IntercomTalkOff. For a held button use IntercomTalkHold. |
+| `IntercomTalkHold` <sup>HM</sup> | Value=number, role, all or directors | Talks to that number while a button is held: send it again every second. Closes by itself 3 seconds after the last one, or at once with IntercomTalkOff. |
+| `IntercomTalkOff` <sup>HM</sup> | [Value=number, role, all or directors] | Stops talking to that number (button up). Empty = all. |
+| `IntercomListen` <sup>HM</sup> | Value=number;on\|off\|toggle | Turns listening to that number on or off. |
+| `IntercomVolume` <sup>HM</sup> | Value=number;0-100\|+5\|-5 | Sets the volume of that number (0–100), or moves it up or down (+5, -5). |
+| `IntercomCall` <sup>HM</sup> | Value=number, role, all or directors | Calls that number (tone and vibration). |
+| `IntercomReply` <sup>HM</sup> | [Value=number] | Answers the newest waiting call, or the call of that number, and starts talking to that person. |
+| `IntercomCallClear` <sup>HM</sup> | [Value=number] | Clears that number's waiting call without answering. Empty = all calls. |
+| `IntercomMicMute` <sup>HM</sup> | [Value=on\|off\|toggle] | Mutes or unmutes my intercom microphone. Empty = toggle. |
+| `IntercomSoundMute` <sup>HM</sup> | [Value=on\|off\|toggle] | Mutes or unmutes all intercom sound. Empty = toggle. |
+| `IntercomTally` <sup>HM</sup> | Value=number;program\|preview\|off\|unknown | Sets the tally of a number whose tally source is “Number only”. |
+| `IntercomPicture` <sup>HM</sup> | [Value=on\|off\|toggle\|directors\|everyone] | Turns the picture sent to phones on or off, or sets who gets it: only directors, or everyone. Empty = toggle. |
 | `RemoteStudioConnect` <sup>HM</sup> | Value=link name (empty = first) | Connects a Remote Studio link. |
 | `RemoteStudioDisconnect` <sup>HM</sup> | Value=link name | Disconnects it. |
 | `RemoteStudioToggle` <sup>HM</sup> | Value=link name | Toggles the link. |
@@ -837,3 +861,6 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TestBlockMain` <sup>HM</sup> | Value=ms (1–20000) | Holds the main thread for that long (a stand-in for a stuck disk), to check the hang watchdog's record and that the outputs keep running. | this Mac only |
 | `TestSlowDisk` <sup>HM</sup> | Value=ms (0 = off, ≤ 60000) | Makes every bounded file check take that much longer (a stand-in for a disk that stopped answering), to check that the app and the API stay responsive. 0 = off. | this Mac only |
 | `TestUpdate` <sup>HM</sup> | Value=state\|start\|cancel\|install\|later\|back | Does what the update bar's buttons do; state reports the updater's state. | this Mac only |
+| `HoldWindow` <sup>HM</sup> | Value=title,x,y[,seconds] | Presses the mouse button in that window and lets go after that many seconds (never moves the pointer). | this Mac only |
+| `TestIntercom` <sup>HM</sup> | Value=state\|relay:on\|relay:off\|lab:ws address\|sdk:path\|page:local\|link:number\|inputs\|demo:on\|demo:off | Intercom test hook (QC). Works only when HongMix was started with HONGMIX_INTERCOM_TEST=1 in its environment, and only as a direct call from this Mac: returns the state, forces relayed connections, sets the server and SDK file for offline tests, returns an invitation link, fills in a demo crew. | this Mac only |
+| `TestShowSafety` <sup>HM</sup> | Value=on\|off\|state\|finish\|cancel\|light:ok\|light:watch\|light:act\|light:real | Turns Show Lock on or off, answers its question, or shows an example on the Status Light; state reports both. | this Mac only |

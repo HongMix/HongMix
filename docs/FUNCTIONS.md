@@ -43,7 +43,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 |---|---:|---:|---:|
 | [전환 (Transition)](#전환-transition) | 14 | 38 | 5 |
 | [오버레이 (Overlay)](#오버레이-overlay) | 6 | 49 | 0 |
-| [출력 · 녹화 (Output & Recording)](#출력--녹화-output--recording) | 26 | 28 | 13 |
+| [출력 · 녹화 (Output & Recording)](#출력--녹화-output--recording) | 33 | 35 | 20 |
 | [송출 (Streaming)](#송출-streaming) | 11 | 11 | 4 |
 | [오디오 (Audio)](#오디오-audio) | 39 | 41 | 14 |
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
@@ -60,9 +60,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 15 | 15 | 12 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
-| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 70 | 70 | 70 |
-| **합계** | **621** | **815** | **410** |
+| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 106 | 115 | 93 |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 73 | 73 | 73 |
+| **합계** | **648** | **842** | **437** |
 
 ## 전환 (Transition)
 
@@ -101,25 +101,32 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `StartRecording` |  | 모든 녹화 출력을 시작합니다. |
 | `StopRecording` |  | 모든 녹화 출력을 멈춥니다. |
 | `StartStopRecording` |  | 녹화를 시작하고, 하나라도 녹화 중이면 멈춥니다. |
-| `StartExternal` |  | NDI·DeckLink 출력을 켭니다. |
-| `StopExternal` |  | NDI·DeckLink 출력을 끕니다. |
-| `StartStopExternal` |  | NDI·DeckLink 출력을 함께 켜고 끕니다. |
+| `PauseRecording` <sup>HM</sup> |  | 진행 중인 녹화를 모두 잠시 멈춥니다. 쉬는 동안은 파일에 담기지 않습니다. |
+| `ResumeRecording` <sup>HM</sup> |  | 쉬고 있는 녹화를 모두 같은 파일에 이어서 녹화합니다. |
+| `PauseResumeRecording` <sup>HM</sup> |  | 녹화를 잠시 멈추고, 모두 쉬고 있으면 이어서 녹화합니다. |
+| `StartExternal` |  | NDI·OMT·DeckLink 출력을 켭니다. |
+| `StopExternal` |  | NDI·OMT·DeckLink 출력을 끕니다. |
+| `StartStopExternal` |  | NDI·OMT·DeckLink 출력을 함께 켜고 끕니다. |
 | `StartMultiCorder` |  | MultiCorder 체크된 입력의 ISO 녹화를 시작합니다. |
 | `StopMultiCorder` |  | MultiCorder 녹화를 멈춥니다. |
 | `StartStopMultiCorder` |  | MultiCorder 녹화를 켜고 끕니다. |
+| `PauseMultiCorder` <sup>HM</sup> | [Input] | MultiCorder 녹화를 잠시 멈춥니다. Input을 주면 그 입력의 녹화만 멈춥니다. |
+| `ResumeMultiCorder` <sup>HM</sup> | [Input] | MultiCorder를 같은 파일에 이어서 녹화합니다. Input을 주면 그 입력만 이어 갑니다. |
+| `PauseResumeMultiCorder` <sup>HM</sup> | [Input] | MultiCorder 녹화를 잠시 멈추고, 모두 쉬고 있으면 이어서 녹화합니다. Input을 주면 그 입력만 바꿉니다. |
 | `SetMultiCorder` <sup>HM</sup> | Input, Value=On\|Off | 입력의 'MultiCorder 녹화' 체크를 켜거나 끕니다 (Off가 아니면 켭니다). 다음 시작부터 적용됩니다. |
 | `SetOutput2–4` | Value=Output\|Preview\|Clean\|MultiView\|Input, [Input] | Output 2~4의 소스를 정합니다. Input을 고르거나 Input=을 함께 주면 그 입력을 보냅니다. |
 | `SetOutputSource` <sup>HM</sup> | Value=output,source | 출력 하나의 소스를 정합니다: Output/Output2~4, Preview, Clean, MultiView, MultiView2… 또는 이름, 입력(이름·번호 또는 Input=). |
 | `SetOutputOverlays` <sup>HM</sup> | Value=output[,overlay,…] | Program을 내보내는 출력에서 적은 오버레이(1~8)를 뺍니다. 목록이 없으면 모든 오버레이를 보냅니다. |
 | `SetOutputOrientation` <sup>HM</sup> | Value=output,0\|90\|180\|270[,h][,v] | 출력을 회전하고, h·v를 주면 좌우·상하로 뒤집습니다. 다음 시작부터 적용됩니다. |
 | `SetOutputCrop` <sup>HM</sup> | Value=output,left\|center\|right\|0–1 | 9:16·1:1 출력의 자르는 위치를 송출 중에 옮깁니다. |
-| `SetOutputExternal2` | Value=Output\|Output2–4 | 두 번째 NDI/DeckLink 출력이 보낼 Output 버스를 정합니다. |
+| `SetOutputExternal2` | Value=Output\|Output2–4 | 두 번째 NDI/OMT/DeckLink 출력이 보낼 Output 버스를 정합니다. |
 | `SetCanvas` <sup>HM</sup> | Value=WxH[@num/den] | 프로젝트 해상도와 프레임레이트(1~120)를 바꿉니다 (예: 1080x1920, 1920x1080@50/1). 모든 출력이 꺼져 있어야 합니다. |
 | `SetRecordingFormat` <sup>HM</sup> | Value=[recording name,]Project\|1080p\|720p50… | 녹화별 해상도(프로젝트보다 작게)와 프레임레이트(같게·절반)를 정합니다. 다음 시작부터 적용됩니다. |
 | `SetRecordAudioTracks` <sup>HM</sup> | Value=bus letters, e.g. AB (empty = off) | 모든 녹화에 적은 버스를 추가 오디오 트랙으로 넣습니다 (빈 값 = 끔). 녹화가 하나라도 실행 중이면 거절합니다. |
 | `SetRecordBackup` <sup>HM</sup> | Value=folder (empty = off) | 모든 녹화 출력의 백업 녹화 폴더를 정합니다 (빈 값 = 끔). 다음 시작부터 적용됩니다. |
 | `SetRecordSpill` <sup>HM</sup> | Value=on\|off[,folder] | 주 디스크가 가득 차면 다른 디스크에서 이어서 녹화합니다. 다음 시작부터 적용됩니다. |
 | `RecordDiskWarning` <sup>HM</sup> | Value=10\|30\|60\|0 | 남은 녹화 시간이 그 분 수보다 적어지면 경고합니다 (0 = 끔). |
+| `RecordPauseReminder` <sup>HM</sup> | Value=5\|10\|20\|30\|60\|0 | 녹화가 이 시간(분)만큼 쉬고 있으면 한 번 알립니다 (0 = 안 함). |
 | `SetDelay` <sup>HM</sup> | Value=seconds | 모든 송출·녹화 출력의 방송 지연을 정합니다 (최대 6시간). 다음 시작부터 적용됩니다. |
 | `DelayDump` <sup>HM</sup> |  | 지연 중인 출력의 지연분을 버리고 바로 실시간으로 내보냅니다. |
 | `Snapshot` | [Value=file] | Output을 PNG로 저장합니다 (기본 위치 ~/Pictures/HongMix). 다른 기기에서는 ~/Pictures/HongMix 안의 파일 이름만 씁니다. |
@@ -615,7 +622,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DoNotDisturbOnOff` <sup>HM</sup> |  | 방해금지를 토글합니다. |
 | `StartupCheck` <sup>HM</sup><br>같은 함수: `ShowStartupCheck` |  | 송출 전 점검 창(신호·오디오·저장 공간·네트워크·출력)을 엽니다. |
 | `ResizeWindow` <sup>HM</sup> | Value=width,height | 첫 번째 창의 내용 크기를 바꿉니다. |
-| `DemoStart` <sup>HM</sup> | Value=interview\|performance\|basic | 체험 프로젝트를 엽니다 (도움말 › 체험 프로젝트). ON AIR·녹화 중에는 거절하고, 지금 프로젝트는 먼저 저장합니다. 이 맥에서만 됩니다. |
+| `DemoStart` <sup>HM</sup> | Value=news\|talk\|sports\|concert\|basic | 체험 프로젝트를 엽니다 (도움말 › 체험 프로젝트). ON AIR·녹화 중에는 거절하고, 지금 프로젝트는 먼저 저장합니다. 예전 이름 interview(토크쇼), performance(콘서트)도 됩니다. 이 맥에서만 됩니다. |
 | `DemoReturn` <sup>HM</sup> |  | 체험을 끝내고 체험 전 프로젝트를 그대로 다시 엽니다. 이 맥에서만 됩니다. |
 | `FeaturesWindow` <sup>HM</sup> |  | 기능 켜기 창(⌘N)을 엽니다. 아무것도 켜거나 끄지 않습니다. |
 | `FeatureOn` <sup>HM</sup> | Value=audiomixer\|audioplayer\|audiomatrix\|avsync\|ptz\|virtualptz\|ccu\|colormatch\|replay\|titledesk\|rundown\|datasources\|prompter\|talentcue\|videocue\|scripts\|stingers\|multilayouts\|me2\|hyperdeck\|videohub\|remoteguests\|remotestudio\|auxmatrix\|toolsmenu\|toolviewer\|scopes\|multiview\|statistics\|backstage\|modules\|auplugins\|dlscheduled\|dlhotplug\|ndiuyvy\|framesync\|singlegpuwait\|ownclock\|lipsynccapture\|adaptivejitter\|chromiumoop | 기능을 켭니다. 설정의 토글과 같은 방법입니다(창은 띄우지 않음). 프로젝트와 출력은 바뀌지 않습니다. API로는 끌 수 없습니다. |
@@ -641,6 +648,23 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `GuestCallName` <sup>HM</sup> | Value=name | 통화 이름을 정합니다 (통화 중에는 불가). |
 | `GuestCallReturnVideo` <sup>HM</sup> | Value=program\|preview\|input | 게스트에게 돌려보낼 영상을 정합니다. |
 | `GuestCallReturnAudio` <sup>HM</sup> | Value=minus\|off\|master\|A–G | 게스트에게 돌려보낼 소리를 정합니다. |
+| `IntercomStart` <sup>HM</sup> |  | 폰 인터컴을 시작합니다. |
+| `IntercomStop` <sup>HM</sup> |  | 폰 인터컴을 끝냅니다. 들어온 폰이 모두 끊어집니다. |
+| `IntercomToggle` <sup>HM</sup> |  | 폰 인터컴을 시작하거나 끝냅니다. |
+| `IntercomWindow` <sup>HM</sup> |  | 인터컴 창을 엽니다. 인터컴을 시작하지는 않습니다. |
+| `IntercomTalk` <sup>HM</sup> | Value=number, role, all or directors | 그 번호에게 말하기를 켜거나 끕니다 (다시 누를 때까지 켜 둡니다). 그 번호가 호출 중이면 응답합니다. 다른 컴퓨터에서는 원격 제어에 비밀번호가 있을 때만 됩니다. |
+| `IntercomTalkOn` <sup>HM</sup> | Value=number, role, all or directors | 그 번호에게 말하기를 켭니다. IntercomTalkOff까지 켜져 있습니다. 누르는 동안만 말하려면 IntercomTalkHold를 쓰세요. |
+| `IntercomTalkHold` <sup>HM</sup> | Value=number, role, all or directors | 버튼을 누르는 동안 그 번호에게 말합니다. 1초마다 다시 보내세요. 마지막으로 보낸 뒤 3초가 지나면 저절로 꺼지고, IntercomTalkOff로 바로 꺼집니다. |
+| `IntercomTalkOff` <sup>HM</sup> | [Value=number, role, all or directors] | 그 번호에게 말하기를 끕니다 (버튼을 뗄 때). 비우면 모두 끕니다. |
+| `IntercomListen` <sup>HM</sup> | Value=number;on\|off\|toggle | 그 번호 듣기를 켜거나 끕니다. |
+| `IntercomVolume` <sup>HM</sup> | Value=number;0-100\|+5\|-5 | 그 번호의 소리 크기를 정하거나(0–100), 올리고 내립니다(+5, -5). |
+| `IntercomCall` <sup>HM</sup> | Value=number, role, all or directors | 그 번호를 호출합니다 (호출음과 진동). |
+| `IntercomReply` <sup>HM</sup> | [Value=number] | 가장 최근 호출에, 또는 그 번호의 호출에 응답하고 그 사람에게 말하기를 켭니다. |
+| `IntercomCallClear` <sup>HM</sup> | [Value=number] | 그 번호의 호출을 응답하지 않고 지웁니다. 비우면 모두 지웁니다. |
+| `IntercomMicMute` <sup>HM</sup> | [Value=on\|off\|toggle] | 인터컴의 내 마이크를 끄거나 켭니다. 비우면 바꿉니다. |
+| `IntercomSoundMute` <sup>HM</sup> | [Value=on\|off\|toggle] | 인터컴 소리를 모두 끄거나 켭니다. 비우면 바꿉니다. |
+| `IntercomTally` <sup>HM</sup> | Value=number;program\|preview\|off\|unknown | 탈리를 “번호만”으로 둔 번호의 탈리를 정합니다. |
+| `IntercomPicture` <sup>HM</sup> | [Value=on\|off\|toggle\|directors\|everyone] | 폰에 보내는 방송 화면을 켜거나 끄고, 감독만 볼지 모두 볼지 정합니다. 비우면 켜고 끄기를 바꿉니다. |
 | `RemoteStudioConnect` <sup>HM</sup> | Value=link name (empty = first) | Remote Studio 연결을 켭니다. |
 | `RemoteStudioDisconnect` <sup>HM</sup> | Value=link name | Remote Studio 연결을 끊습니다. |
 | `RemoteStudioToggle` <sup>HM</sup> | Value=link name | Remote Studio 연결을 토글합니다. |
@@ -837,3 +861,6 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestBlockMain` <sup>HM</sup> | Value=ms (1–20000) | 메인 스레드를 그 시간만큼 멈춥니다 (응답 없는 디스크 흉내). 멈춤 감시 기록과 출력이 계속 도는지 점검합니다. | 이 맥만 |
 | `TestSlowDisk` <sup>HM</sup> | Value=ms (0 = off, ≤ 60000) | 파일 확인(디스크 접근)마다 그 시간만큼 더 걸리게 합니다 (응답 없는 디스크 흉내). 앱과 API가 계속 답하는지 점검합니다. 0 = 끄기. | 이 맥만 |
 | `TestUpdate` <sup>HM</sup> | Value=state\|start\|cancel\|install\|later\|back | 업데이트 막대의 버튼과 같은 동작을 합니다. state는 업데이트 상태를 알려 줍니다. | 이 맥만 |
+| `HoldWindow` <sup>HM</sup> | Value=title,x,y[,seconds] | 그 창에서 마우스 버튼을 누르고 그 시간(초) 뒤에 놓습니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
+| `TestIntercom` <sup>HM</sup> | Value=state\|relay:on\|relay:off\|lab:ws address\|sdk:path\|page:local\|link:number\|inputs\|demo:on\|demo:off | 인터컴 시험용(QC). HongMix를 환경 변수 HONGMIX_INTERCOM_TEST=1로 켰을 때만, 이 Mac에서 바로 부를 때만 됩니다: 상태를 돌려주고, 중계 연결만 쓰게 하고, 인터넷 없이 시험할 서버와 SDK 파일을 정하고, 초대 링크를 돌려주고, 체험용 사람을 채웁니다. | 이 맥만 |
+| `TestShowSafety` <sup>HM</sup> | Value=on\|off\|state\|finish\|cancel\|light:ok\|light:watch\|light:act\|light:real | 방송 잠금을 켜고 끄거나 잠금 창에 답하고, 상태등에 예시를 띄웁니다. state는 둘의 상태를 알려 줍니다. | 이 맥만 |

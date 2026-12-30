@@ -89,7 +89,7 @@
 | 프로그램 포맷과 주사 방식(p/i) | 언어, 스킨, 그 밖의 **설정** 옵션 (프로그램 포맷만 빼고 모두) |
 | 입력과 그 설정 전부: 위치, 레이어, 색 보정과 LUT 경로, Key, 오디오(EQ, 지연, 플러그인과 그 상태), 트리거, PTZ 연결과 프리셋, 백업 입력 | **설정 › 단축키**, **설정 › MIDI** |
 | Program·Preview, 트랜지션 1~4, Stinger, 오버레이 설정 | 웹 서버와 원격 제어 (HTTP 비밀번호 포함) |
-| 출력: 녹화, 송출(키 포함), External(NDI·DeckLink), Output 2~4 소스 | 디스플레이 출력 모니터 지정과 출력 창 |
+| 출력: 녹화, 송출(키 포함), External(NDI·OMT·DeckLink), Output 2~4 소스 | 디스플레이 출력 모니터 지정과 출력 창 |
 | 오디오: 마스터 볼륨, 버스, 더킹 | 레이어 프리셋, 최근·저장한 SRT, MultiLayout 라이브러리 배치 |
 | MultiView, MultiCorder 설정 | 자막 설정, Talent Cue, Remote Studio 링크 |
 | 데이터 소스, 스케줄러, Rundown | HyperDeck·Videohub 장비 목록 |

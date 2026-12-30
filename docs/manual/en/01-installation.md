@@ -26,21 +26,29 @@ HongMix is not notarized by Apple yet, so macOS checks it once.
 2. Click **Open** in the warning dialog. From then on it opens normally.
 3. On the first launch the **Pre-show Check** window appears ([Chapter 11](11-on-air-safety.md#pre-show-check)). Look over the Mac and network status, then close it.
 
-## Try a demo project (3.0.1)
+## Try a demo project (3.0.1, new shows in 3.0.7)
 
 <img src="../../screenshots/3.0.1/demo-window-en.png" width="560" alt="Try a Demo Project window">
 
 You can try HongMix right away without any cameras.
 
 1. Open **Help › Try a Demo Project…**.
-2. Pick a scene:
-   - **Interview**: one camera, AI background blur, a lower third, virtual PTZ on host and guest
-   - **Performance**: five cameras, name straps, replay, a multiview with waveform, vectorscope and audio
-   - **Basic (offline)**: test signal, opening title, lower third. Nothing to download
-3. Click **Start Demo**. Interview and Performance download free Pexels clips once to `~/Movies/HongMix/Demo`.
+2. Pick a show. Each opens with a shot in Program, the next one in Preview and its titles already on air:
+
+   | Show | What you can try | Download |
+   |---|---|---|
+   | **News** | Breaking news strap, ticker and weather table from a data source, clock, anchor with a footage box over the shoulder, reporter 2-box | about 53 MB |
+   | **Talk Show** | Four angles from two cameras (Virtual PTZ), face follow, 2-box, opening title, name titles, break screen with countdown | about 13 MB |
+   | **Sports** | Four cameras, Replay A and B, scoreboard with a running clock, player title, half-time screen | about 44 MB |
+   | **Concert** | Five cameras, 3×3 MultiView with waveform and audio meters, song title, lyrics, ME 2 for a stage LED screen | about 45 MB |
+   | **Basic (offline)** | Test signal, opening title, lower third, LIVE logo | none |
+
+3. Click **Start Demo**. The free Pexels clips are downloaded once to `~/Movies/HongMix/Demo`. If a clip can't be downloaded, Basic still works.
 4. The top bar shows **● Demo**. When you're done, click **Back to My Project**.
 
-- A demo can't start while on air or recording. Streaming, recording, NDI and DeckLink outputs are all off in the demo.
+- **Try this:** News: AUTO brings in the reporter 2-box. Talk Show: overlay 3 and 4 are the guest's and host's names. Sports: start REC in the Replay window, then overlay 4 shows the REPLAY tag. Concert: overlay 3 is the lyrics; the next text preset is the next line.
+- The names, teams, towns and songs are made up.
+- A demo can't start while on air or recording. Streaming, recording, NDI, OMT and DeckLink outputs are all off in the demo.
 - Your project is saved first and comes back exactly as it was. If you create or open another project during the demo, the saved one is kept as `demo-return-<time>.bmix`.
 
 ## Permissions

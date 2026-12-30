@@ -16,11 +16,14 @@
   &nbsp;·&nbsp; <a href="docs/manual/ko/README.md">설명서</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.ko.md">변경 내역</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
+  &nbsp;·&nbsp; <a href="#wanted">🎁 장비 구합니다</a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
 </p>
 
 > [!NOTE]
-> **HongMix 3.0.6 (2026-12-28)**: RTMP와 SRT 스트림이 설정한 비트레이트를 다 쓰고, 회선이 느리면 VBR 스트림은 화면을 건너뛰는 대신 화질을 낮춥니다. SRT 입력에서 가끔 화면이 반복되던 문제를 고쳤고, USB로 고르지 않게 들어오는 카메라 화면을 순서대로 보여 줍니다(실제 카메라로는 아직 재지 못함). [새 기능](CHANGELOG.ko.md)
+> **HongMix 3.0.7 (2026-12-31)**: **폰 인터컴**(앱 설치 없이 링크로 말하기·호출·탈리·방송 화면), **녹화 일시정지**, **OMT 보내기**, **상태등**과 **방송 잠금**, 새 체험 프로그램 네 가지. [새 기능](CHANGELOG.ko.md)
+>
+> **HongMix 3.0.6 (2026-12-29)**: RTMP와 SRT 스트림이 설정한 비트레이트를 다 쓰고, 회선이 느리면 VBR 스트림은 화면을 건너뛰는 대신 화질을 낮춥니다. SRT 입력에서 가끔 화면이 반복되던 문제를 고쳤고, USB로 고르지 않게 들어오는 카메라 화면을 순서대로 보여 줍니다(실제 카메라로는 아직 재지 못함). [새 기능](CHANGELOG.ko.md)
 >
 > **HongMix 3.0.5 (2026-12-27)**: 안정성, 타이틀, 소리를 고친 버전입니다. USB 카메라가 검게 남던 문제, 디스크가 느릴 때 그림이 빠지던 문제, 네트워크 소스의 소리 밀림을 고쳤습니다. 같은 설정의 송출과 녹화는 한 번만 압축합니다. 3.0.1~3.0.4 다운로드에서 빠졌던 DeckLink·UltraStudio 지원도 돌아왔습니다(**실제 장비로는 아직 시험하지 못함**). [변경 내역](CHANGELOG.ko.md)
 >
@@ -32,7 +35,117 @@
 >
 > **업데이트 전에:** 녹화 파일이 최대 약 1.4배 커질 수 있고, 리플레이가 디스크에 30 GB를 남겨 두며, 이 맥에서 Companion을 함께 쓰면 모듈 0.7.0이 필요합니다.
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.6/HongMix-3.0.6.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.6/HongMix-3.0.6.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.6/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.6/hongmix-switcher-0.7.2.tgz)
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.7/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.7/hongmix-switcher-0.8.0.tgz)
+
+## 3.0.7: 폰 인터컴과 더 안심되는 방송
+
+### 폰 인터컴
+
+카메라맨의 폰이 인터컴이 됩니다. **앱 설치 없이** 링크나 QR로 들어와 감독과 말하고, 호출하고, 자기 번호의 탈리와 방송 화면을 봅니다.
+
+<p align="center"><img src="docs/screenshots/3.0.7/intercom-steps-ko.png" width="100%" alt="링크를 열고, 번호를 고르면 카메라맨 화면과 감독 화면이 나옵니다"></p>
+
+<table>
+  <tr>
+    <td width="25%" align="center">① 링크를 열고 시작</td>
+    <td width="25%" align="center">② 내 번호 고르기</td>
+    <td width="25%" align="center">③ 카메라맨: 탈리와 말하기</td>
+    <td width="25%" align="center">④ 감독: 모두와 말하기</td>
+  </tr>
+</table>
+
+1. **도구 › 인터컴**에서 번호를 만들고 **인터컴 시작**을 누릅니다.
+2. **카메라 모두** 링크를 팀에, **감독** 링크는 감독에게만 보냅니다.
+3. 폰에서 **시작**을 누르고 번호를 고르면 바로 말할 수 있습니다.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-mac-ko.png" width="420" alt="맥의 인터컴 창"><br><b>맥의 인터컴 창</b><br>번호마다 듣기, 볼륨, 호출, 말하기. Companion 버튼도 있습니다.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-director-ko.png" width="420" alt="감독 화면 (태블릿)"><br><b>감독 화면 (태블릿)</b><br>방송 화면을 보면서 번호를 골라 말하고, 호출에 응답합니다.</td>
+  </tr>
+</table>
+
+**맥에서는 네 단계로 준비합니다.**
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-setup-numbers-ko.png" width="420" alt="① 번호와 역할"><br><b>① 번호와 역할</b><br>번호마다 역할과 이름을 정합니다. 입력에서 한꺼번에 만들 수도 있습니다.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-setup-tally-ko.png" width="420" alt="② 탈리"><br><b>② 탈리</b><br>번호마다 HongMix, ATEM, TSL 중에 골라 섞어 씁니다. ATEM과 TSL은 가짜 장비로만 시험했습니다.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-setup-sound-ko.png" width="420" alt="③ 소리와 화면"><br><b>③ 소리와 화면</b><br>마이크와 이어폰을 고르고, 폰으로 보낼 화질을 정합니다. 인터컴 소리는 방송과 녹화에 안 들어갑니다.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/intercom-invite-ko.png" width="420" alt="④ 시작과 초대"><br><b>④ 시작과 초대</b><br>QR을 비추거나 링크를 보냅니다. 사진의 QR은 예시라서 HongMix GitHub로 열립니다.</td>
+  </tr>
+</table>
+
+**LTE와 5G에서도 됩니다.** 다른 네트워크의 폰은 먼저 바로 연결해 보고, 안 되면 무료 중계 서버를 씁니다. 이때는 소리가 1~2초 늦을 수 있습니다.
+
+<p align="center"><img src="docs/screenshots/3.0.7/intercom-direct-ko.png" width="100%" alt="다른 네트워크의 폰과 직접 연결하기"></p>
+
+> 인터넷이 필요하고 무료 공개 서비스(GitHub Pages, VDO.Ninja, Cloudflare)를 씁니다. 저희가 운영하는 서비스가 아니라서 언제나 된다고 약속할 수 없습니다. 방송 전에 모든 폰으로 시험하세요.
+
+### 방송을 지켜 주는 기능
+
+<p align="center"><img src="docs/screenshots/3.0.7/status-ko.png" width="100%" alt="상태등"></p>
+
+**상태등:** 맨 위 줄의 등 하나가 스트림, 녹화, 소리, 입력, 맥을 살펴보고 할 일을 알려 줍니다.
+
+<p align="center"><img src="docs/screenshots/3.0.7/lock-ko.png" width="100%" alt="방송 잠금"></p>
+
+**방송 잠금:** 켜 두면 녹화·스트림 멈추기 같은 위험한 버튼은 2초 눌러야 됩니다. 컷과 자막은 그대로입니다.
+
+### 녹화와 출력
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/recpause-ko.png" width="420" alt="녹화 일시정지"><br><b>녹화 일시정지</b><br>쉬는 시간은 빼고 한 파일로. <b>REC › 일시정지</b>, 다시 <b>재개</b>.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.7/omt-ko.png" width="300" alt="OMT 보내기"><br><b>OMT 보내기</b><br><b>외부 출력 추가 › OMT</b>. OMT 라이브러리를 먼저 한 번 설치합니다.</td>
+  </tr>
+</table>
+
+### 더 안정적인 녹화와 리플레이
+
+녹화, 리플레이, 1시간 딜레이, 송출 4개, 폰 인터컴 2대를 **한꺼번에 켜고 2시간** 돌렸습니다.
+
+| 2시간 동안 | 빠진 그림 |
+|---|---|
+| 방송 화면과 녹화 | **0장** |
+| 리플레이 카메라 3대 (ProRes) | **0장** |
+| 1시간 딜레이 | **0장** |
+
+- 리플레이 녹화를 켜는 순간 방송 화면이 몇 장 빠지던 문제를 고쳤습니다.
+- 녹화 파일 맨 끝의 아주 짧은 소리까지 남습니다.
+- 앱이 비정상 종료된 뒤, 켜 둔 설정대로 녹화와 스트림을 다시 시작합니다(녹화로 확인했고, 스트림은 아직 시험 전). @otiumvisuals 님이 찾아서 고쳐 주셨습니다.
+
+M1 Max 맥북 프로 한 대, 최종 빌드와 거의 같은 빌드의 결과입니다. 최종 빌드는 같은 구성(딜레이만 2분)으로 30분 돌렸고, 여기서도 0장이었습니다.
+
+### 바로 해 보는 체험 프로그램
+
+<p align="center"><img src="docs/screenshots/3.0.7/demo-shows-ko.png" width="100%" alt="바로 해 보는 체험 프로그램"></p>
+
+<b>도움말 › 체험 프로젝트…</b>에서 **뉴스, 토크쇼, 스포츠, 콘서트**를 골라 바로 스위칭해 보세요.
+
+[인터컴](docs/manual/ko/12-web-remote.md) · [녹화와 OMT](docs/manual/ko/09-outputs.md) · [방송 안전](docs/manual/ko/11-on-air-safety.md) · [3.0.7 변경 내역](CHANGELOG.ko.md)
+
+<a id="wanted"></a>
+
+## 🎁 구합니다: 블랙매직 장비 (한국, 상태 안 봄)
+
+HongMix는 한국에서 혼자 만들고 있습니다. DeckLink 코드는 있습니다. **DeckLink가 없습니다.** 😅
+
+| 구하는 물건 | 지금 형편 | 받으면 하는 일 |
+|---|---|---|
+| **DeckLink** | 코드만 있고 카드는 없음. 악보만 있고 피아노가 없는 상태 | 입력, 출력, 1080i, Fill & Key 시험 |
+| **UltraStudio** | 이름은 외웠음 | 맥북에 꽂고 하루 종일 켜 두기 |
+| **SDI·HDMI 캡처 카드** | 종류마다 성격이 다르다고 들음 | 하나씩 만나 보고 친해지기 |
+| **ATEM 스위처** | 가짜 ATEM을 만들어 시험함. 가짜는 늘 친절함 | 진짜에게 탈리 받아 보기 |
+| **HyperDeck** | 시뮬레이터와만 대화 중 | 진짜 데크의 REC 불 켜 보기 |
+
+- **상태:** 먼지 환영, 흠집 환영. 전원만 들어오면 됩니다.
+- **사례:** 밤샘 시험, 고친 버그, 그리고 변경 내역에 남는 감사 인사.
+- **연락:** [이슈](https://github.com/HongMix/HongMix/issues)에 "서랍에 하나 있어요"라고 남겨 주세요. 주소와 전화번호는 적지 마세요. 모두가 볼 수 있습니다.
+
+반은 농담이니 부담 갖지 마세요. 가지고 계신 장비로 HongMix를 한번 써 보고 <b>[어땠는지 알려 주시는 것](https://github.com/HongMix/HongMix/issues/159)</b>이 가장 큰 선물입니다. 안 됐다는 소식도 반갑습니다.
 
 ## 3.0.4: 버튼으로 업데이트
 
@@ -260,7 +373,8 @@
 | **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, 스크립트, Quick Play, Video Cue 목록·그룹, MultiLayout 장면, **ME 2**(Master Overlay가 있는 두 번째 믹스/이펙트, 기본 꺼짐) |
 | **화면·타이틀** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, AI 업스케일, **3D LUT(.cube)**, 출력 회전·반전, **스코프**(창·MultiView 칸), 타이틀, **스코어보드**(점수·피리어드·게임 시계), 데이터 소스 티커, **H 타이틀 데스크**(TAKE / OUT / NEXT), **데이터 연결 타이틀**, **vMix GT 타이틀 가져오기**(실험) |
 | **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, **상세 파라메트릭 EQ·실시간 스펙트럼**, 컴프·게이트·딜레이, 실험적 **Audio Unit 효과**, **자동 더킹**, EBU R128 **LUFS**, 인터페이스 채널별 입력, **Mackie Control·X-Touch** 모터 페이더·스크리블, 헤드폰 모니터, **MultiView 오디오 미터** |
-| **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 플랫폼 권장값, **9:16·1:1 리프레임**, 해상도·절반 fps·**멀티트랙 오디오** 녹화, **숨김 자막**(CEA-608, H.264), **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink **출력별 포맷**(크기·p/i·레이트), **인터레이스 출력**(1080i50/59.94/60, 576i50, 480i59.94), Output 2–4를 따라가는 **Aux** 출력, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
+| **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 플랫폼 권장값, **9:16·1:1 리프레임**, 해상도·절반 fps·**멀티트랙 오디오** 녹화, **숨김 자막**(CEA-608, H.264), **방송 딜레이 + DUMP**, MultiCorder, NDI/OMT/DeckLink **출력별 포맷**(크기·p/i·레이트, OMT는 프로그레시브), **인터레이스 출력**(1080i50/59.94/60, 576i50, 480i59.94), Output 2–4를 따라가는 **Aux** 출력, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
+| **인터컴·방송 안전** | 폰 인터컴(말하기·호출·탈리·방송 화면, ATEM·TSL 탈리 읽기), 녹화 일시정지, 상태등, 방송 잠금 |
 | **PTZ** | VISCA over IP(Sony), VISCA TCP(PTZOptics), VISCA UDP, NDI PTZ, 가상 PTZ 입력. 프리셋, 조이스틱, 맥 안 Vision으로 **사람 추적**(크기 유지, 팬·틸트 잠금), 컨트롤 서피스 모양 |
 | **카메라 컨트롤** | RCP 같은 **CCU** 패널(Blackmagic, VISCA·소니 FR7 / BRC 페인트, 파나소닉 AW, 캐논 PTZ), 카메라 월, HongMix 보정. **가상 PTZ**: 카메라 한 대 화면에서 입력 여러 개, 사람 A–D 따라가기 |
 | **운영 도구** | 시작 전·송출 전 점검, **인코딩 테스트**, **프레임 빠짐**·**REC 멈춤** 알림, USB 속도 경고, SRT 상황판, 사고 블랙박스, 비밀값을 가리는 앱 로그, 세션 백업 3개, **먹통 감지·방송 자동 복구**(Backstage), 맥 정리·시스템 건강 배너, 저장 공간·녹화 파일 정리, 실시간 자막·번역, 채널별 **딜레이**가 있는 Replay, 데이터 소스, Video Cue, Talent Cue, 텔레프롬프터, **TEST SIGNAL 경고가 붙는 테스트 신호** |
@@ -301,10 +415,10 @@
 - **키**: 기본·고급 크로마키와 **AI 배경 제거**(투명·블러·이미지 배경). 1080p59.94 시험 기준 한계: 키를 켠 HD 4개 또는 4K 2개.
 - **AI 업스케일**: 저해상도 소스 확대(macOS 26 이상). 입력이 Program·Preview·송출 중 레이어에 있을 때만 작동합니다.
 - **캔버스**: UHD 픽셀 수 이내의 아무 크기, 1–120 fps. 세로 9:16은 실험 기능. 출력마다 회전·반전.
-- **스코프**: 웨이브폼, RGB 퍼레이드, 벡터스코프, 히스토그램을 별도 창(**+**로 추가)과 2.8.7부터 MultiView 칸에서.
+- **스코프**: 웨이브폼, RGB 퍼레이드, 벡터스코프, 히스토그램을 별도 창(<b>+</b>로 추가)과 2.8.7부터 MultiView 칸에서.
 
 **오디오**
-- **Master와 버스 A~G**. **M / A / B …**로 입력을 Master와 버스에 보내고, Solo는 헤드폰으로, **Audio Auto**는 화면을 따라갑니다.
+- **Master와 버스 A~G**. <b>M / A / B …</b>로 입력을 Master와 버스에 보내고, Solo는 헤드폰으로, **Audio Auto**는 화면을 따라갑니다.
 - **버스별 레벨**: 믹서 위에서 버스를 고르면 입력 페이더가 그 버스로 가는 레벨만 바꿉니다(IEM·송출용 믹스). 버스 이름·색.
 - **채널 FX**: 노이즈 감소(입력만, 3–24 dB, 지연 없음), 게이트, EQ, 컴프. **상세 EQ**는 커브와 실시간 스펙트럼. 게인 최대 +24 dB.
 - **자동 더킹**(사회자 마이크가 말하면 음악을 줄임, 기본 −15 dB), **LUFS** 미터.
@@ -346,10 +460,10 @@
 ## 5분 시작하기
 
 1. **설치.** [Releases](https://github.com/HongMix/HongMix/releases/latest)에서 PKG를 받아 엽니다. 처음에 macOS가 막으면 **시스템 설정 › 개인정보 보호 및 보안 › 그래도 열기**를 누르세요([설치](#설치) 참고).
-   - **카메라가 아직 없나요?** **도움말 › 체험 프로젝트…**에서 인터뷰·공연·기본 장면을 출력이 모두 꺼진 채로 열고, **원래 프로젝트로 돌아가기**로 내 프로젝트를 그대로 되돌립니다.
+   - **카메라가 아직 없나요?** <b>도움말 › 체험 프로젝트…</b>에서 뉴스·토크쇼·스포츠·콘서트·기본 프로그램을 출력이 모두 꺼진 채로 열고, **원래 프로젝트로 돌아가기**로 내 프로젝트를 그대로 되돌립니다.
 2. **입력 추가.** **입력 추가**(⌘I): 카메라, SRT·NDI 피드, 파일, 웹 페이지, **테스트 신호**. 파일은 입력 영역에 바로 끌어 놓아도 됩니다.
 3. **출력 설정.** **STREAM ⚙**(플랫폼을 고르면 권장값 자동 입력), **REC**, **EXTERNAL**(NDI·DeckLink), 모니터는 **DISPLAY**. **송출 전 점검**을 돌려 빨간 항목을 고칩니다.
-4. **온에어.** 타일을 눌러 Preview에 올리고 **Space**로 CUT(Return은 Quick Play), STREAM·REC 시작. 자동 복구를 쓰려면 **설정 › 일반 › 충돌 안전망(Backstage)**을 켜세요.
+4. **온에어.** 타일을 눌러 Preview에 올리고 **Space**로 CUT(Return은 Quick Play), STREAM·REC 시작. 자동 복구를 쓰려면 <b>설정 › 일반 › 충돌 안전망(Backstage)</b>을 켜세요.
 
 ## 약속이 아니라 측정값
 
@@ -366,6 +480,8 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 알려진 제한
 
+- **폰 인터컴**은 인터넷과 외부 무료 서비스가 있어야 합니다. 16대까지이고, 10대가 넘으면 소리가 끊길 수 있습니다. 실제 아이폰, Wi-Fi와 모바일 데이터 전환, 블루투스 이어폰, 실제 ATEM·TSL 스위처로는 아직 확인하지 못했습니다.
+- **OMT 보내기**는 유선 네트워크와 다른 회사의 OMT 제품으로 아직 확인하지 못했습니다.
 - **숨김 자막은 CEA-608만**(영어·서유럽 글자) 되고, H.264 스트림·녹화에서만 됩니다. NDI·DeckLink·HEVC·ProRes와 딜레이 채널을 내보내는 출력에는 들어가지 않습니다. 녹화본과 로컬 RTMP / SRT 루프백에서 다시 읽어 확인했고, YouTube나 실제 플레이어에서는 아직 확인하지 않았습니다.
 - **얼마나 압축할 수 있는지는 맥마다 다릅니다.** 지금까지 잰 맥은 M1 Max, 32 GB 맥북 프로 한 대입니다. 쓰시는 맥에서 인코딩 테스트를 해 보세요.
 - **딜레이는 리플레이 녹화가 켜져 있어야 합니다.** 앱을 다시 켜면 딜레이가 처음부터 다시 쌓입니다.
@@ -379,7 +495,8 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 최신 버전
 
-> **3.0.6**(최신 릴리스): 회선이 느리면 VBR 스트림은 화면을 건너뛰는 대신 화질을 낮춤, SRT 입력과 고르지 않은 카메라 화면 개선.<br>
+> **3.0.7**(최신 릴리스): 폰 인터컴, 녹화 일시정지, OMT 보내기, 상태등, 방송 잠금, 새 체험 프로그램 네 가지.<br>
+> **3.0.6**: 회선이 느리면 VBR 스트림은 화면을 건너뛰는 대신 화질을 낮춤, SRT 입력과 고르지 않은 카메라 화면 개선.<br>
 > **3.0.5**: 안정성, 타이틀, 소리 수정, 같은 설정의 출력은 한 번만 압축, DeckLink·UltraStudio 지원 복구(실제 장비 시험 전), Companion 모듈 0.7.2.<br>
 > **3.0.4**(핫픽스): HongMix 안에서 버튼 한 번으로 업데이트, 켠 직후 잘못 나오던 "최신입니다" 수정.<br>
 > **3.0.3**: 새 리플레이 창, 카메라별 소리, 클립 IN · OUT 고치기, 아래 바 도구 고정, 브라우저 입력과 보안 수정.<br>
@@ -392,7 +509,7 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 이제 맥북이 스위처입니다.
 
-"맥으로 라이브 방송 할 수 있어요?" 이 질문에 대한 답은 오랫동안 **"윈도우 PC 하나 사세요"**였습니다.
+"맥으로 라이브 방송 할 수 있어요?" 이 질문에 대한 답은 오랫동안 <b>"윈도우 PC 하나 사세요"</b>였습니다.
 
 HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon용으로 처음부터 새로 짠 라이브 프로덕션 스위처입니다.
 - 화면은 Metal로 처리합니다.
@@ -404,7 +521,7 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 뚜껑을 열고 카메라, SRT, NDI를 꽂으면 바로 온에어입니다.
 
 - **프레임당 평균 1.5ms 렌더**: 1080p59.94에서 M 시리즈 맥 기준 **프레임 드롭 0**
-- **설치 거의 한 번으로 끝**: FFmpeg, SRT, NDI® 런타임, Chromium 웹 엔진이 설치 파일 하나에 다 들어 있습니다. 따로 설치하는 것은 선택 기능뿐입니다: OMT 입력용 OMT 라이브러리, DeckLink 카드용 Blackmagic Desktop Video(“추가 설치” 참고).
+- **설치 거의 한 번으로 끝**: FFmpeg, SRT, NDI® 런타임, Chromium 웹 엔진이 설치 파일 하나에 다 들어 있습니다. 따로 설치하는 것은 선택 기능뿐입니다: OMT용 라이브러리, DeckLink 카드용 Blackmagic Desktop Video(“추가 설치” 참고).
 - **손에 익은 그대로**: 익숙한 스위처 화면 구성·단축키에 HTTP/TCP API가 있어 Companion이나 Stream Deck으로 바로 조작합니다.
 
 ## 만든 이유
@@ -498,7 +615,8 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 전통적인 프로덕
 | **macOS** | 14 Sonoma 이상. 실시간 자막은 macOS 26에서 새 엔진을 쓰고, AI 업스케일은 macOS 26이 필요합니다. |
 | **NDI®** | 따로 설치할 것 없음. NDI 6 런타임이 앱에 들어 있습니다(2.8.x는 NDI 6.4). NDI Tools는 시험용으로 선택. |
 | **DeckLink / UltraStudio** | Blackmagic **Desktop Video** 드라이버 |
-| **OMT 입력** | `libomt.dylib`, `libvmx.dylib`(v1.0.0.19)를 `/usr/local/lib`에. [설명서](docs/manual/HongMix-Manual.ko.md#omt) 참고 |
+| **OMT 입력·출력** | `libomt.dylib`, `libvmx.dylib`(v1.0.0.19)를 `/usr/local/lib`에. [설명서](docs/manual/HongMix-Manual.ko.md#omt) 참고 |
+| **폰 인터컴** | 인터넷, 외부 무료 서비스(GitHub Pages, VDO.Ninja, Cloudflare). 맥과 폰에 이어폰 권장. |
 | **실시간 자막** | 음성 인식 권한. 인식은 맥 안에서 합니다. |
 | **원격 게스트** | 인터넷(외부 VDO.Ninja 서비스 사용). 기본 꺼짐. |
 
@@ -513,7 +631,7 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 전통적인 프로덕
 | 쓰려는 기능 | 따로 할 일 | 안 하면 |
 |---|---|---|
 | 기본 기능(카메라, SRT/RTMP, NDI, 웹 브라우저, 녹화·송출, 테스트 신호) | 없음. 설치 파일에 들어 있습니다 | — |
-| **OMT 입력** | [한국어 설명서](docs/manual/HongMix-Manual.ko.md#omt)에 따라 `libomt.dylib`와 `libvmx.dylib` 설치, 로컬 네트워크 허용 | 입력 추가 › OMT에 라이브러리를 찾을 수 없다고 표시 |
+| **OMT 입력·출력** | [한국어 설명서](docs/manual/HongMix-Manual.ko.md#omt)에 따라 `libomt.dylib`와 `libvmx.dylib` 설치, 로컬 네트워크 허용 | 라이브러리를 찾을 수 없다고 표시되고 켜지지 않음 |
 | **Blackmagic DeckLink 카드** | Blackmagic 지원 사이트에서 **Desktop Video** 설치 | DeckLink 장치가 목록에 안 나옴 |
 | **Companion / Stream Deck** | **설정 › 웹 서버**에서 원격 제어 켜기, **같은 네트워크의 장비** 허용. HongMix 모듈 사용 | 연결 안 됨. **링크만** 모드에서도 안 됨 |
 | **HongMix Companion 모듈** | Companion 5.1 이상, 릴리스의 `hongmix-switcher-<버전>.tgz`(HongMix 3.0.2는 0.7.0)를 Modules › Import module package로 가져오기. 설명서 참고 | IP·포트 8088·비밀번호 확인 |
@@ -535,7 +653,7 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 전통적인 프로덕
 |---|---|
 | Desktop Capture 입력, 시스템 오디오 | **화면 및 시스템 오디오 녹음** |
 | 카메라 / 캡처 카드 입력 | 카메라 |
-| Audio Input (마이크, 오디오 인터페이스), 캡처카드 소리 | 마이크 |
+| Audio Input (마이크, 오디오 인터페이스), 캡처카드 소리, 폰 인터컴의 맥 마이크 | 마이크 |
 | NDI·OMT 검색, SRT/RTMP 수신, 원격 제어, Companion | 로컬 네트워크 |
 | 실시간 자막 | 음성 인식 |
 | 열 때·끝낼 때 방해 금지(선택) | HongMix 단축어를 한 번 승인(단축어 앱) |
@@ -565,6 +683,7 @@ macOS는 권한을 앱의 서명에 기록합니다. 배포판은 아직 공증 
 | CEF | `scripts/fetch-cef.sh` → `ThirdParty/cef`(macOS arm64 stable minimal). 없으면 웹 브라우저 입력이 빠집니다. |
 | NDI SDK for Apple | `/Library/NDI SDK for Apple`에 6.4.0 이상. `make-dmg.sh`가 런타임을 넣고, 더 오래된 버전이면 멈춥니다. |
 | DeckLink SDK | Desktop Video SDK(16.0 확인)의 `Mac/include`를 `ThirdParty/DeckLinkSDK/include`에 복사 |
+| cloudflared | `scripts/cloudflared.sh get` → `ThirdParty/cloudflared`(정해진 버전, 검사함). 폰 인터컴의 임시 웹 주소를 만듭니다. 없으면 `make-dmg.sh`가 멈춥니다. |
 | OMT | 선택, `scripts/fetch-omt.sh`. 공개 배포판에는 넣지 않습니다. |
 
 새로 받은 저장소는 CEF, DeckLink SDK, `build/ffmpeg-lgpl` 없이도 빌드는 되지만, 그 앱에는 웹 브라우저 입력이나 DeckLink가 조용히 빠져 있습니다. 배포 전에 빌드 로그를 확인하세요.
@@ -573,6 +692,7 @@ macOS는 권한을 앱의 서명에 기록합니다. 배포판은 아직 공증 
 xcode-select --install                 # Command Line Tools (Xcode 없어도 됨)
 ./scripts/build-ffmpeg-lgpl.sh         # LGPL FFmpeg → build/ffmpeg-lgpl (한 번만)
 ./scripts/fetch-cef.sh                 # Chromium Embedded Framework → ThirdParty/cef (한 번만)
+./scripts/cloudflared.sh get           # 폰 인터컴 도우미 → ThirdParty/cloudflared (한 번만)
 ./scripts/build-cli.sh                 # → build/cli/HongMix.app
 ./scripts/make-dmg.sh                  # → build/dist/HongMix-<버전>.dmg / .pkg
 brew install ffmpeg srt pkgconf        # scripts/test-all.sh에 필요
@@ -606,12 +726,12 @@ HONGMIX_SIGN_ID="Apple Development: …" ./scripts/build-cli.sh  # 선택: 고�
 
 다른 웹사이트가 브라우저를 통해 보내는 명령은 차단됩니다. 3.0.2부터는 브라우저 주소창에 넣거나 즐겨찾기로 여는 명령도 막습니다. 쓰고 있었다면 **설정 › 웹 서버 › 브라우저 주소창·즐겨찾기로 보낸 명령 허용**(기본 꺼짐)을 켜세요. 웹 리모트와 Companion은 그대로입니다.
 
-다른 웹사이트의 명령에 대한 예외는 하나, 직접 켜는 **웹페이지 연결 허용 (이 맥의 브라우저, 비밀번호 필요)**입니다. 켜면 이 맥의 브라우저에서 연 웹페이지(예: 웨비나 플랫폼)가 비밀번호를 `X-HongMix-Key` 헤더로 보내 조작할 수 있습니다. 다른 기기의 브라우저는 안 되고, 비밀번호가 5번 틀리면 1분 동안 막습니다. 기본은 꺼져 있습니다.
+다른 웹사이트의 명령에 대한 예외는 하나, 직접 켜는 <b>웹페이지 연결 허용 (이 맥의 브라우저, 비밀번호 필요)</b>입니다. 켜면 이 맥의 브라우저에서 연 웹페이지(예: 웨비나 플랫폼)가 비밀번호를 `X-HongMix-Key` 헤더로 보내 조작할 수 있습니다. 다른 기기의 브라우저는 안 되고, 비밀번호가 5번 틀리면 1분 동안 막습니다. 기본은 꺼져 있습니다.
 
 
 ## 의견 보내기
 
-버그, 아이디어, "이건 불편해요", "덕분에 방송 살렸어요", 무엇이든 **[Issues](https://github.com/HongMix/HongMix/issues)**에 남겨 주세요. 메일 주소는 스팸 방지를 위해 공개하지 않습니다.
+버그, 아이디어, "이건 불편해요", "덕분에 방송 살렸어요", 무엇이든 <b>[Issues](https://github.com/HongMix/HongMix/issues)</b>에 남겨 주세요. 메일 주소는 스팸 방지를 위해 공개하지 않습니다.
 
 ## 라이선스와 고지
 

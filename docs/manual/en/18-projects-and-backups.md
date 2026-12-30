@@ -89,7 +89,7 @@ A backup is made at every launch (before the last session is opened) and before 
 | Program format and scan (p/i) | Language, skin and the other **Settings** options (everything except the program format) |
 | Inputs with all their settings: position, layers, color and LUT path, key, audio (EQ, delay, plugins and their state), triggers, PTZ connection and presets, backup input | **Settings › Shortcuts** and **Settings › MIDI** |
 | Program and Preview, transitions 1–4, Stinger, overlay settings | Web server and remote control (including the HTTP password) |
-| Outputs: recording, stream (with keys), External (NDI · DeckLink), Output 2–4 sources | Display output monitors and output windows |
+| Outputs: recording, stream (with keys), External (NDI · OMT · DeckLink), Output 2–4 sources | Display output monitors and output windows |
 | Audio: master volume, buses, ducking | Layer presets, recent and saved SRT, MultiLayout library layouts |
 | MultiViews, MultiCorder settings | Caption settings, Talent Cue, Remote Studio links |
 | Data Sources, Scheduler, Rundown | HyperDeck and Videohub devices |
