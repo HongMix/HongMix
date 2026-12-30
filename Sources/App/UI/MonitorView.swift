@@ -572,6 +572,7 @@ struct MonitorView: NSViewRepresentable {
         return v
     }
 
+    func sizeThatFits(_ p: ProposedViewSize, nsView: MonitorLayerView, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ v: MonitorLayerView, context: Context) {
         v.renderer?.source = source
         v.renderer?.placement = placement

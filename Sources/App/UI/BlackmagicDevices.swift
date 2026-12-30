@@ -98,7 +98,7 @@ struct BlackmagicSettings: View {
                     Spacer()
                     Button { decks.recordAll() } label: { Label(L("전체 녹화"), systemImage: "record.circle") }
                         .help(L("연결된 모든 HyperDeck 녹화 시작 (HyperDeckRecordAll)"))
-                    Button { decks.stopAll() } label: { Label(L("전체 정지"), systemImage: "stop.fill") }
+                    Button { ShowLock.run(L("전체 정지")) { decks.stopAll() } } label: { Label(L("전체 정지"), systemImage: "stop.fill") }
                         .help(L("연결된 모든 HyperDeck 정지 (HyperDeckStopAll)"))
                 }
                 .disabled(!hyperdeckOn)

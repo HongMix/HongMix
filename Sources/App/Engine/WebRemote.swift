@@ -102,7 +102,7 @@ enum WebRemote {
             "master": ["volume": safeInt(Double(master.volume * 100).rounded()), "muted": master.muted,
                        "m1": num(Double(mm.0)), "m2": num(Double(mm.1))],
         ]
-        for (key, kinds) in [("stream", [OutputKind.stream]), ("record", [.record]), ("external", [.ndi, .decklink])] {
+        for (key, kinds) in [("stream", [OutputKind.stream]), ("record", [.record]), ("external", OutputKind.external)] {
             let has = e.outputs.contains { kinds.contains($0.config.kind) }
             if let up = uptime(kinds) { s[key] = ["on": true, "sec": Int(up), "has": has] } else { s[key] = ["on": false, "sec": 0, "has": has] }
         }

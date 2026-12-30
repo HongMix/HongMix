@@ -211,7 +211,9 @@ struct MultiViewEditor: View {
                     let on = map.assignment(for: s).map { $0.on && $0.source == src } ?? false
                     Button {
                         let now = map.assignment(for: s)
-                        if on { map.set(source: nil, for: s) } else {
+                        if on {
+                            ShowLock.run(L("디스플레이 출력 끄기")) { if map.assignment(for: s)?.source == src { map.set(source: nil, for: s) } }
+                        } else {
                             DelaySourceConfirm.pick(map.displayName(s), running: now?.on ?? false, from: now?.source ?? .program, to: src, engine: engine) {
                                 map.set(source: src, for: s)
                             }

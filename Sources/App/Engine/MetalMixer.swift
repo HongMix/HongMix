@@ -256,6 +256,76 @@ final class MetalContext {
     }
 }
 
+/// 3.0.7: keeps a few buffers of the mixer's pool ready. When recordings start, more buffers are held at once (8 → 20-44 at 1080p
+/// with Replay), and the render thread drew into ones made in that very moment. The GPU maps such memory on first use, and next to
+/// encoders that are just starting this took up to 32 ms: Program lost up to 6 pictures. Here new buffers are made and drawn into once
+/// on a queue of their own; the render thread then finds them in the pool.
+private final class SpareBuffers {
+    private let pool: CVPixelBufferPool, ctx = MetalContext.shared, gpu: MTLCommandQueue
+    private let q = DispatchQueue(label: "HongMix.spares", qos: .userInitiated)
+    private let lock = NSLock()
+    private var ready: [IOSurfaceID: MTLTexture] = [:]      // lock; textures the render thread has not taken yet
+    private var busy = false                                // lock
+    private var known: [IOSurfaceID: (tex: MTLTexture, at: CFTimeInterval)] = [:]     // q
+    private let count: Int
+    private var frame = 0                                   // render thread
+
+    init?(pool: CVPixelBufferPool, bytes: Int) {
+        guard let g = ctx.device.makeCommandQueue() else { return nil }
+        g.label = "HongMix.spares"; gpu = g; self.pool = pool
+        // at most 1/64 of the Mac's memory: 6 buffers at 1080p, fewer for large formats on small Macs
+        count = max(2, min(6, Int(ProcessInfo.processInfo.physicalMemory / 64) / max(1, bytes)))
+        fill()
+    }
+
+    /// Render thread, for every buffer drawn into: the texture made here, if there is one.
+    func texture(_ id: IOSurfaceID, _ surf: IOSurfaceRef) -> MTLTexture? {
+        lock.lock(); defer { lock.unlock() }
+        guard let t = ready.removeValue(forKey: id), t.iosurface === surf else { return nil }
+        return t
+    }
+
+    /// Render thread, once per buffer: looks after the spares every few buffers, at once when one was `new`.
+    func used(new: Bool) {
+        frame &+= 1
+        guard new || frame % 8 == 0 else { return }
+        lock.lock(); let go = !busy; if go { busy = true }; lock.unlock()
+        if go { q.async { [weak self] in self?.fill() } }
+    }
+
+    private func fill() {
+        var fresh: [(CVPixelBuffer, MTLTexture)] = [], held: [CVPixelBuffer] = []
+        let now = CACurrentMediaTime()
+        for _ in 0..<count {
+            guard let pb = PixelBufferFactory.makeBuffer(pool: pool), let surf = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue() else { break }
+            held.append(pb)
+            let id = IOSurfaceGetID(surf)
+            if let k = known[id], k.tex.iosurface === surf { known[id]!.at = now; continue }
+            guard let t = ctx.writableTexture(for: pb) else { continue }
+            known[id] = (t, now); fresh.append((pb, t))
+        }
+        held.removeAll()       // the ones already prepared go back at once: the render thread may want one now
+        if !fresh.isEmpty, let cmd = gpu.makeCommandBuffer() {
+            for (_, t) in fresh {
+                let rp = MTLRenderPassDescriptor()
+                rp.colorAttachments[0].texture = t
+                rp.colorAttachments[0].loadAction = .clear
+                rp.colorAttachments[0].storeAction = .store
+                cmd.makeRenderCommandEncoder(descriptor: rp)?.endEncoding()
+            }
+            cmd.commit(); cmd.waitUntilCompleted()
+        }
+        // a texture keeps its buffer's memory: only those of buffers still seen among the spares lately
+        known = known.filter { now - $0.value.at < 1 }
+        lock.lock()
+        for (_, t) in fresh { if let s = t.iosurface { ready[IOSurfaceGetID(s)] = t } }
+        ready = ready.filter { known[$0.key] != nil }
+        busy = false
+        lock.unlock()
+        withExtendedLifetime(fresh) {}
+    }
+}
+
 /// GPU compositor: program mix (A/B transition, 8 overlays, FTB, stinger) and tile renders for
 /// auxiliary buses and MultiView.
 final class MetalMixer {
@@ -267,6 +337,7 @@ final class MetalMixer {
     private let tilePipeline: MTLComputePipelineState
     private var composePipeline: MTLRenderPipelineState?
     private let pool: CVPixelBufferPool
+    private let spares: SpareBuffers?
     private let dummy: MTLTexture
     /// Own command queue: the mix never waits behind the UI monitors' draw calls.
     private let queue: MTLCommandQueue
@@ -325,6 +396,7 @@ final class MetalMixer {
         mixPipeline = pso
         tilePipeline = tpso
         self.pool = pool
+        spares = SpareBuffers(pool: pool, bytes: format.width * format.height * 4)
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 2, height: 2, mipmapped: false)
         d.usage = [.shaderRead]
         guard let tex = ctx.device.makeTexture(descriptor: d) else { return nil }
@@ -591,8 +663,9 @@ final class MetalMixer {
         guard let surf = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue() else { return nil }
         let id = IOSurfaceGetID(surf)
         let now = CACurrentMediaTime()
-        if let e = outTextures[id], e.tex.iosurface === surf { outTextures[id]!.used = now; return e.tex }
-        guard let t = ctx.writableTexture(for: pb) else { return nil }
+        if let e = outTextures[id], e.tex.iosurface === surf { outTextures[id]!.used = now; spares?.used(new: false); return e.tex }
+        spares?.used(new: true)
+        guard let t = spares?.texture(id, surf) ?? ctx.writableTexture(for: pb) else { return nil }
         if let same = outTextures.updateValue((t, now, IOSurfaceGetAllocSize(surf)), forKey: id) { letGo([same.tex]) }
         trimTextures(now)
         return t

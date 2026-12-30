@@ -1026,7 +1026,14 @@ private struct CueOutputsPanel: View {
             if let old = screen(of: o) { map.set(source: nil, for: old.screen) }
             if let s { map.set(source: .input(o.id), for: s) }
         }
-        guard let s, let now = map.assignment(for: s) else { return move() }
+        // 3.0.7: a monitor that shows this output now goes off: held while the show is locked
+        guard let s else { return screen(of: o) == nil ? move() : ShowLock.run(L("디스플레이 출력 끄기"), move) }
+        if ShowLock.shared.on, screen(of: o) != nil { return ShowLock.shared.ask(L("디스플레이 출력 끄기")) { place(o, on: s, move) } }
+        place(o, on: s, move)
+    }
+
+    private func place(_ o: InputSource, on s: NSScreen, _ move: @escaping () -> Void) {
+        guard let now = map.assignment(for: s) else { return move() }
         DelaySourceConfirm.pick(map.displayName(s), running: now.on, from: now.source, to: .input(o.id), engine: engine, go: move)
     }
 }

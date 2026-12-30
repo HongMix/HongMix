@@ -895,7 +895,7 @@ final class TCPAPIServer {
         }
         v["Streaming"] = e.anyRunning(kind: .stream) ? "1" : "0"
         v["Recording"] = e.anyRunning(kind: .record) ? "1" : "0"
-        v["External"] = (e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)) ? "1" : "0"
+        v["External"] = e.anyExternalRunning ? "1" : "0"
         v["FadeToBlack"] = e.ftbOn ? "1" : "0"
         return v
     }

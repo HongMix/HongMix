@@ -194,6 +194,7 @@ private struct IsolatedNSHost<Content: View>: NSViewRepresentable {
         return v
     }
 
+    func sizeThatFits(_ p: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ v: NSHostingView<Content>, context: Context) {
         // Only a different input replaces the content; the subtree updates itself from its own observers.
         guard context.coordinator.id != id else { return }

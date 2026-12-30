@@ -12,23 +12,23 @@ struct OutputsSheet: View {
         _selection = ViewState(wrappedValue: select)
     }
 
-    /// Each bar gear opens only its own outputs: Record ⚙ → recordings, External ⚙ → NDI + DeckLink,
+    /// Each bar gear opens only its own outputs: Record ⚙ → recordings, External ⚙ → NDI + OMT + DeckLink,
     /// Stream ⚙ → streams (incl. SRT return feeds). nil = every output (Tools › All Outputs).
     private var scope: [OutputKind] {
         switch focusKind {
         case .record?: return [.record]
-        case .ndi?, .decklink?: return [.ndi, .decklink]
+        case .ndi?, .omt?, .decklink?: return OutputKind.external
         case .stream?: return [.stream]
         case nil: return OutputKind.allCases
         }
     }
-    private var isExternal: Bool { focusKind == .ndi || focusKind == .decklink }
+    private var isExternal: Bool { focusKind?.isExternal == true }
     private var scopedOutputs: [OutputChannel] { engine.outputs.filter { scope.contains($0.config.kind) } }
 
     private var sheetTitle: String {
         switch focusKind {
         case .record?: return L("녹화 설정")
-        case .ndi?, .decklink?: return L("외부 출력 설정 (NDI · DeckLink)")
+        case .ndi?, .omt?, .decklink?: return L("외부 출력 설정 (NDI · OMT · DeckLink)")
         case .stream?: return L("스트리밍 설정")
         case nil: return L("출력")
         }
@@ -38,7 +38,7 @@ struct OutputsSheet: View {
         switch focusKind {
         case .record?: return L("녹화 추가")
         case .stream?: return L("스트림 추가")
-        case .ndi?, .decklink?: return L("외부 출력 추가")
+        case .ndi?, .omt?, .decklink?: return L("외부 출력 추가")
         case nil: return L("출력 추가")
         }
     }
@@ -75,7 +75,7 @@ struct OutputsSheet: View {
             }
             .padding()
 
-            // Output 2–4 routing only matters for NDI/DeckLink feeds (and the all-outputs view).
+            // Output 2–4 routing only matters for NDI/OMT/DeckLink feeds (and the all-outputs view).
             if focusKind == nil || isExternal {
                 BusSourcesBar()
                     .padding(.horizontal)
@@ -275,7 +275,7 @@ struct OutputRow: View {
             }
             Spacer()
             Button {
-                if output.running { engine.stopOutput(output) } else { engine.clickStart(output) }
+                if output.running { ShowLock.run(L("출력 멈추기")) { if output.running { engine.stopOutput(output) } } } else { engine.clickStart(output) }
             } label: {
                 Text(output.running ? L("중지") : L("시작"))
                     .font(.system(size: 12, weight: .semibold))
@@ -308,6 +308,17 @@ struct OutputRow: View {
 struct OutputEditor: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
+
+    /// OMT's estimated network speed for the size and rate this output sends (the project's own table:
+    /// github.com/openmediatransport, Video; half the frame rate = half the speed).
+    private var omtRate: (format: String, mbps: Int) {
+        let c = output.config, p = engine.format
+        let h = c.customFormat ? c.fmtHeight : p.height
+        let fps = c.customFormat && c.fmtNum > 0 ? Double(c.fmtNum) / Double(max(1, c.fmtDen)) : p.fps
+        let row: [Double] = h <= 720 ? [136, 68, 45] : (h <= 1080 ? [260, 200, 86] : [600, 300, 200])
+        let at60 = row[c.omtQuality >= 100 ? 0 : (c.omtQuality >= 50 ? 1 : 2)]
+        return ("\(h)p\(Int(fps.rounded()))", Int((at60 * fps / 60).rounded()))
+    }
     @ViewState private var deckLinkNames: [String]? = nil   // 2.9.5: nil until read (off main)
     @ViewState private var deckLinkAt = -1      // the saved device's place in it (-1 = not connected)
 
@@ -446,6 +457,20 @@ struct OutputEditor: View {
                     }
                     Text(L("알파(Fill & Key)를 보내려면 위 비디오 소스를 'Output 2~4'로 하고, 그 Output을 'Overlay 알파'로 지정하세요. NDI는 보통 Straight를 씁니다."))
                         .font(.caption).foregroundColor(.secondary)
+                }.disabled(output.running)
+                OutputFormatSection(output: output).disabled(output.running)
+            case .omt:
+                Section("OMT") {
+                    TextField(L("다른 PC에 보이는 이름"), text: $output.config.omtName)
+                    Picker(L("화질"), selection: $output.config.omtQuality) {
+                        Text(L("높음")).tag(100)
+                        Text(L("보통")).tag(50)
+                        Text(L("낮음")).tag(1)
+                    }
+                    LabeledContent(Lf("비트레이트 (%@)", omtRate.format), value: Lf("약 %@ Mbps", "\(omtRate.mbps)"))
+                    Text(L("유선 1기가 네트워크를 권합니다. 알파(Fill & Key)를 보내려면 위 비디오 소스의 Output을 'Overlay 알파'로 지정한 뒤 출력을 시작하세요."))
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if mc_omt_send_available() == 0 { OMTInstallHint() }
                 }.disabled(output.running)
                 OutputFormatSection(output: output).disabled(output.running)
             case .decklink:

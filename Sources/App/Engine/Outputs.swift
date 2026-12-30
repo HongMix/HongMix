@@ -4,13 +4,18 @@ import CoreVideo
 import VideoToolbox
 
 enum OutputKind: String, Codable, CaseIterable {
-    case stream, record, ndi, decklink
+    case stream, record, ndi, omt, decklink
+
+    /// What the External button, its settings and the API's *External functions cover.
+    static let external: [OutputKind] = [.ndi, .omt, .decklink]
+    var isExternal: Bool { OutputKind.external.contains(self) }
 
     var label: String {
         switch self {
         case .stream: return L("스트리밍 (RTMP/SRT)")
         case .record: return L("녹화")
         case .ndi: return L("NDI 출력")
+        case .omt: return L("OMT 출력")
         case .decklink: return L("DeckLink 출력")
         }
     }
@@ -20,6 +25,7 @@ enum OutputKind: String, Codable, CaseIterable {
         case .stream: return "dot.radiowaves.up.forward"
         case .record: return "record.circle"
         case .ndi: return "network"
+        case .omt: return "point.3.connected.trianglepath.dotted"
         case .decklink: return "cable.connector"
         }
     }
@@ -78,6 +84,18 @@ struct OutputConfig: Codable, Identifiable, Equatable {
 
     // NDI
     var ndiName: String = "HongMix Program"
+
+    // OMT
+    var omtName: String = "HongMix Program"
+    /// VMX quality: 100 high, 50 medium, 1 low (OMTQuality).
+    var omtQuality = 50
+
+    /// NDI / OMT: the name other computers see (one sender per name and kind).
+    var hasNetName: Bool { kind == .ndi || kind == .omt }
+    var netName: String {
+        get { kind == .omt ? omtName : ndiName }
+        set { if kind == .omt { omtName = newValue } else { ndiName = newValue } }
+    }
 
     // DeckLink
     var deckLinkIndex: Int = 0
@@ -154,6 +172,7 @@ struct OutputConfig: Codable, Identifiable, Equatable {
         case .stream: return OutputConfig(kind: .stream, name: L("스트림"))
         case .record: return OutputConfig(kind: .record, name: L("녹화"), videoKbps: 30000, recordContainer: "mp4")      // 3.0.2: was MOV
         case .ndi: return OutputConfig(kind: .ndi, name: "NDI")
+        case .omt: return OutputConfig(kind: .omt, name: "OMT")
         case .decklink: return OutputConfig(kind: .decklink, name: "DeckLink")
         }
     }
@@ -213,6 +232,13 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     }
 }
 
+extension OutputConfig: KindedOutput {
+    /// Kinds added after 3.0.6: stored in ProjectFile.addedOutputs so older builds still open the project.
+    var hiddenFromOlderBuilds: Bool { kind == .omt }
+    static var knownKinds: Set<String> { Set(OutputKind.allCases.map(\.rawValue)) }
+    static func skipped(kind: String) { AppLog.info("Project: output of unknown kind '\(kind)' left out") }
+}
+
 extension OutputConfig {
     // Tolerant decoding: older project files may miss newer keys.
     init(from decoder: Decoder) throws {
@@ -239,6 +265,8 @@ extension OutputConfig {
         d.recordFolder = DefaultsMigration.modernize(try c.decodeIfPresent(String.self, forKey: .recordFolder) ?? d.recordFolder)
         d.recordContainer = try c.decodeIfPresent(String.self, forKey: .recordContainer) ?? "mov"
         d.ndiName = try c.decodeIfPresent(String.self, forKey: .ndiName) ?? d.ndiName
+        d.omtName = c.value(.omtName, d.omtName)
+        d.omtQuality = c.value(.omtQuality, d.omtQuality)
         d.deckLinkIndex = try c.decodeIfPresent(Int.self, forKey: .deckLinkIndex) ?? d.deckLinkIndex
         d.deckLinkName = c.value(.deckLinkName, d.deckLinkName)
         d.deckLinkID = c.value(.deckLinkID, d.deckLinkID)
@@ -729,6 +757,8 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var lateStart = LateStart()
     /// It starts by itself if its disk answers soon: Stop has something to cancel although it does not run.
     var waitsForDisk: Bool { !running && lateStart.waits }
+    /// After a crash: it was paused, and begins like that when its disk answers.
+    var pausesLate = false
 
     /// "Record to another folder": a new file there at once, for as long as this recording runs.
     func recordElsewhere(_ folder: String, format: VideoFormat) {
@@ -871,6 +901,18 @@ final class OutputChannel: ObservableObject, Identifiable {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    /// Phone intercom: this stream carries Program as it is, so its packets can also be the director picture.
+    var canFeedIntercom: Bool {
+        running && config.kind == .stream && config.videoCodec == "h264" && config.source == nil && config.bus == 1
+            && config.aspect == .original && config.orientation.isIdentity && !config.returnFeed
+    }
+    /// nil = off. Main thread; harmless to repeat.
+    func intercomTap(_ t: IntercomPicture.PacketTap?) {
+        lock.lock()
+        if let f = ffOut { mc_output_tap(f, t == nil ? nil : IntercomPicture.PacketTap.callback, t.map { Unmanaged.passUnretained($0).toOpaque() }) }
+        lock.unlock()
+    }
+
     /// Throw the delayed part away and go live (profanity/accident button).
     func dumpDelay() {
         lock.lock(); let f = ffOut; lock.unlock()
@@ -907,10 +949,12 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// 2.9.5 (review): the audio handles under their own short lock, so pushAudio (the audio clock thread when
     /// audioOwnClock is on) never waits behind pushVideo's scaling and weaving, which holds `lock`. A handle is
     /// set to nil here (waiting for a push in progress) before it is closed.
-    private struct AudioTargets { var ff: OpaquePointer?; var ndi: OpaquePointer?; var ndiLive = true; var dl: OpaquePointer?
+    private struct AudioTargets { var ff: OpaquePointer?; var ndi: OpaquePointer?; var ndiLive = true; var omt: OpaquePointer?; var dl: OpaquePointer?
         var shaping: Int? }      // the shapeRun whose pictures go through shapeQueue: the sound goes behind them; nil = straight on
     private let audioTargets = OSAllocatedUnfairLock(initialState: AudioTargets())
     private var ndiIdleTicks = 0
+    /// OMT sender (mc_omt.c counts its receivers itself and compresses nothing while there are none).
+    private var omtOut: OpaquePointer? { didSet { let v = omtOut; audioTargets.withLock { $0.omt = v } } }
     private var dlOut: OpaquePointer? { didSet { let v = dlOut; audioTargets.withLock { $0.dl = v } } }
     /// 2.8.9 interlaced DeckLink/NDI: two output frames (fields) woven into one (lock). nil = progressive.
     private var weavePool: CVPixelBufferPool?
@@ -949,7 +993,31 @@ final class OutputChannel: ObservableObject, Identifiable {
     var liveSince: Date? {
         guard running else { return nil }
         if config.kind == .record && state == Int32(MC_STATE_ERROR) { return nil }
-        return startedAt
+        // paused: the time recorded so far stands still
+        return pausedSince.map { startedAt.addingTimeInterval(Date().timeIntervalSince($0)) } ?? startedAt
+    }
+
+    // MARK: recording pause (3.0.7)
+    /// Since when this recording is paused, nil = it is not. Nothing is written meanwhile; it goes on in the same file without a hole.
+    @Published private(set) var pausedSince: Date?
+
+    /// Main thread. false = nothing changed (not a running recording, or it is that way already).
+    @discardableResult
+    func setPaused(_ on: Bool) -> Bool {
+        guard config.kind == .record, running, (pausedSince != nil) != on else { return false }
+        lock.lock()
+        let ok = ffOut.map { mc_output_pause($0, on ? 1 : 0) == 0 } ?? true      // none: between two tries, start() pauses the new one
+        lock.unlock()
+        guard ok else { return false }
+        if let since = pausedSince {
+            let away = Date().timeIntervalSince(since)
+            startedAt.addTimeInterval(away)
+            fileStartedAt = min(Date(), fileStartedAt.addingTimeInterval(away))      // "New file every" counts recorded minutes
+            writeRate.reset()
+        }
+        pausedSince = on ? Date() : nil
+        AppLog.info("Output \(config.name): " + (on ? "paused" : "goes on in the same file"))
+        return true
     }
 
     init(config: OutputConfig) {
@@ -962,7 +1030,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     var hasHandle: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return ffOut != nil || ndiOut != nil || dlOut != nil
+        return ffOut != nil || ndiOut != nil || omtOut != nil || dlOut != nil
     }
 
     /// Remote Studio: keep the last frame sent, for the window's preview (one pooled buffer held). Set before start.
@@ -1045,6 +1113,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     @discardableResult
     func start(format: VideoFormat) -> String? {
         if running { return nil }
+        if !restarting { pausedSince = nil; pausesLate = false }
         AVSyncTap.shared.abortMeasure(L("녹화·스트리밍·출력이 켜져 측정을 바로 멈췄습니다."))   // B1: test signal off first
         EncoderTestRun.shared.stopForWork()
         self.format = format
@@ -1190,6 +1259,7 @@ final class OutputChannel: ObservableObject, Identifiable {
                 box.release()
                 return fail(L("출력을 시작할 수 없음"))
             }
+            if pausedSince != nil { mc_output_pause(h, 1) }      // it failed during a pause: the new file waits as well
             lock.lock()
             ffOut = h
             ffBox = box
@@ -1220,6 +1290,33 @@ final class OutputChannel: ObservableObject, Identifiable {
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             message = Lf("NDI 송출 중: %@", "\(c.ndiName)") + (x.rateClamped ? " · " + Self.clampNote(c, x) : "")
+        case .omt:
+            guard mc_omt_send_available() != 0 else { return fail(L("OMT 라이브러리를 찾을 수 없음")) }
+            var p = c
+            p.fmtInterlaced = false      // OMT goes out progressive, like streams and recordings
+            guard let x = Self.externalFormat(p, program: format, programInterlaced: false) else {
+                return fail(L("출력 크기가 너무 작음"))
+            }
+            // alpha only when this output shows the overlays on transparency (read at start)
+            var src = c.source
+            if src == nil, c.bus > 1, let buses = SwitcherEngine.main?.busSources, buses.indices.contains(c.bus - 2) { src = buses[c.bus - 2] }
+            let alpha: Int32 = src == .overlaysAlpha ? 1 : (src == .overlaysAlphaStraight ? 2 : 0)
+            guard let h = mc_omt_send_open(c.omtName, Int32(c.omtQuality), Int32(x.num), Int32(x.den), alpha) else {
+                return fail(L("OMT 출력을 만들 수 없음"))
+            }
+            lock.lock()
+            weaveOn = false
+            convA = x.a; convB = x.b
+            omtOut = h
+            rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            if c.customFormat {
+                fitter = c.orientation.swapsSize ? OutputScaler(width: x.width, height: x.height) : nil
+                convScaler = !c.orientation.swapsSize && (x.width, x.height) != (format.width, format.height)
+                    ? OutputScaler(width: x.width, height: x.height) : nil
+            }
+            lock.unlock()
+            state = Int32(MC_STATE_RUNNING)
+            message = Lf("OMT 송출 중: %@", "\(c.omtName)") + (x.rateClamped ? " · " + Self.clampNote(p, x) : "")
         case .decklink:
             let keyOutput = c.deckLinkAlphaMode != "none" || c.deckLinkKey
             var err = [CChar](repeating: 0, count: 256)
@@ -1348,7 +1445,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     private func diskAnswered(_ id: Int) {
         guard lateStart.take(id), !running, config.kind == .record else { return }
         AppLog.info("Output \(config.name): the disk answered, recording starts now")
+        let pauses = pausesLate
         _ = start(format: SwitcherEngine.main?.format ?? format)
+        if pauses { if running { setPaused(true) } else { pausesLate = waitsForDisk } }
         SwitcherEngine.main?.switchEvents.send()
     }
 
@@ -1405,9 +1504,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     private func finished(_ h: OpaquePointer, _ st: mc_output_stats, run: Int, say: Bool) {
         guard let i = finishing.firstIndex(where: { $0.id == h }) else { return }
         let f = finishing.remove(at: i), good = st.end_lost == 0 && st.close_errors == 0
-        if f.told, good { SwitcherEngine.main?.lastMessage = "\(config.name): \(Lf("저장됨: %@", f.file))" }
+        if f.told, good, st.no_picture == 0 { SwitcherEngine.main?.lastMessage = "\(config.name): \(Lf("저장됨: %@", f.file))" }
         guard say, !running, generation == run else { return }
-        message = good ? Lf("저장됨: %@", f.file) : Lf("파일의 끝부분이 빠졌습니다: %@", f.file)
+        message = st.no_picture != 0 ? L("녹화된 화면이 없어 빈 파일을 지웠습니다") : good ? Lf("저장됨: %@", f.file) : Lf("파일의 끝부분이 빠졌습니다: %@", f.file)
         if !good { state = Int32(MC_STATE_ERROR) }
     }
 
@@ -1420,7 +1519,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// 3.0.2: `closing` (quit): the close starts at once and is counted there; the caller waits for all of them together and
     /// gives up in time (2.9.3: a recording on a stalled disk or NAS hung the quit for ever and the app never exited).
     func stop(closing: DispatchGroup? = nil) {
-        codecOnce = nil; folderOnce = nil; fault = nil
+        codecOnce = nil; folderOnce = nil; fault = nil; pausedSince = nil; pausesLate = false
         let waited = waitsForDisk          // only waited for its disk: "it starts by itself" is not true any more
         lateStart.cancel()
         var failedBefore = !waited && state == Int32(MC_STATE_ERROR)    // 2.9.3: keep the error, don't say "Saved"
@@ -1432,7 +1531,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         retryAttempt = 0
         recordRunningSince = nil
         lock.lock()
-        let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
+        let f = ffOut, n = ndiOut, m = omtOut, d = dlOut, box = ffBox
         if let f {
             // The async status callback may not have delivered an error yet: ask the encoder itself, so a failed
             // recording never shows "Saved".
@@ -1450,6 +1549,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         frameDivisor = 1
         ffBox = nil
         ndiOut = nil
+        omtOut = nil
         dlOut = nil
         weaveOn = false
         weavePool = nil; weavePB = nil; weavePoolW = 0; weavePoolH = 0
@@ -1479,6 +1579,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             box?.release()
         }
         if let n = n { mc_ndi_send_close(n) }
+        if let m { mc_omt_send_close(m) }
         // 2.9.5: a scheduled DeckLink output waits up to 1 s for playback to stop: close it off the main thread
         // (serial, and the next DeckLink open waits for it, so the device is free again). The quit waits for it
         // until its deadline (shutdown), so a card stuck in the SDK can't hang Quit.
@@ -1586,9 +1687,10 @@ final class OutputChannel: ObservableObject, Identifiable {
         // (the receiver count is read first: the frame a new receiver triggers is scaled like the ones after it)
         let rot = reframer == nil ? rotator : nil
         let fit = fitter, sc = scaler, conv = convScaler
-        let fitWanted = dlOut != nil || ndiOut != nil
+        let fitWanted = dlOut != nil || ndiOut != nil || omtOut != nil
+        let omtHeard = omtOut.map { mc_omt_send_connections($0) > 0 } ?? false
         let wantsFF = ffOut != nil && tick % Int64(frameDivisor) == 0
-        let wantsConv = conv != nil && ((ndiOut != nil && ndiReceivers > 0) || dlOut != nil)
+        let wantsConv = conv != nil && ((ndiOut != nil && ndiReceivers > 0) || omtHeard || dlOut != nil)
         var ffFrame: CVPixelBuffer? = frame            // what the encoder gets (nil = skip: the scale failed)
         var convFrame: CVPixelBuffer? = nil
         if rot != nil || (wantsFF && sc != nil) || wantsConv {
@@ -1629,10 +1731,12 @@ final class OutputChannel: ObservableObject, Identifiable {
         // Interlaced: the two fields are woven into a pooled buffer that is handed over the same way.
         let isBGRA = CVPixelBufferGetPixelFormatType(frame) == kCVPixelFormatType_32BGRA
         let ndiWants = ndiOut != nil && ndiReceivers > 0
-        if isBGRA, ndiWants || dlOut != nil {
+        // OMT takes the buffer too; handed over even with no receivers, its thread decides (mc_omt.c)
+        if isBGRA, ndiWants || omtOut != nil || dlOut != nil {
             var send: CVPixelBuffer? = frame
             if weaveOn { send = weaveField(frame, width: width, height: height, outIndex: outIndex) }
             if let pb = send {
+                if let m = omtOut, conv == nil || omtHeard { mc_omt_send_pixelbuffer(m, Unmanaged.passUnretained(pb).toOpaque(), outIndex) }
                 if ndiWants, let n = ndiOut { mc_ndi_send_pixelbuffer(n, Unmanaged.passUnretained(pb).toOpaque()) }
                 if let d = dlOut { mc_decklink_out_pixelbuffer(d, Unmanaged.passUnretained(pb).toOpaque()) }
             }
@@ -1723,6 +1827,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             // no receiver: no audio either, or up to 1 s of old sound would go out with the first picture
             if let n = t.ndi, t.ndiLive { mc_ndi_send_audio(n, samples, Int32(frames)) }
+            if let m = t.omt { mc_omt_send_audio(m, samples, Int32(frames)) }
             if let d = t.dl { mc_decklink_out_audio(d, samples, Int32(frames)) }
         }
     }
@@ -1739,7 +1844,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     func refreshStats() {
         guard running else { return }
         // one that failed is started again by noteRecordState, with its own file
-        if config.kind == .record && config.splitMinutes > 0 && state == Int32(MC_STATE_RUNNING) &&
+        if config.kind == .record && config.splitMinutes > 0 && state == Int32(MC_STATE_RUNNING) && pausedSince == nil &&
             Date().timeIntervalSince(fileStartedAt) >= Double(config.splitMinutes) * 60 && (splitWait == 0 || Date() >= splitAgainAt) {
             splitRecording()
         }
@@ -1762,6 +1867,9 @@ final class OutputChannel: ObservableObject, Identifiable {
         }
         let conns = n.map { mc_ndi_send_connections($0) } ?? 0
         if n != nil { ndiReceivers = conns }
+        let m = omtOut
+        var om = mc_omt_send_stats()
+        if let m { mc_omt_send_get_stats(m, &om) }
         var dl = mc_dl_out_stats()
         let d = dlOut
         if let d = d { mc_decklink_out_stats(d, &dl) }
@@ -1799,6 +1907,12 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
         } else if n != nil {
             statsText = Lf("연결된 수신기 %@", "\(conns)")
+        } else if m != nil {
+            statsText = Lf("연결된 수신기 %@", "\(om.receivers)")
+            if om.tally_program != 0 { statsText += " · " + L("수신 측 탈리: 프로그램") }
+            else if om.tally_preview != 0 { statsText += " · " + L("수신 측 탈리: 미리보기") }
+            if om.dropped > 0 { statsText += " · " + Lf("드롭 %@", "\(om.dropped)") }
+            if om.net_dropped > 0 { statsText += " · " + Lf("네트워크 드롭 %@", "\(om.net_dropped)") }
         } else if d != nil {
             // card audio clock lock: buffered level vs target, and how often it had to correct
             statsText = Lf("오디오 버퍼 %@/%@ · 보정 −%@ +%@ · 재동기 %@", "\(dl.buffered_audio)", "\(dl.target_audio)",
@@ -1828,6 +1942,7 @@ extension OutputChannel {
             lastWarningSeq = st.warning_seq
             if !w.isEmpty { pendingSafetyMessages.append(L(w)) }
         }
+        if pausedSince != nil { return }       // the rate and the time left stay as they were
         writeRate.add(st.bytes_written)
         let rate = writeRate.bytesPerSecond ?? config.estimatedRecordBytesPerSecond(format: format)
         writeBytesPerSecond = rate
@@ -1898,6 +2013,25 @@ final class RecordingSafety: ObservableObject {
     @Published var warnMinutes: Int {
         didSet { UserDefaults.standard.set(warnMinutes, forKey: RecordingSafety.defaultsKey) }
     }
+    /// 3.0.7: a recording paused for so many minutes is said once (0 = never).
+    static let pauseOptions = [5, 10, 20, 30, 60, 0]
+    private static let pauseKey = "HongMix.recordPauseRemindMinutes"
+    @Published var pauseMinutes: Int {
+        didSet { UserDefaults.standard.set(pauseMinutes, forKey: RecordingSafety.pauseKey) }
+    }
+    private var pauseTold: Set<UUID> = []
+
+    /// Once a second: a pause that was forgotten.
+    private func remindPauses(_ e: SwitcherEngine) {
+        let paused = e.recordRows.filter { $0.pausedSince != nil }
+        pauseTold.formIntersection(paused.map(\.id))
+        guard pauseMinutes > 0 else { return }
+        let due = paused.filter { !pauseTold.contains($0.id) && Date().timeIntervalSince($0.pausedSince!) >= Double(pauseMinutes * 60) }
+        guard !due.isEmpty else { return }
+        pauseTold.formUnion(due.map(\.id))
+        PauseReminder.show(due, minutes: pauseMinutes, engine: e)
+    }
+
     /// Lowest recording time left over the running recordings (incl. their backup disks and MultiCorder).
     @Published private(set) var lowestRemainingSeconds: Double?
     /// MultiCorder folder: time left at the current ISO write rate.
@@ -1945,6 +2079,7 @@ final class RecordingSafety: ObservableObject {
     init() {
         let v = UserDefaults.standard.object(forKey: RecordingSafety.defaultsKey) as? Int
         warnMinutes = v ?? 30
+        pauseMinutes = UserDefaults.standard.object(forKey: RecordingSafety.pauseKey) as? Int ?? 10
     }
 
     /// "38분 남음"; nil → "".
@@ -1965,6 +2100,7 @@ final class RecordingSafety: ObservableObject {
 
     /// Once a second from the engine tick.
     func update(_ e: SwitcherEngine) {
+        remindPauses(e)
         var lowest: Double?
         var worst = 0
         var worstText = ""

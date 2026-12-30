@@ -67,7 +67,7 @@ final class Rundown: ObservableObject {
         // another device ran them as a remote call, and actions using files outside the media folders failed on air.
         APIProcessor.asLocal {
             for a in item.actions {
-                if let e = APIProcessor.perform(a.function, a.query, engine) { errs.append("\(a.function): \(e)") }
+                if let e = APIProcessor.performStored(a.function, a.query, engine) { errs.append("\(a.function): \(e)") }
             }
         }
         if let next = pendingMove {

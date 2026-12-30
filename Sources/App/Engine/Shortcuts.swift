@@ -112,7 +112,7 @@ final class ShortcutManager: ObservableObject {
             if !sc.value.isEmpty { q["value"] = sc.value }
             if !sc.mix.isEmpty { q["mix"] = sc.mix }
             AirKeyConfirm.run(sc.function, q, engine) {      // recording, streaming, black: asks first (option)
-                if let err = APIProcessor.perform(sc.function, q, engine) { engine.lastMessage = Lf("단축키 %@: %@", "\(sc.label)", "\(err)") }
+                if let err = APIProcessor.performStored(sc.function, q, engine) { engine.lastMessage = Lf("단축키 %@: %@", "\(sc.label)", "\(err)") }
             }
             return nil
         }

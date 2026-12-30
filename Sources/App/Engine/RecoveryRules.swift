@@ -13,6 +13,8 @@ struct LiveState: Codable, Equatable {
         clean = try c.decodeIfPresent(Bool.self, forKey: .clean) ?? false
         outputs = try c.decodeIfPresent([UUID].self, forKey: .outputs) ?? []
         multiCorder = try c.decodeIfPresent(Bool.self, forKey: .multiCorder) ?? false
+        multiCorderOnly = try c.decodeIfPresent([UUID].self, forKey: .multiCorderOnly)
+        paused = try c.decodeIfPresent([UUID].self, forKey: .paused) ?? []
         replay = try c.decodeIfPresent(Bool.self, forKey: .replay) ?? false
         overlays = try c.decodeIfPresent([Int: UUID].self, forKey: .overlays) ?? [:]
         media = try c.decodeIfPresent([UUID: Media].self, forKey: .media) ?? [:]
@@ -35,6 +37,10 @@ struct LiveState: Codable, Equatable {
     /// OutputChannel ids that were running (streams, recordings, NDI, DeckLink …).
     var outputs: [UUID] = []
     var multiCorder = false
+    /// 3.0.7: an input's recording was ended on its own: only these still recorded (nil = every ticked input).
+    var multiCorderOnly: [UUID]?
+    /// 3.0.7: recordings that were paused: output ids and MultiCorder's input ids. They come back paused.
+    var paused: [UUID] = []
     /// 2.9.3: instant replay was recording (decodes as false from files of older versions)
     var replay = false
     /// overlay channel (1-based) → input on air
@@ -60,7 +66,7 @@ struct LiveState: Codable, Equatable {
 
     /// Same live set, ignoring playheads (they move every second).
     func sameLive(as o: LiveState) -> Bool {
-        outputs == o.outputs && multiCorder == o.multiCorder && replay == o.replay && overlays == o.overlays && clean == o.clean
+        outputs == o.outputs && multiCorder == o.multiCorder && multiCorderOnly == o.multiCorderOnly && paused == o.paused && replay == o.replay && overlays == o.overlays && clean == o.clean
             && ftb == o.ftb && me2Overlays == o.me2Overlays && me2FTB == o.me2FTB
             && masterOverlays == o.masterOverlays && masterFTB == o.masterFTB && program == o.program && me2Program == o.me2Program
             && media.mapValues(\.playing) == o.media.mapValues(\.playing)

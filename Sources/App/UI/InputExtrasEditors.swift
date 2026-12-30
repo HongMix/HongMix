@@ -143,7 +143,7 @@ struct TriggersEditor: View {
         let t = input.triggers[i]
         var q = t.action.query
         if t.action.input == InputTrigger.selfInput { q["input"] = input.id.uuidString }
-        if let e = APIProcessor.perform(t.action.function, q, engine) { engine.lastMessage = "\(t.action.function): \(e)" }
+        if let e = APIProcessor.performStored(t.action.function, q, engine) { engine.lastMessage = "\(t.action.function): \(e)" }
     }
 }
 

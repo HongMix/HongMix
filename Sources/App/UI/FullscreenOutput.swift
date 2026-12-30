@@ -345,6 +345,8 @@ final class FullscreenOutput: NSObject, ObservableObject {
         if let s = targetScreen(), activeMode == .fullscreen, fillDisplayID == nil, s != w.screen {
             w.setFrame(s.frame, display: true)
             openedOn = FullscreenOutput.displayID(of: s)       // its monitor is gone: it stays on the new one
+            // 3.0.7: that one may be the switcher's own: under its windows and the hold window then, not over them
+            w.level = overSwitcher ? .normal : .screenSaver
         }
         if let chosen, w.screen == chosen { onChosenDisplay = true }
         let fillScreen = fillDisplayID.flatMap { id in NSScreen.screens.first { FullscreenOutput.displayID(of: $0) == id } }
@@ -376,7 +378,18 @@ final class FullscreenOutput: NSObject, ObservableObject {
     func testToggleSystemFullScreen() { window?.toggleFullScreen(nil) }
     func testExit() { exitPressed() }
 
+    /// It covers the switcher now (it may have come here after it was opened: a monitor unplugged, the switcher moved).
+    private var overSwitcher: Bool {
+        guard let a = window?.screen, let b = FullscreenOutput.switcherWindow?.screen else { return coversAppScreen }
+        return a == b || NSScreen.screens.count == 1
+    }
+
     private func exitPressed() {
+        // 3.0.7: locked: a stray click or Esc on the LED wall does nothing; on the switcher's own screen it must go away
+        if ShowLock.shared.holds, activeMode == .window || !overSwitcher, fillReturnFrame == nil {
+            if activeMode == .window { ShowLock.shared.ask(L("디스플레이 출력 끄기")) { [weak self] in self?.hide() } }
+            return
+        }
         if let frame = fillReturnFrame, let engine = engine {
             fillReturnFrame = nil
             closeWindow()

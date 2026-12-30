@@ -77,7 +77,7 @@ final class ScriptManager: ObservableObject {
                     self?.running[id] = line
                     var q = APIProcessor.parseQuery(query)
                     let fn = q.removeValue(forKey: "function") ?? ""
-                    if let err = APIProcessor.perform(fn, q, e) { e.lastMessage = Lf("스크립트 %@, %@행: %@", name, "\(line)", err) }
+                    if let err = APIProcessor.performStored(fn, q, e) { e.lastMessage = Lf("스크립트 %@, %@행: %@", name, "\(line)", err) }
                 }
             }
             if !Task.isCancelled { self?.running[id] = nil; self?.tasks[id] = nil }

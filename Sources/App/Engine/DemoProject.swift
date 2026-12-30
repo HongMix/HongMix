@@ -2,92 +2,13 @@ import AppKit
 import Foundation
 import Observation
 
-// MARK: Help › Try a Demo Project (3.0.1)
-// One click opens a ready-made project (Interview / Performance / Basic) so a new user can try the switcher
-// without cameras. Safety first:
+// MARK: Help › Try a Demo Project (3.0.1; four shows since 3.0.7)
+// One click opens a ready-made show (News / Talk show / Sports / Concert, or Basic without a download) so a new user
+// can try the switcher without cameras. The shows themselves are data: DemoShows.swift. Safety first:
 //   • never while something is on air or recording (outputs, Remote Studio, MultiCorder, replay recording),
 //   • the demo project has no outputs at all (stream, record, NDI, DeckLink, displays are off),
 //   • the current project is saved first and comes back unchanged with "Back to My Project",
 //   • the clips (Pexels, free licence) are downloaded once to ~/Movies/HongMix/Demo — never in the app bundle.
-
-enum DemoScene: String, CaseIterable, Identifiable {
-    case interview, performance, basic
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .interview: return L("인터뷰")
-        case .performance: return L("공연")
-        case .basic: return L("기본 (오프라인)")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .interview: return "person.2.wave.2"
-        case .performance: return "music.mic"
-        case .basic: return "rectangle.split.3x3"
-        }
-    }
-
-    /// What the scene shows (one line each).
-    var features: [String] {
-        switch self {
-        case .interview:
-            return [L("카메라 1대에서 가상 PTZ 2개 (진행자 · 게스트)"), L("얼굴 자동 따라가기"),
-                    L("AI 배경 제거 (흐림)"), L("하단 자막 예시")]
-        case .performance:
-            return [L("카메라 5대 (영상 3개로 만든 앵글)"), L("멀티뷰 3×3: 스코프와 오디오 미터"),
-                    L("인스턴트 리플레이 입력"), L("AR 따라가기 이름 자막")]
-        case .basic:
-            return [L("테스트 신호 (컬러바 + 립싱크 플래시)"), L("A/V 싱크 측정에 쓰는 플래시 신호"), L("타이틀 3종")]
-        }
-    }
-
-    var clips: [DemoClip] {
-        switch self {
-        case .interview: return [DemoClip.interview]
-        case .performance: return [DemoClip.concert1, DemoClip.concert2, DemoClip.concert3]
-        case .basic: return []
-        }
-    }
-}
-
-/// A free Pexels clip (1080p). `bytes` = the size the server reported when it was chosen (progress estimate only).
-struct DemoClip: Equatable {
-    let file: String
-    let url: String
-    let bytes: Int64
-
-    static let interview = DemoClip(file: "interview.mp4",
-        url: "https://videos.pexels.com/video-files/6585548/6585548-hd_1920_1080_30fps.mp4", bytes: 2_306_001)
-    static let concert1 = DemoClip(file: "concert-1.mp4",
-        url: "https://videos.pexels.com/video-files/10050959/10050959-hd_1920_1080_30fps.mp4", bytes: 6_074_704)
-    static let concert2 = DemoClip(file: "concert-2.mp4",
-        url: "https://videos.pexels.com/video-files/9481006/9481006-hd_1920_1080_24fps.mp4", bytes: 2_022_630)
-    static let concert3 = DemoClip(file: "concert-3.mp4",
-        url: "https://videos.pexels.com/video-files/13641377/13641377-hd_1920_1080_24fps.mp4", bytes: 11_593_117)
-
-    static let folder: URL = {
-        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Movies")
-        return movies.appendingPathComponent("HongMix/Demo", isDirectory: true)
-    }()
-
-    var path: String { DemoClip.folder.appendingPathComponent(file).path }
-
-    /// Downloaded and looks like an MP4 (an interrupted download never gets this name: it is moved in at the end).
-    var isReady: Bool { DemoClip.looksLikeMP4(URL(fileURLWithPath: path)) }
-
-    static func looksLikeMP4(_ url: URL) -> Bool {
-        guard let h = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? h.close() }
-        guard let head = try? h.read(upToCount: 12), head.count == 12,
-              String(decoding: head[4..<8], as: UTF8.self) == "ftyp" else { return false }
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        return size > 200_000
-    }
-}
 
 @MainActor @Observable
 final class DemoSession {
@@ -103,8 +24,6 @@ final class DemoSession {
     @ObservationIgnored private var task: URLSessionDownloadTask?
     @ObservationIgnored private var observation: NSKeyValueObservation?
     @ObservationIgnored private var cancelled = false
-    /// Bumped on every start / return: delayed setup steps of an older demo do nothing.
-    @ObservationIgnored private var generation = 0
 
     private static let sceneKey = "demoScene"
 
@@ -223,16 +142,12 @@ final class DemoSession {
             ProjectIO.autosave(e)
             ProjectIO.backupSession()
         }
-        generation += 1
-        // No outputs in the project: stream, record, NDI, DeckLink and displays all stay off.
-        var empty = ProjectFile(formatID: e.format.id, interlaced: e.scanInterlaced ? true : nil, inputs: [], outputs: [],
-                                programIndex: nil, previewIndex: nil, transitions: nil, masterVolume: 1)
-        empty.multiCorder = e.multiCorderSettings       // as they are
-        empty.busSettings = [BusSettings](repeating: BusSettings(), count: AudioMixer.busCount)
-        e.load(project: empty)
+        let show = DemoShow.make(scene)
+        leaveShow()
+        e.load(project: project(show, e))
         active = scene
         UserDefaults.standard.set(scene.rawValue, forKey: Self.sceneKey)
-        build(scene, e)
+        goOnAir(show, e)
         AppLog.info("Demo project opened: \(scene.rawValue)")
     }
 
@@ -261,7 +176,7 @@ final class DemoSession {
         do {
             let data = try Data(contentsOf: Self.returnURL)
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
-            generation += 1
+            leaveShow()
             e.load(project: project)
             if let b = project.bottomLayout { e.bottomLayout = b }
             // the restored project is the session again before the kept copy goes
@@ -285,10 +200,10 @@ final class DemoSession {
     /// project. The saved copy is kept beside the session (demo-return-<time>.bmix) and the chip goes away.
     func projectReplaced() {
         guard active != nil else { return }
-        generation += 1
+        leaveShow()
         active = nil
         UserDefaults.standard.removeObject(forKey: Self.sceneKey)
-        // the Performance scene pointed Replay at the Demo folder (2 GB, auto-delete): the next project must not
+        // the Sports show pointed Replay at the Demo folder (2 GB, auto-delete): the next project must not
         // inherit that — put back the replay settings of the project that was open before the demo
         if let d = try? Data(contentsOf: Self.returnURL), let p = try? JSONDecoder().decode(ProjectFile.self, from: d),
            let r = p.replay {
@@ -301,120 +216,135 @@ final class DemoSession {
         AppLog.info("Demo ended by opening another project; the earlier project is kept as \(kept.lastPathComponent)")
     }
 
-    // MARK: Scenes
+    // MARK: Shows
 
-    private func media(_ clip: DemoClip, _ name: String, from start: Double = 0) -> InputConfig {
-        var c = InputConfig(kind: .media, name: name)
-        c.url = clip.path
-        c.loop = true
-        if start > 0 { c.markIn = start }
-        return c
+    /// Scoreboard whose clock the open show started.
+    @ObservationIgnored private var gameClock: UUID?
+
+    /// Before another show or project comes in.
+    private func leaveShow() {
+        if let id = gameClock, ScoreboardClocks.shared.clock(id).running { ScoreboardClocks.shared.startStop(id) }
+        gameClock = nil
+        IntercomEngine.shared.stopDemoCrew()
     }
 
-    private func title(_ t: TitleTemplate, _ name: String, _ texts: [String: String]) -> InputConfig {
-        var c = InputConfig(kind: .title, name: name)
-        var doc = TitleDocument(template: t)
-        for k in doc.fields.indices { if let s = texts[doc.fields[k].id] { doc.fields[k].text = s } }
-        c.title = doc
-        return c
-    }
-
-    private func program(_ e: SwitcherEngine, _ id: UUID?) { if let id { e.cutDirect(id) } }
-
-    private func id(_ e: SwitcherEngine, _ name: String) -> InputSource? { e.inputs.first { $0.name == name } }
-
-    /// Runs `step` after `delay` s if this demo is still open (the clips need a moment to show a picture).
-    private func later(_ delay: Double, _ step: @escaping () -> Void) {
-        let g = generation
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.generation == g, self.active != nil else { return }
-                step()
-            }
+    /// The show as a project file: opened like any other project.
+    private func project(_ show: DemoShow, _ e: SwitcherEngine) -> ProjectFile {
+        // No outputs in the project: stream, record, NDI, DeckLink and displays all stay off.
+        var p = ProjectFile(formatID: e.format.id, interlaced: e.scanInterlaced ? true : nil, inputs: configs(show), outputs: [],
+                            programIndex: show.inputs.firstIndex { $0.id == show.program },
+                            previewIndex: show.inputs.firstIndex { $0.id == show.preview },
+                            transitions: show.transitions.map { TransitionSlot(type: TransitionType(rawValue: $0.type) ?? .fade, durationMs: $0.ms) },
+                            masterVolume: 1)
+        p.multiCorder = e.multiCorderSettings       // as they are
+        p.busSettings = [BusSettings](repeating: BusSettings(), count: AudioMixer.busCount)
+        p.multiViews = show.multiViews
+        if let m = show.me2 {
+            var panel = MEPanel()
+            panel.name = m.name
+            panel.programID = m.program
+            panel.previewID = m.preview
+            panel.overlayIDs[0] = m.overlay
+            panel.follow = false
+            p.me2 = panel
         }
-    }
-
-    private func api(_ e: SwitcherEngine, _ fn: String, input: InputSource?, _ value: String = "") {
-        var q: [String: String] = ["value": value]
-        if let input { q["input"] = input.id.uuidString }
-        if let err = APIProcessor.perform(fn, q, e) { AppLog.info("Demo setup \(fn): \(err)") }
-    }
-
-    private func build(_ scene: DemoScene, _ e: SwitcherEngine) {
-        switch scene {
-        case .interview:
-            let cam = L("인터뷰 카메라"), blur = L("배경 흐림 (AI)"), lt = L("하단 자막")
-            e.addInput(media(.interview, cam))
-            var b = media(.interview, blur)
-            b.bgRemoval.enabled = true
-            b.bgRemoval.background = "blur"
-            e.addInput(b)
-            e.addInput(title(.lowerThird, lt, ["Headline.Text": L("홍길동"), "Description.Text": L("HongMix 체험 인터뷰")]))
-            program(e, id(e, cam)?.id)
-            // Two Virtual PTZ shots from the one camera, each following a face (people found in the picture)
-            later(2.0) { [weak self] in
-                guard let self, let src = self.id(e, cam) else { return }
-                let names = [L("진행자"), L("게스트")]
-                let g = self.generation
-                VirtualPTZEngine.shared.findPeople(in: src) { people in
-                    MainActor.assumeIsolated {
-                        guard self.generation == g, self.active == .interview, e.input(withID: src.id) != nil else { return }
-                        let ids = VirtualPTZEngine.shared.create(source: src, names: names, start: people.isEmpty ? .center : .people,
-                                                                 people: people, e: e)
-                        for (k, v) in ids.enumerated() {
-                            self.api(e, "virtualptzfollowface", input: e.input(withID: v), ["A", "B"][min(k, 1)])
-                        }
-                        if let host = ids.first { self.program(e, host) }
-                        if ids.count > 1 { e.setPreview(ids[1]) }
-                    }
-                }
-            }
-        case .performance:
-            let cams = (1...5).map { "CAM \($0)" }
-            e.addInput(media(.concert1, cams[0]))
-            e.addInput(media(.concert2, cams[1]))
-            e.addInput(media(.concert3, cams[2]))
-            e.addInput(media(.concert1, cams[3], from: 6))     // same clip, later in the song: another angle
-            e.addInput(media(.concert3, cams[4], from: 8))
-            let name = L("보컬 이름 자막")
-            e.addInput(title(.nameStrap, name, ["Headline.Text": L("보컬"), "Description.Text": "HongMix Live"]))
-            var rc = InputConfig(kind: .replay, name: "Replay A")
-            rc.replayChannel = 0
-            e.addInput(rc)
+        if !show.replayCameras.isEmpty {            // put back by returnToProject / projectReplaced
             var r = ReplayEngine.shared.settings
-            var camIDs = cams.compactMap { id(e, $0)?.id.uuidString }
-            while camIDs.count < ReplaySettings.maxCameras { camIDs.append("") }
-            r.cameraIDs = Array(camIDs.prefix(ReplaySettings.maxCameras))
+            let ids = show.replayCameras.map(\.uuidString) + Array(repeating: "", count: ReplaySettings.maxCameras)
+            r.cameraIDs = Array(ids.prefix(ReplaySettings.maxCameras))
+            r.cameraAudio = Array(repeating: "", count: ReplaySettings.maxCameras)
+            r.delayMode = [false, false]
+            r.toVideoCue = false
             r.folder = DemoClip.folder.appendingPathComponent("Replay").path
             r.maxGB = 2
             r.autoDelete = true
-            ReplayEngine.shared.settings = r
-            program(e, id(e, cams[0])?.id)
-            e.setPreview(id(e, cams[1])?.id)
-            // MultiView 3×3: Preview, Program, cameras, waveform, vectorscope and the audio-meter cell
-            var all = e.multiViews
-            var mv = MultiViewConfig(name: all.first?.name ?? "MultiView 1", layout: .grid9)
-            let camSlots: [MultiViewSlot] = cams.prefix(4).map { n in id(e, n).map { .input($0.id) } ?? .auto }
-            mv.slots = [.preview, .program] + camSlots + [.empty, .empty, .empty]
-            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .waveform), at: 6)
-            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .vector), at: 7)
-            mv.setSpecial(MultiViewSpecial(kind: .audio), at: 8)
-            mv.meterCells = [0, 1, 2, 3, 4, 5]
-            if !all.isEmpty { mv.id = all[0].id; all[0] = mv; e.multiViews = all }
-            later(2.5) { [weak self] in
-                guard let self, let g = self.id(e, name), let c = self.id(e, cams[0]) else { return }
-                self.api(e, "arfollowauto", input: g, c.id.uuidString)
-            }
-        case .basic:
-            var ts = InputConfig(kind: .color, name: L("테스트 신호"))
-            ts.color = "bars"
-            ts.testSignal = TestSignalSettings()
-            e.addInput(ts)
-            e.addInput(title(.titleCard, L("오프닝 타이틀"), [:]))
-            e.addInput(title(.lowerThird, L("하단 자막"), ["Headline.Text": L("홍길동"), "Description.Text": L("HongMix 체험")]))
-            e.addInput(title(.liveBug, "LIVE", [:]))
-            program(e, e.inputs.first?.id)
-            e.setPreview(e.inputs.dropFirst().first?.id)
+            p.replay = r
         }
+        let linked = dataLinks(show)
+        p.dataSources = linked.sources
+        p.dataBindings = linked.bindings
+        return p
+    }
+
+    private func configs(_ show: DemoShow) -> [InputConfig] {
+        func clip(_ clip: DemoClip, _ name: String) -> InputConfig {
+            var c = InputConfig(kind: .media, name: name)
+            c.url = clip.path
+            c.loop = true
+            if clip.to > 0 { c.markOut = clip.to }
+            c.autoPause = false             // cameras never stand still
+            c.adjust.fitMode = 1            // some clips are a little wider than 16:9
+            return c
+        }
+        return show.inputs.map { i in
+            var c: InputConfig
+            switch i.kind {
+            case .clip(let v):
+                c = clip(v, i.name)
+            case .title(let d):
+                c = InputConfig(kind: .title, name: i.name)
+                c.title = d
+            case .layout(let l):
+                c = InputConfig(kind: .multiLayout, name: i.name)
+                c.multiLayout = l
+            case .virtualPTZ(let source, let ptz):
+                c = InputConfig(kind: .media, name: i.name)
+                if case .clip(let v)? = show.input(source)?.kind { c = clip(v, i.name) }
+                c.adjust.fitMode = 0        // its box is the framing
+                c.virtualOf = source.uuidString
+                c.muted = true              // the sound stays with the original
+                c.vptz = ptz
+            case .replay(let channel):
+                c = InputConfig(kind: .replay, name: i.name)
+                c.replayChannel = channel
+            case .bars:
+                c = InputConfig(kind: .color, name: i.name)
+                c.color = "bars"
+                c.testSignal = TestSignalSettings()
+            }
+            c.id = i.id
+            return c
+        }
+    }
+
+    /// The show's CSV files, written next to the clips. One that can't be written is left out: its title already
+    /// holds the same text.
+    private func dataLinks(_ show: DemoShow) -> (sources: [DataSourceConfig], bindings: [DataBinding]) {
+        var sources: [DataSourceConfig] = [], bindings: [DataBinding] = []
+        for d in show.data {
+            let file = DemoClip.folder.appendingPathComponent(d.file)
+            do {
+                try FileManager.default.createDirectory(at: DemoClip.folder, withIntermediateDirectories: true)
+                try Data(d.csv.utf8).write(to: file, options: .atomic)
+            } catch {
+                AppLog.info("Demo data \(d.file): \(error.localizedDescription)")
+                continue
+            }
+            let s = DataSourceConfig(name: d.name, url: file.path)
+            sources.append(s)
+            bindings.append(DataBinding(inputID: d.input, fieldID: d.field, sourceID: s.id, column: 0, target: d.target))
+        }
+        return (sources, bindings)
+    }
+
+    /// What a project file doesn't bring back by itself: running clips, overlays on air, the game clock, the crew.
+    private func goOnAir(_ show: DemoShow, _ e: SwitcherEngine) {
+        for i in show.inputs {
+            if case .clip = i.kind { e.input(withID: i.id)?.playing = true }
+        }
+        for o in show.overlays { e.overlayIn(o.channel, o.input) }
+        for o in show.ready { e.assignOverlay(o.channel, o.input) }
+        if let m = show.me2 { e.me2OverlayIn(1, m.overlay) }
+        if let c = show.gameClock {
+            gameClock = c.input
+            ScoreboardClocks.shared.set(c.input, seconds: c.seconds)
+            ScoreboardClocks.shared.startStop(c.input)
+        }
+        IntercomEngine.shared.startDemoCrew(Self.crew(show))
+    }
+
+    /// The pretend intercom crew of a show, in the shape the intercom takes.
+    static func crew(_ show: DemoShow) -> [(number: Int, role: String, name: String, input: UUID)] {
+        show.crew.map { (number: $0.number, role: $0.role, name: $0.name, input: $0.input) }
     }
 }

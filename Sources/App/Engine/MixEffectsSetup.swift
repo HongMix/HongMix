@@ -5,9 +5,10 @@ import AppKit
 /// this Mac (outputs and monitors belong to the machine). Nothing here runs until "Turn on ME 2".
 struct ME2Setup: Codable, Equatable {
     static let key = "me2Setup"
-    /// Step 1: Output 2–4 (their bus carries ME 2), an NDI sender "HongMix ME 2", a monitor (screen key).
+    /// Step 1: Output 2–4 (their bus carries ME 2), an NDI / OMT sender "HongMix ME 2", a monitor (screen key).
     var outputs: [Int] = []
     var ndi = false
+    var omt = false
     var monitorKey: String? = nil
     /// Step 2: bus 1…7 (A…G) for ME 2's sound; 0 = none (Master always stays ME 1).
     var audioBus = 0
@@ -20,6 +21,7 @@ struct ME2Setup: Codable, Equatable {
         let d = ME2Setup()
         outputs = c.value(.outputs, d.outputs).filter { (2...4).contains($0) }
         ndi = c.value(.ndi, d.ndi)
+        omt = c.value(.omt, d.omt)
         monitorKey = c.value(.monitorKey, d.monitorKey)
         audioBus = c.value(.audioBus, d.audioBus)
         multiview = c.value(.multiview, d.multiview)
@@ -31,10 +33,13 @@ struct ME2Setup: Codable, Equatable {
     }
     func save() { if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key) } }
 
-    /// The NDI sender name step 1 uses.
+    /// The NDI / OMT sender name step 1 uses.
     static let ndiName = "HongMix ME 2"
     /// The ME 2 MultiView's name (step 3, and the ready-made layout).
     static let multiViewName = "ME 2"
+
+    /// The network senders step 1 asks for.
+    var senders: [OutputKind] { (ndi ? [.ndi] : []) + (omt ? [.omt] : []) }
 }
 
 extension SwitcherEngine {
@@ -50,18 +55,19 @@ extension SwitcherEngine {
             setBusSource(n, .me(2))
             done.append("Output \(n)")
         }
-        if setup.ndi {
-            if let o = outputs.first(where: { $0.config.kind == .ndi && $0.config.ndiName == ME2Setup.ndiName }) {
+        for kind in setup.senders {
+            let label = kind == .omt ? "OMT" : "NDI"
+            if let o = outputs.first(where: { $0.config.kind == kind && $0.config.netName == ME2Setup.ndiName }) {
                 o.config.source = .me(2)
                 if !o.running { _ = startOutput(o) }
             } else {
-                var c = OutputConfig(kind: .ndi, name: "NDI ME 2")
-                c.ndiName = ME2Setup.ndiName
+                var c = OutputConfig(kind: kind, name: "\(label) ME 2")
+                c.netName = ME2Setup.ndiName
                 c.source = .me(2)
                 addOutput(c)
                 if let o = outputs.last { _ = startOutput(o) }
             }
-            done.append("NDI")
+            done.append(label)
         }
         if let key = setup.monitorKey, let screen = MonitorIdentity.screen(forKey: key) {
             DisplayMap.shared.set(source: .me(2), for: screen)
@@ -82,8 +88,10 @@ extension SwitcherEngine {
     /// What `turnOnME2` would take away from a Delay that goes out now (DelaySourceConfirm).
     func me2TakesFromDelay(_ setup: ME2Setup) -> [String] {
         var out = setup.outputs.sorted().filter { (2...4).contains($0) && busGoesOut($0) && leavesDelay(.output($0), .me(2)) }.map { "Output \($0)" }
-        if setup.ndi, let o = outputs.first(where: { $0.config.kind == .ndi && $0.config.ndiName == ME2Setup.ndiName }), o.running,
-           leavesDelay(o.config.source ?? ((2...4).contains(o.config.bus) ? .output(o.config.bus) : .program), .me(2)) { out.append(o.config.name) }
+        for kind in setup.senders {
+            if let o = outputs.first(where: { $0.config.kind == kind && $0.config.netName == ME2Setup.ndiName }), o.running,
+               leavesDelay(o.config.source ?? ((2...4).contains(o.config.bus) ? .output(o.config.bus) : .program), .me(2)) { out.append(o.config.name) }
+        }
         for (key, new) in [(setup.monitorKey, BusSource.me(2)), (setup.multiview, .multiview)] as [(String?, BusSource)] {
             guard let key, let screen = MonitorIdentity.screen(forKey: key), let a = DisplayMap.shared.assignment(for: screen), a.on,
                   leavesDelay(a.source, new) else { continue }

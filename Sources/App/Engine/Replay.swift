@@ -356,6 +356,10 @@ enum EncoderLoss {
         mc_output_current_file(output, &cur, Int32(cur.count))
         var st = mc_output_stats(); mc_output_finish(output, &st)
         note(kind, output: output, name: name, stats: st, closing: true)
+        if st.no_picture != 0 {        // 3.0.7: paused before its first picture and ended like that
+            AppLog.info("\(name): ended without a picture, the empty file is removed: \((String(cString: cur) as NSString).lastPathComponent)")
+            DispatchQueue.main.async { SwitcherEngine.main?.lastMessage = "\(name): " + L("녹화된 화면이 없어 빈 파일을 지웠습니다") }
+        }
         guard st.close_errors > 0 || st.end_lost > 0 else { return st }
         note(.fileEnd, key: UInt(bitPattern: output) &+ 3, name: name, lost: Int64(st.close_errors), closing: true)
         // after a stop nobody reads this output's warnings any more: the same line the recording safety warnings use

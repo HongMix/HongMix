@@ -55,6 +55,7 @@ struct ToolClickProbe: NSViewRepresentable {
     let tool: ToolKind
 
     func makeNSView(context: Context) -> Probe { let v = Probe(); v.tool = tool; return v }
+    func sizeThatFits(_ p: ProposedViewSize, nsView: Probe, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ v: Probe, context: Context) { v.tool = tool }
 
     final class Probe: NSView {

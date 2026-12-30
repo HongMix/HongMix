@@ -197,7 +197,7 @@ struct GeneralSettings: View {
                 Text(L("켜면 빈 Preview로 전환해 Program이 검은 화면이 되는 일을 막습니다. 끄면 검은 화면으로 전환합니다(이전 버전과 같음)."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("녹화·송출·검은 화면(FTB) 단축키는 먼저 묻기"), isOn: $asksAirKeys)
-                Text(L("켜면(기본) 키보드 단축키로 녹화나 송출을 시작하거나 멈출 때, NDI·DeckLink 출력을 멈출 때, 검은 화면으로 갈 때 먼저 묻습니다. Return과 Esc는 취소이고, 같은 단축키를 다시 눌러도 실행되지 않습니다. 질문에 답할 때까지 컷 키(Space, 숫자)는 동작하지 않습니다(Space도 취소). 검은 화면에서 돌아올 때와 화면의 버튼, API, Companion, MIDI, X-Touch, 매크로는 이 질문을 하지 않습니다. 매크로나 스크립트를 실행하는 단축키도 묻지 않습니다. 끄면 바로 실행합니다(이전 버전과 같음)."))
+                Text(L("켜면(기본) 키보드 단축키로 녹화나 송출을 시작하거나 멈출 때, NDI·OMT·DeckLink 출력을 멈출 때, 검은 화면으로 갈 때 먼저 묻습니다. Return과 Esc는 취소이고, 같은 단축키를 다시 눌러도 실행되지 않습니다. 질문에 답할 때까지 컷 키(Space, 숫자)는 동작하지 않습니다(Space도 취소). 검은 화면에서 돌아올 때와 화면의 버튼, API, Companion, MIDI, X-Touch, 매크로는 이 질문을 하지 않습니다. 매크로나 스크립트를 실행하는 단축키도 묻지 않습니다. 끄면 바로 실행합니다(이전 버전과 같음)."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("나가는 화면을 딜레이에서 다른 소스로 바꿀 때 먼저 묻기"), isOn: $asksDelaySource)
                 Text(L("켜면(기본) 켜져 있는 출력, Output 2–4, 모니터가 딜레이를 내보내는 동안 딜레이가 없는 소스를 고르면 먼저 묻습니다. API와 Companion 명령은 묻지 않습니다. 끄면 바로 바뀝니다(이전 버전과 같음)."))

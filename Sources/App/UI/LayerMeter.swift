@@ -2,6 +2,16 @@ import SwiftUI
 import AppKit
 import QuartzCore
 
+/// 3.0.7: an AppKit view that simply fills the space it is given (pictures, meters, click catchers). Without an answer
+/// SwiftUI asks AppKit for the view's fitting size, an Auto Layout pass per view on every step of a window resize.
+/// No answer (nil) while SwiftUI asks for an ideal size: then as before.
+enum FillSize {
+    static func of(_ p: ProposedViewSize) -> CGSize? {
+        guard let w = p.width, let h = p.height else { return nil }
+        return CGSize(width: w, height: h)
+    }
+}
+
 /// Stereo peak meter drawn with Core Animation layers and refreshed by one shared 30 Hz timer.
 /// (A SwiftUI TimelineView per strip re-ran the view graph 20×/s per strip — the main-thread CPU hog.)
 struct LayerMeter: NSViewRepresentable {
@@ -23,6 +33,7 @@ struct LayerMeter: NSViewRepresentable {
         return v
     }
 
+    func sizeThatFits(_ p: ProposedViewSize, nsView: LayerMeterView, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ v: LayerMeterView, context: Context) { v.source = meter; v.dimSource = dim; v.segment = segment }
 
     static func dismantleNSView(_ v: LayerMeterView, coordinator: ()) { MeterClock.shared.remove(v) }

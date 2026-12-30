@@ -140,6 +140,12 @@ extension SwitcherEngine {
 }
 
 extension SwitcherEngine {
+    /// Whether the link these functions mean (by name, empty = the first) is connected now.
+    func remoteStudioConnected(_ value: String) -> Bool {
+        let links = RemoteLinkStore.shared.links, v = value.trimmingCharacters(in: .whitespaces)
+        return (v.isEmpty ? links.first : links.first { $0.name.caseInsensitiveCompare(v) == .orderedSame }).map { remoteConnected($0) } ?? false
+    }
+
     /// RemoteStudioConnect / RemoteStudioDisconnect / RemoteStudioToggle, Value = the link's name (empty = the first link).
     func remoteStudioAPI(_ fn: String, _ value: String) -> String? {
         let store = RemoteLinkStore.shared

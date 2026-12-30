@@ -936,7 +936,7 @@ struct OutputFormatSection: View {
                 if on && !c.customFormat {
                     output.config.fmtWidth = program.width; output.config.fmtHeight = program.height
                     output.config.fmtNum = program.fpsNum; output.config.fmtDen = program.fpsDen
-                    output.config.fmtInterlaced = engine.scanInterlaced
+                    output.config.fmtInterlaced = engine.scanInterlaced && c.kind != .omt
                     if !sizes.contains(where: { $0 == (program.width, program.height) }), let s = sizes.first(where: { $0.1 <= program.height }) ?? sizes.first {
                         output.config.fmtWidth = s.0; output.config.fmtHeight = s.1   // a size this output can send
                     }
@@ -953,15 +953,17 @@ struct OutputFormatSection: View {
                 })) {
                     ForEach(Array(sizes.enumerated()), id: \.offset) { _, s in Text(sizeName(s.0, s.1)).tag(s.0 * 100_000 + s.1) }
                 }
-                let iOK = CanvasFormat.rates.contains { rateAllowed($0, interlaced: true) }
-                Picker(L("주사 방식"), selection: Binding<Bool>(get: { c.fmtInterlaced }, set: { v in
-                    output.config.fmtInterlaced = v; fixRate()
-                })) {
-                    Text("p").tag(false)
-                    Text("i").tag(true)
+                if c.kind != .omt {      // OMT goes out progressive
+                    let iOK = CanvasFormat.rates.contains { rateAllowed($0, interlaced: true) }
+                    Picker(L("주사 방식"), selection: Binding<Bool>(get: { c.fmtInterlaced }, set: { v in
+                        output.config.fmtInterlaced = v; fixRate()
+                    })) {
+                        Text("p").tag(false)
+                        Text("i").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!iOK && !c.fmtInterlaced)
                 }
-                .pickerStyle(.segmented)
-                .disabled(!iOK && !c.fmtInterlaced)
                 Picker(L("프레임레이트"), selection: Binding<String>(get: { "\(rateNum)/\(rateDen)" }, set: { v in
                     let p = v.split(separator: "/").compactMap { Int($0) }
                     if p.count == 2 { output.config.fmtNum = p[0]; output.config.fmtDen = p[1] }

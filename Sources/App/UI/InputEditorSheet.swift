@@ -530,15 +530,7 @@ struct InputEditorSheet: View {
     @ViewBuilder private var omtSection: some View {
         Section(L("OMT 소스")) {
             if mc_omt_available() == 0 || Self.snapshotOMTMissing {
-                Text(L("OMT 라이브러리(libomt)를 찾을 수 없습니다.")).foregroundColor(.orange)
-                // 3.0.0: OMT is not bundled (install it once); say how and link the manual section
-                Text(L("HongMix에는 OMT가 들어 있지 않습니다. 공식 라이브러리 2개(libomt, libvmx)를 /usr/local/lib에 한 번 설치한 뒤 HongMix를 다시 여세요."))
-                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let url = URL(string: AppLanguage.current == .ko
-                    ? "https://github.com/HongMix/HongMix/blob/main/docs/manual/ko/03-inputs.md#omt"
-                    : "https://github.com/HongMix/HongMix/blob/main/docs/manual/en/03-inputs.md#omt") {
-                    Link(destination: url) { Label(L("설치 방법 보기 (설명서)"), systemImage: "book") }
-                }
+                OMTInstallHint()
             }
             HStack {
                 Text(omtSearching ? L("검색 중…") : Lf("%@개 발견", "\(omtSources.count)")).foregroundColor(.secondary)
@@ -1425,5 +1417,20 @@ struct InputEditorSheet: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+}
+
+/// libomt is not installed: what to do (the OMT input and the OMT output show the same).
+struct OMTInstallHint: View {
+    var body: some View {
+        Text(L("OMT 라이브러리(libomt)를 찾을 수 없습니다.")).foregroundColor(.orange)
+        // 3.0.0: OMT is not bundled (install it once); say how and link the manual section
+        Text(L("HongMix에는 OMT가 들어 있지 않습니다. 공식 라이브러리 2개(libomt, libvmx)를 /usr/local/lib에 한 번 설치한 뒤 HongMix를 다시 여세요."))
+            .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+        if let url = URL(string: AppLanguage.current == .ko
+            ? "https://github.com/HongMix/HongMix/blob/main/docs/manual/ko/03-inputs.md#omt"
+            : "https://github.com/HongMix/HongMix/blob/main/docs/manual/en/03-inputs.md#omt") {
+            Link(destination: url) { Label(L("설치 방법 보기 (설명서)"), systemImage: "book") }
+        }
     }
 }

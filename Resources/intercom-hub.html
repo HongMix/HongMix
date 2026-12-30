@@ -1,0 +1,465 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>HongMix intercom hub</title>
+<!--sdk--><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1vIFlnfzG67jUwoguWSjr5JnXNktL1RVVwQwjMBuImc=' https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js 'self' blob:; worker-src blob:; media-src blob: mediastream:; connect-src 'self' ws://127.0.0.1:* wss://wss.vdo.ninja https://turnservers.vdo.ninja; base-uri 'none'; form-action 'none'">
+<script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js" integrity="sha384-iXIABSAjT3iB+DUdaYjt8O02v1Qnggw0AevOH7rex+pKdKkhGEpgK18V796ri4Tf" crossorigin="anonymous"></script>
+</head><body><script>
+'use strict';
+// HongMix intercom, the hidden page on the Mac: carries sound and messages between the phones and HongMix and mixes one sound per
+// listener. It decides nothing: who hears whom comes from HongMix (INTERCOM-PROTOCOL.md).
+let ws, opt = null, vdo = null, state = 'connecting', build = 0;
+const peers = new Map();        // phone (SDK uuid) -> its connection
+const mixes = new Map();        // listener -> {source: gain}
+const gains = new Map();        // "source>listener" -> GainNode
+
+// ---------------------------------------------------------------- HongMix
+function tell(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function setState(s) { state = s; tell({ op: 'state', s }); }
+setInterval(() => tell({ op: 'state', s: state }), 2000);
+
+let orphan = 0;
+function leave() { build++; opt = null; if (vdo) { try { vdo.disconnect(); } catch (e) {} vdo = null; } for (const c of [...peers.values()]) gone(c); }
+function openSocket() {
+  ws = new WebSocket(location.href.replace(/^http/, 'ws').replace(/hub\.html.*$/, 'ws'));
+  ws.binaryType = 'arraybuffer';
+  // HongMix is gone for good: give the room's name back at once, else the next run is refused at the handshake server
+  ws.onclose = () => { setTimeout(openSocket, 1000); orphan = orphan || setTimeout(leave, 4000); };
+  ws.onmessage = e => {
+    if (typeof e.data !== 'string') return binary(e.data);
+    const m = JSON.parse(e.data), c = m.p && peers.get(m.p);
+    clearTimeout(orphan); orphan = 0;
+    if (m.op === 'start') { opt = m; start(); nearest().catch(() => {}); }
+    else if (m.op === 'net') nearest().catch(() => {});
+    else if (m.op === 'end') setTimeout(leave, 400);         // after the last messages
+    else if (m.op === 'to') { if (c) send(c, m.m); }
+    else if (m.op === 'join') { if (c) { c.in = true; join(c).catch(() => gone(c)); } }
+    else if (m.op === 'drop') { if (c) setTimeout(() => gone(c), 400); }       // after the last message
+    else if (m.op === 'mix') { mixes.set(m.d, m.g); mix(m.d); }
+    else if (m.op === 'pic') { if (c) picture(c, !!m.on); }
+    else if (m.op === 'door') doorOpen(m);
+  };
+}
+
+// ---------------------------------------------------------------- a way in through the router
+/// HongMix asks the router to let phones on other networks reach the ports of this page's connections directly (IntercomDoors), and closes
+/// each with its connection. The phone has been told the port already; only when the router gives another one does it hear of that too.
+const doors = new Map(); let doorNo = 0;
+window.RTCPeerConnection = class extends RTCPeerConnection {
+  constructor(...a) {
+    super(...a); this.ways = [];
+    this.addEventListener('icecandidate', e => {
+      const x = e.candidate && / udp \d+ (\S+) (\d+) typ host/i.exec(e.candidate.candidate);
+      if (!x || !opt || opt.lab || opt.relay || /:/.test(x[1]) || this.ways.some(w => w.port === x[2]) || this.ways.length >= 6) return;
+      const id = 'w' + ++doorNo; this.ways.push({ id, port: x[2] }); doors.set(id, this); tell({ op: 'door', id, a: x[1], port: +x[2] });
+    });
+    this.addEventListener('connectionstatechange', () => { if (this.connectionState === 'failed') this.shut(); });
+  }
+  shut() { for (const w of this.ways) if (doors.delete(w.id)) tell({ op: 'shut', id: w.id }); }
+  close() { this.shut(); super.close(); }
+};
+function doorOpen(m) {
+  const pc = doors.get(m.id), w = pc && pc.ways.find(x => x.id === m.id);
+  if (w && pc.also && m.out !== +w.port) pc.also({ candidate: `candidate:9${doorNo} 1 udp 1677729535 ${m.ip} ${m.out} typ srflx raddr 0.0.0.0 rport 0`, sdpMid: '0', sdpMLineIndex: 0 });
+}
+
+// ---------------------------------------------------------------- the fastest free relay
+/// For phones that cannot come directly. The service names the relays it thinks are near (for Korea only Germany); its SDK knows more places.
+/// Every one is really asked for a place, twice, and the quickest answer wins: 389 ms over the eastern US instead of 582 ms over Germany,
+/// measured from Seoul. Asked again in another network and every half hour. Nobody answers = the service's own list, as before.
+let relays = null, nearNo = 0;
+async function nearest() {
+  if (!opt || opt.lab || typeof VDONinjaSDK === 'undefined') return;
+  const no = ++nearNo, x = new VDONinjaSDK({}), udp = s => /^turn:/.test([].concat(s.urls)[0]) && !/transport=tcp/.test([].concat(s.urls)[0]);
+  x._getStorage = () => null; x._setStorage = () => {};
+  const real = window.fetch; let spare = [], offered = [];
+  try { window.fetch = () => Promise.reject(new Error('the list inside')); spare = x._fetchTURNServers(); } catch (e) {} finally { window.fetch = real; }
+  try { spare = await spare || []; offered = await x._fetchTURNServers() || []; } catch (e) {}
+  const all = [...offered, ...spare].filter((s, i, l) => udp(s) && l.findIndex(o => String(o.urls) === String(s.urls)) === i).slice(0, 12);
+  let first = 0; const found = [];
+  await Promise.race([Promise.all(all.map(async s => {
+    const ms = Math.min(await place(s), await place(s)); if (ms === Infinity) return;
+    found.push({ s, ms }); first = first || Date.now();
+  })), new Promise(ok => { const t = setInterval(() => { if (first && Date.now() - first > 1500) { clearInterval(t); ok(); } }, 100); setTimeout(() => { clearInterval(t); ok(); }, 9000); })]);
+  if (no !== nearNo) return;
+  found.sort((a, b) => a.ms - b.ms);
+  relays = found.length ? [found[0].s, ...offered.filter(s => !udp(s))] : null;      // the sealed TCP one too: some networks let nothing else out
+  if (vdo && relays) vdo._turnList = relays;
+  tell({ op: 'relay', host: found.length ? String([].concat(found[0].s.urls)[0]).split(':')[1] : '', ms: found.length ? Math.round(found[0].ms) : 0 });
+}
+/// How long until this relay gives a place, in ms. A relay that is off gives none.
+function place(s) {
+  return new Promise(ok => {
+    const pc = new RTCPeerConnection({ iceServers: [s], iceTransportPolicy: 'relay' }), end = v => { clearTimeout(t); try { pc.close(); } catch (e) {} ok(v); }, t = setTimeout(() => end(Infinity), 3000);
+    let from = 0; pc.onicecandidate = e => { if (e.candidate && / typ relay/.test(e.candidate.candidate)) end(performance.now() - from); };
+    pc.createDataChannel('x'); pc.createOffer().then(o => { from = performance.now(); return pc.setLocalDescription(o); }).catch(() => end(Infinity));
+  });
+}
+setInterval(() => nearest().catch(() => {}), 1800000);
+
+// ---------------------------------------------------------------- handshake (VDO.Ninja SDK)
+/// One connection inside this page before the first phone: network list, sockets, certificate and sound device are ready then.
+let warmed = null;
+const warm = () => warmed = warmed || Promise.race([new Promise(ok => setTimeout(ok, 3000)), (async () => {
+  const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+  try {
+    a.onicecandidate = e => { if (e.candidate) { if (/ typ host/.test(e.candidate.candidate)) tell({ op: 'addr', shown: !/\.local /.test(e.candidate.candidate) }); b.addIceCandidate(e.candidate).catch(() => {}); } }; b.onicecandidate = e => { if (e.candidate) a.addIceCandidate(e.candidate).catch(() => {}); };
+    const c = a.createDataChannel('x'), open = new Promise((ok, no) => { c.onopen = ok; setTimeout(no, 2900); });
+    const offer = await a.createOffer(); await b.setRemoteDescription(offer); await a.setLocalDescription(offer);
+    const answer = await b.createAnswer(); await a.setRemoteDescription(answer); await b.setLocalDescription(answer);
+    await open;
+  } finally { a.close(); b.close(); }
+})()]).catch(() => {});
+let refused = 0;
+/// Only descriptions sealed with the room's key: the handshake server must not be able to put in its own.
+function sealed(v) { const h = v._handleSDP; if (typeof h !== 'function') throw new Error('sdk'); v._handleSDP = m => typeof m.description === 'string' && m.vector ? h.call(v, m) : Promise.resolve(); }
+/// Until a phone has proved its link it does not learn this Mac's addresses in its own network: they are left out of the handshake.
+/// The sound and picture connections made after the proof have them all, so in the same network they go the direct way.
+function shy(v) {
+  // a description made later (a new try on another way) carries the addresses found so far: the same ones are taken out there
+  const e2 = v._encryptMessage; if (typeof e2 !== 'function') throw new Error('sdk');
+  v._encryptMessage = (t, ...r) => e2.call(v, opt && opt.lab ? t : veil(t), ...r);
+  const h = v._handleICECandidate; if (typeof h !== 'function') throw new Error('sdk');
+  v._handleICECandidate = (e, c) => {
+    const x = e.candidate; if (!x || opt && opt.lab) return h.call(v, e, c);
+    if (/ typ host/.test(x.candidate)) return Promise.resolve();
+    return h.call(v, { candidate: { candidate: x.candidate.replace(/ raddr \S+ rport \d+/, ' raddr 0.0.0.0 rport 0'), sdpMid: x.sdpMid, sdpMLineIndex: x.sdpMLineIndex, usernameFragment: x.usernameFragment } }, c);
+  };
+}
+function veil(t) {
+  let d; try { d = JSON.parse(t); } catch (e) { return t; }
+  if (!d || typeof d.sdp !== 'string') return t;
+  const sdp = d.sdp.split('\r\n').filter(l => !/^a=candidate:.* typ host/.test(l)).map(l => /^c=IN /.test(l) ? 'c=IN IP4 0.0.0.0' : /^a=rtcp:\d+ IN /.test(l) ? 'a=rtcp:9 IN IP4 0.0.0.0'
+    : l.replace(/^(a=candidate:.*) raddr \S+ rport \d+/, '$1 raddr 0.0.0.0 rport 0').replace(/^(m=\w+) \d+ /, '$1 9 ')).join('\r\n');
+  return JSON.stringify({ type: d.type, sdp });
+}
+/// Connections that were asked for and never came about: 40 at most, the oldest is closed for a newcomer. Else somebody who only asks
+/// could use up all this page may have.
+function door(v) {
+  const h = v._createConnection; if (typeof h !== 'function') throw new Error('sdk'); let l = [];
+  v._createConnection = async (...a) => { const c = await h.apply(v, a);
+    l = l.filter(x => x.pc && x.pc.signalingState !== 'closed' && !(peers.has(x.uuid) && v.connections.get(x.uuid)?.publisher === x)); l.push(c);
+    while (l.length > 40) { const x = l.shift(); try { v._clearConnectionRecoveryTimers(x); x._finalized = true; x.pc.close(); const g = v.connections.get(x.uuid); if (g && g.publisher === x) v.connections.delete(x.uuid); } catch (e) {} }
+    return c; };
+}
+const cert = d => /a=fingerprint:(\S+ [0-9A-Fa-f:]+)/.exec(d.sdp)[1].toLowerCase();
+async function start() {
+  const mine = ++build;
+  if (vdo) { try { vdo.disconnect(); } catch (e) {} vdo = null; }
+  if (typeof VDONinjaSDK === 'undefined') { setState('error'); setTimeout(() => location.reload(), 15000); return; }
+  setState('connecting');
+  const o = { password: opt.key, salt: 'vdo.ninja', maxReconnectAttempts: 1e6 };
+  if (opt.host) o.host = opt.host;
+  if (opt.relay) o.forceTURN = true;
+  if (opt.lab) { o.turnServers = false; o.stunServers = []; }
+  const v = vdo = new VDONinjaSDK(o);
+  sealed(v); shy(v); door(v);
+  if (relays) v._turnList = relays;
+  const on = (name, f) => v.addEventListener(name, e => { if (mine === build) f(e.detail || {}); });
+  on('dataChannelOpen', d => {
+    if (d.type !== 'publisher' || peers.has(d.uuid)) return;
+    if (peers.size >= 60) {                          // full: whoever waits longest without being let in leaves; else the new one
+      const idle = [...peers.values()].filter(c => !c.pc).sort((a, b) => a.since - b.since)[0];
+      if (idle) gone(idle); else { try { v.connections.get(d.uuid).publisher.pc.close(); } catch (e) {} return; }
+    }
+    // the length first: nothing long and nothing but text is even read
+    const ch = v.connections.get(d.uuid)?.publisher?.dataChannel, read = ch && ch.onmessage;
+    if (read) ch.onmessage = e => { const c = peers.get(d.uuid), n = typeof e.data === 'string' ? e.data.length : Infinity; if (n > 18000) { if (c && ++c.over > 20) gone(c); return; } if (c) c.long = n > 2400; return read.call(ch, e); };
+    peers.set(d.uuid, { p: d.uuid, sdk: true, since: Date.now(), ice: [], out: [], turnOut: Promise.resolve(), turnIn: Promise.resolve(), lines: {}, look: false, slow: [], over: 0, left: 60, calls: 150, at: Date.now() });
+    // both certificates of this very connection: HongMix makes them part of the proof
+    let f = ''; try { const pc = v.connections.get(d.uuid).publisher.pc; f = cert(pc.localDescription) + '|' + cert(pc.remoteDescription); } catch (e) {}
+    // its sound connection asks the relays for a place already: on a long way that alone takes over a second
+    peers.get(d.uuid).next = new RTCPeerConnection({ ...config(peers.get(d.uuid)), iceCandidatePoolSize: 1 });
+    tell({ op: 'open', p: d.uuid, f });
+  });
+  on('dataReceived', d => { if (d.fallback) return; const c = peers.get(d.uuid); if (c) received(c, d.data); });
+  const lost = d => { const c = peers.get(d.uuid); if (c) c.sdk = false; };
+  on('dataChannelClose', d => { if (d.type === 'publisher') lost(d); });
+  on('peerDisconnected', lost);
+  on('disconnected', () => setState('connecting'));
+  on('reconnected', settle);
+  on('reconnectFailed', () => start());
+  // the server may still hold the name of the last run for a moment. It says so after about half a second and never says yes:
+  // ready = no refusal for 1.5 s. Until then phones would reach nobody.
+  let no = false;
+  on('alert', d => { if (/already in use/i.test(d.message || '') && !no) { no = true; setState('connecting'); setTimeout(() => { if (mine === build) start(); }, ++refused < 15 ? 1000 : 5000); } });
+  async function settle() { await new Promise(ok => setTimeout(ok, 1500)); if (mine === build && !no && v.state.connected) { refused = 0; setState('ready'); } }
+  try {
+    await warm();
+    if (!opt.lab && v._getICEConfiguration) await v._getICEConfiguration().catch(() => {});      // the relay list, else the first phone waits for it
+    if (mine !== build) return;
+    await v.connect();
+    await v.announce({ streamID: opt.stream });
+    await settle();
+  } catch (e) {
+    if (mine === build) { setState('offline'); setTimeout(() => { if (mine === build) start(); }, 5000); }
+  }
+}
+// a line that died without a word is noticed only when something is sent; the server needs no answer to a name it knows
+setInterval(() => { if (vdo && opt && state === 'ready') vdo.announce({ streamID: opt.stream }).catch(() => {}); }, 60000);
+window.addEventListener('online', () => { if (opt && state !== 'ready') start(); });
+
+function config(c) {
+  let ice = [];
+  try { ice = vdo.connections.get(c.p).publisher.pc.getConfiguration().iceServers || []; } catch (e) {}
+  if (ice.length) c.servers = ice;
+  if (relays) c.servers = [...(c.servers || []).filter(s => /^stun/.test([].concat(s.urls)[0])), ...relays];
+  return { iceServers: opt.lab ? [] : (c.servers || []), iceTransportPolicy: opt.relay ? 'relay' : 'all' };
+}
+
+// ---------------------------------------------------------------- messages
+function send(c, m) {
+  if (c.hm && c.hm.readyState === 'open') { try { c.hm.send(JSON.stringify(m)); return; } catch (e) {} }
+  signal(c, m);
+}
+/// Offers, answers and network addresses go together and packed. On a way of over half a second a new channel carries one packet per round
+/// at first (it takes the long way for a loss): unpacked, seven connections needed seconds just to be offered.
+const zip = async l => btoa(String.fromCharCode(...new Uint8Array(await new Response(new Blob([JSON.stringify(l)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())));
+async function unzip(z) {
+  const r = new Blob([Uint8Array.from(atob(z), x => x.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), d = new TextDecoder(); let s = '';
+  for (;;) { const x = await r.read(); if (x.done) break; s += d.decode(x.value, { stream: true }); if (s.length > 100000) { r.cancel(); return []; } }
+  const l = JSON.parse(s); return Array.isArray(l) ? l.slice(0, 100) : [];
+}
+function wire(c, m) {
+  if (!c.zip) return signal(c, m);
+  if (c.out.push(m) === 1) setTimeout(() => { const l = c.out.splice(0); c.turnOut = c.turnOut.then(async () => signal(c, { t: 'z', z: await zip(l) })).catch(() => {}); }, 5);
+}
+function signal(c, m) { if (m.t === 'hi') c.hi = Date.now(); try { if (vdo) vdo.sendData(m, { uuid: c.p, type: 'publisher' }); } catch (e) {} }
+
+const te = new TextEncoder();
+function received(c, m) {
+  if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
+  // before HongMix lets it in: one greeting and nothing else
+  if (!c.in) { if (m.t !== 'hello' || c.said) { if (++c.over > 20) gone(c); return; } c.said = true; c.zip = m.z === 1; if (c.hi) c.way = Date.now() - c.hi; }       // how long the way is, there and back
+  // 25 messages a second, 60 at once, and as many for connections as making all of them takes; whoever goes on beyond that is not one of our pages
+  const now = Date.now(), d = now - c.at, kind = m.t === 'sdp' || m.t === 'ice' || m.t === 'z' ? 'calls' : 'left'; c.at = now;
+  c.left = Math.min(60, c.left + d * 0.025); c.calls = Math.min(150, c.calls + d * 0.025); if (c.left > 40 && c.calls > 40) c.over = 0;
+  if (c[kind] < 1) { if (++c.over > 100) gone(c); return; }
+  c[kind]--;
+  if (m.t === 'z') { if (typeof m.z === 'string' && m.z.length < 16000) c.turnIn = c.turnIn.then(() => unzip(m.z)).then(async l => { for (const x of l) if (x && (x.t === 'sdp' || x.t === 'ice') && c.calls-- > 0) await negotiate(c, x).catch(() => {}); }).catch(() => {}); return; }
+  if (kind === 'calls') { negotiate(c, m).catch(() => {}); return; }
+  if (m.t === 'ping') send(c, { t: 'pong', i: Number(m.i) || 0 });
+  if (m.t === 'key') { if (c.look) { c.wait = true; wantKey(); } return; }
+  if (!c.long && te.encode(JSON.stringify(m)).length <= 2048) tell({ op: 'from', p: c.p, m });
+}
+
+async function negotiate(c, m) {
+  const l = m.pc === 'm' ? c : c.lines[m.pc], pc = l && l.pc, q = l && l.ice; if (!l) return;
+  if (!pc) return;
+  if (m.t === 'sdp') {
+    if (!m.d || typeof m.d.sdp !== 'string' || m.d.sdp.length > 12000) return;
+    if (!m.d || m.d.type !== 'answer' || pc.signalingState !== 'have-local-offer') return;
+    await pc.setRemoteDescription(m.d);
+    for (const x of q.splice(0)) pc.addIceCandidate(x).catch(() => {});
+  } else if (m.c) {
+    if (pc.remoteDescription) pc.addIceCandidate(m.c).catch(() => {}); else if (q.length < 60) q.push(m.c);
+  }
+}
+
+function gone(c) {
+  if (peers.get(c.p) !== c) return;
+  peers.delete(c.p);
+  picture(c, false);
+  mixes.delete(c.p);
+  for (const [k, g] of gains) if (k.startsWith(c.p + '>') || k.endsWith('>' + c.p)) { g.disconnect(); gains.delete(k); }
+  if (c.src) c.src.disconnect();
+  if (c.el) c.el.srcObject = null;
+  if (c.pc) c.pc.close(); if (c.next) c.next.close();
+  noLines(c);
+  try { const x = vdo.connections.get(c.p); if (x && x.publisher) x.publisher.pc.close(); } catch (e) {}
+  tell({ op: 'gone', p: c.p });
+}
+// a phone is gone when its sound connection is, whatever the handshake server says; before that, when its handshake is
+setInterval(() => {
+  const now = Date.now();
+  for (const c of [...peers.values()]) {
+    if (!c.pc) { if (!c.sdk) gone(c); continue; }
+    const s = c.pc.connectionState;
+    if (s === 'connected') { c.bad = 0; if (!c.path || ++c.turnOf % 5 === 0) way(c).catch(() => {}); continue; }
+    if (!c.bad) c.bad = now;
+    if (s === 'failed' || s === 'closed' || now - c.bad > (s === 'disconnected' ? 4000 : 25000)) gone(c);
+  }
+}, 1000);
+
+/// Which way the connection goes and how long it takes, as seen here: what a phone says about itself does not count.
+const near = a => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.|::1$|fe80:|f[cd])|\.local$/i.test(a);
+const own = a => near(a) && !/\.local$/i.test(a);
+async function way(c) {
+  const by = {}; let pair; (await c.pc.getStats()).forEach(x => { by[x.id] = x; });
+  for (const x of Object.values(by)) if (x.type === 'transport' && x.selectedCandidatePairId) pair = by[x.selectedCandidatePairId];
+  const a = pair && by[pair.localCandidateId], b = pair && by[pair.remoteCandidateId]; if (!a || !b) return;
+  const t = pair.currentRoundTripTime, adr = b.address || b.ip;
+  // an address the phone's browser hides is not named here either. It counts as this network only when this Mac itself uses an address that exists only there
+  c.path = a.candidateType === 'relay' || b.candidateType === 'relay' ? 'relay' : adr ? (near(adr) ? 'local' : 'direct') : a.candidateType === 'host' && own(a.address || a.ip || '') ? 'local' : 'direct'; c.turnOf = c.turnOf || 0;
+  if (t >= 0 && c.path !== 'relay') c.way = Math.min(c.way || 1e9, t * 1000);      // the greeting may have gone a longer way
+  tell({ op: 'path', p: c.p, v: c.path, ms: t >= 0 ? Math.round(t * 1000) : undefined });
+}
+
+// ---------------------------------------------------------------- sound
+const ac = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+const worklet = `
+class Player extends AudioWorkletProcessor {          // Int16 mono from HongMix
+  constructor() { super(); this.q = []; this.off = 0; this.n = 0; this.on = false;
+    this.port.onmessage = e => { this.q.push(e.data); this.n += e.data.length;
+      while (this.n > 7200) { const b = this.q.shift(); this.n -= b.length - this.off; this.off = 0; } }; }   // over 150 ms late: skip
+  process(_, o) { const L = o[0][0];
+    if (!this.on && this.n >= 1440) this.on = true;   // 30 ms first
+    if (!this.on) return true;
+    for (let i = 0; i < L.length; i++) {
+      if (!this.q.length) { this.on = false; break; }
+      L[i] = this.q[0][this.off++] / 32768; this.n--;
+      if (this.off >= this.q[0].length) { this.q.shift(); this.off = 0; } }
+    return true; } }
+class Taker extends AudioWorkletProcessor {           // the Mac's own mix, 10 ms at a time
+  constructor() { super(); this.b = new Int16Array(480); this.n = 0; }
+  process(i) { const x = i[0][0];
+    if (!x) { this.n = 0; return true; }              // nothing connected: nothing sent
+    for (let k = 0; k < x.length; k++) {
+      this.b[this.n++] = Math.max(-1, Math.min(1, x[k])) * 32767;
+      if (this.n === 480) { this.port.postMessage(this.b.slice()); this.n = 0; } }
+    return true; } }
+registerProcessor('player', Player); registerProcessor('taker', Taker);`;
+let macSrc, pgmSrc, macDst;
+const audioReady = (async () => {
+  await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], { type: 'text/javascript' })));
+  const player = () => new AudioWorkletNode(ac, 'player', { numberOfInputs: 0, outputChannelCount: [1] });
+  macSrc = player(); pgmSrc = player();
+  macDst = new AudioWorkletNode(ac, 'taker', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+  macDst.connect(ac.destination);                     // silent; keeps it running
+  macDst.port.onmessage = e => {
+    if (!ws || ws.readyState !== 1 || ws.bufferedAmount > 65536) return;
+    const u = new Uint8Array(1 + e.data.byteLength); u[0] = 3; u.set(new Uint8Array(e.data.buffer), 1); ws.send(u);
+  };
+  ac.resume();
+})();
+
+function binary(buf) {
+  const k = new Uint8Array(buf, 0, 1)[0];
+  if (k === 4) return frame(buf);
+  const n = k === 1 ? macSrc : k === 2 ? pgmSrc : null;
+  if (n) n.port.postMessage(new Int16Array(buf.slice(1)));
+}
+
+const source = s => s === 'mac' ? macSrc : s === 'pgm' ? pgmSrc : (peers.get(s) || {}).src;
+const sink = d => d === 'mac' ? macDst : (peers.get(d) || {}).dst;
+function mix(d) {
+  const to = sink(d), g = mixes.get(d) || {};
+  if (!to) return;
+  for (const s in g) {
+    const from = source(s), k = s + '>' + d;
+    if (!from) continue;
+    let n = gains.get(k);
+    if (!n) { n = ac.createGain(); n.gain.value = 0; from.connect(n); n.connect(to); gains.set(k, n); }
+    n.target = g[s];
+    n.gain.setTargetAtTime(g[s], ac.currentTime, 0.012);          // no clicks
+  }
+  for (const [k, n] of gains) {
+    if (!k.endsWith('>' + d) || g[k.slice(0, k.length - d.length - 1)] || n.target === 0) continue;
+    n.target = 0;
+    n.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+    setTimeout(() => { if (n.target === 0 && gains.get(k) === n) { const f = source(k.split('>')[0]); try { f && f.disconnect(n); } catch (e) {} n.disconnect(); gains.delete(k); } }, 300);
+  }
+}
+const mixAll = () => { for (const d of mixes.keys()) mix(d); };
+
+/// The sound connection to one phone: its own mix there, its microphone back, and the messages.
+async function join(c) {
+  await audioReady;
+  if (c.pc || !c.next || peers.get(c.p) !== c) return;
+  const pc = c.pc = c.next; c.next = null;
+  c.dst = new MediaStreamAudioDestinationNode(ac, { channelCount: 1, channelCountMode: 'explicit' });
+  const way = pc.addTransceiver(c.dst.stream.getAudioTracks()[0], { direction: 'sendrecv', streams: [c.dst.stream], sendEncodings: [{ maxBitrate: 48000, networkPriority: 'high' }] });
+  try { way.setCodecPreferences(RTCRtpReceiver.getCapabilities('audio').codecs.filter(x => x.mimeType === 'audio/opus')); } catch (e) {}      // the rest only makes the offer longer
+  const hm = pc.createDataChannel('hm');
+  hm.onopen = () => { c.hm = hm; };
+  hm.onmessage = e => { if (typeof e.data === 'string' && e.data.length <= 18000) { c.long = e.data.length > 2400; try { received(c, JSON.parse(e.data)); } catch (x) {} } };
+  pc.also = x => wire(c, { t: 'ice', pc: 'm', c: x });
+  pc.onicecandidate = e => { if (e.candidate) pc.also(e.candidate.toJSON()); };
+  pc.ontrack = e => {
+    const st = e.streams[0] || new MediaStream([e.track]);
+    c.el = new Audio(); c.el.muted = true; c.el.srcObject = st; c.el.play().catch(() => {});      // Chromium feeds Web Audio only from a playing stream
+    c.src = ac.createMediaStreamSource(st);
+    mixAll();
+  };
+  const offer = await pc.createOffer();
+  offer.sdp = offer.sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;usedtx=1;maxaveragebitrate=48000');
+  await pc.setLocalDescription(offer);
+  wire(c, { t: 'sdp', pc: 'm', d: { type: 'offer', sdp: pc.localDescription.sdp } });
+  setTimeout(() => { if (peers.get(c.p) === c && !Object.keys(c.lines).length) videoLines(c); }, 100);        // sound and the first state go first
+  mix(c.p);
+}
+
+// ---------------------------------------------------------------- Program picture: H.264 packets as they come, the same for every phone
+/// Its line is made together with the sound and stays: over a far relay making it takes seconds, and nothing runs on it while nobody looks.
+function picture(c, on) {
+  if (on === c.look) return;
+  c.look = on; c.wait = true; c.slow = []; c.from = Date.now();
+  if (!on) return;
+  if (!Object.keys(c.lines).length) videoLines(c); else wantKey();
+}
+/// Several lines share one picture on a long way. A data channel may only have a few packets on their way until the other end has
+/// answered, and finds out slowly how many it bears: over a relay with 600 ms ping one line needed seconds for one full picture.
+/// Four start four times as wide, and a lost packet slows only one of them. A short way needs one.
+const LINES = 6, FAR = 150;
+function videoLines(c) { c.wait = true; for (let i = 0; i < (c.way > FAR ? LINES : 1); i++) videoLine(c, 'v' + i).catch(() => {}); }
+function noLines(c) { for (const l of Object.values(c.lines)) l.pc.close(); c.lines = {}; }
+async function videoLine(c, name) {
+  if (c.lines[name]) c.lines[name].pc.close();
+  const pc = new RTCPeerConnection(config(c)), l = c.lines[name] = { pc, hv: null, ice: [], sent: 0, q: [] };
+  const hv = pc.createDataChannel('hv', { ordered: false });
+  hv.binaryType = 'arraybuffer';
+  hv.onopen = () => { if (c.lines[name] !== l) return; l.hv = hv; if (c.look) { if (c.wait) wantKey(); return; }
+    // nobody looks yet: a little that is thrown away, so the line already knows what it bears when the first picture comes
+    if (c.way > FAR) for (let i = 0; i < 12; i++) { hv.send(new Uint8Array(PART)); l.sent += PART; }
+  };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && c.lines[name] === l) { l.hv = null; c.wait = true; setTimeout(() => { if (c.lines[name] === l && peers.get(c.p) === c) videoLine(c, name).catch(() => {}); }, 1000); } };
+  pc.also = x => wire(c, { t: 'ice', pc: name, c: x });
+  pc.onicecandidate = e => { if (e.candidate) pc.also(e.candidate.toJSON()); };
+  await pc.setLocalDescription(await pc.createOffer());
+  if (c.lines[name] === l) wire(c, { t: 'sdp', pc: name, d: { type: 'offer', sdp: pc.localDescription.sdp } });
+}
+
+/// A full picture for everyone who waits for one, at most one a second: ten phones asking at once cost no more than one.
+let keyAt = 0, keyTimer = 0;
+function wantKey() { if (keyTimer) return; const d = Math.max(0, keyAt + 1000 - Date.now()); keyTimer = setTimeout(() => { keyTimer = 0; keyAt = Date.now(); tell({ op: 'key' }); }, d); }
+/// How long the oldest piece of a picture has been waiting here to leave, in ms: 0 on a line that keeps up, however long its way is.
+function behind(l, now) { const out = l.sent - l.hv.bufferedAmount; while (l.q.length && l.q[0].end <= out) l.q.shift(); return l.q.length ? now - l.q[0].at : 0; }
+/// More than this (and half a time there and back, as a long line may send on only in that rhythm): old pictures are not sent any more, on from a new full one. A full picture is large and gets longer.
+const LATE = 300, LATEKEY = 1500, PART = 1100;
+let count = 0;
+/// Each piece: key, number of the picture (2), piece, pieces, ms (4), size of the picture (4), data. After them the spare pieces for long
+/// ways: one for every six, all of them XORed. A lost packet is made up from it at once instead of being asked for again.
+function pieces(all, key, ms) {
+  const size = Math.max(PART, Math.ceil(all.length / 200)), n = Math.ceil(all.length / size), g = Math.ceil(n / 6), out = [];
+  const piece = (i, len) => { const u = new Uint8Array(13 + len), v = new DataView(u.buffer); u[0] = key; v.setUint16(1, count); u[3] = i; u[4] = n; v.setUint32(5, ms); v.setUint32(9, all.length); return u; };
+  for (let i = 0; i < n; i++) { const b = all.subarray(i * size, (i + 1) * size), u = piece(i, b.length); u.set(b, 13); out.push(u); }
+  for (let k = 0; k < g; k++) { const u = piece(n + k, Math.min(size, all.length)); for (let i = k; i < n; i += g) { const b = out[i]; for (let j = 13; j < b.length; j++) u[j] ^= b[j]; } out.push(u); }
+  out.spare = g; return out;
+}
+function frame(buf) {
+  const h = new DataView(buf), key = h.getUint8(1) & 1, ms = h.getUint32(2), all = new Uint8Array(buf, 6);
+  const now = Date.now(); let parts = null; count = count + 1 & 0xffff;
+  for (const c of peers.values()) {
+    if (!c.look) continue;
+    const lines = Object.values(c.lines).filter(l => l.hv && l.hv.readyState === 'open'); if (!lines.length) continue;
+    const late = Math.max(...lines.map(l => behind(l, now)));
+    if (c.wait) { if (late || now < c.rest) continue; if (!key) { wantKey(); continue; } }     // first the lines have to be empty
+    else if (late > (now - c.keyed < 2000 ? LATEKEY : LATE) + (c.way > FAR ? Math.min(c.way, 700) / 2 : 0)) {
+      c.wait = true; c.slow = c.slow.filter(t => now - t < 20000); c.slow.push(now); if (now - c.from > 6000) tell({ op: 'late', p: c.p });      // a newcomer's line finds its pace first: no smaller picture for everyone because of that
+      // others look too: this one waits a little longer each time, as every full picture it asks for costs all of them
+      if (c.slow.length > 1 && [...peers.values()].some(x => x !== c && x.look)) c.rest = now + Math.min(4, c.slow.length - 1) * 1000;
+      if (c.slow.length >= 10) tell({ op: 'slow', p: c.p });
+      continue;
+    }
+    c.wait = false;
+    if (!parts) parts = pieces(all, key, ms);
+    const n = parts.length - parts.spare;
+    if (key) c.keyed = now;
+    try {
+      for (const u of c.way > FAR ? parts : parts.slice(0, n)) {                                         // each piece on the line with the least waiting, else in turn
+        c.turn = (c.turn || 0) + 1; let l = null;
+        for (let i = 0; i < lines.length; i++) { const x = lines[(c.turn + i) % lines.length]; if (!l || x.hv.bufferedAmount < l.hv.bufferedAmount) l = x; }
+        l.hv.send(u); l.sent += u.length; l.q.push({ at: now, end: l.sent });
+      }
+    } catch (e) { c.wait = true; }
+  }
+}
+openSocket();
+</script></body></html>

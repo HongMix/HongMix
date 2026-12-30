@@ -147,11 +147,7 @@ final class BackgroundRemover {
         let ext = fg.extent
         guard ext.width > 0, ext.height > 0 else { return nil }
         let k = ext.height / 1080
-        var mask = CIImage(cvPixelBuffer: maskPB)
-        mask = mask.transformed(by: CGAffineTransform(scaleX: ext.width / mask.extent.width, y: ext.height / mask.extent.height))
-        if s.softness > 0.001 {
-            mask = mask.clampedToExtent().applyingGaussianBlur(sigma: Double(s.softness) * 6 * k).cropped(to: ext)
-        }
+        let person = PersonOutline.make(fg, mask: CIImage(cvPixelBuffer: maskPB), softness: Double(s.softness))
         let bg: CIImage
         switch s.background {
         case "blur":
@@ -161,7 +157,7 @@ final class BackgroundRemover {
         default:
             bg = CIImage(color: .clear).cropped(to: ext)
         }
-        let out = fg.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: bg, kCIInputMaskImageKey: mask])
+        let out = person.picture.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: bg, kCIInputMaskImageKey: person.alpha])
 
         let w = CVPixelBufferGetWidth(src), h = CVPixelBufferGetHeight(src)
         if pool == nil || poolSize != (w, h) {

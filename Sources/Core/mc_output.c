@@ -134,6 +134,13 @@ static void pb_release(void *pb) {
 typedef struct mc_share mc_share;         /* "shared encode" below */
 typedef struct { AVPacket *p; int64_t tick; int key; } pk_ent;
 
+/* 3.0.7: one pause of a recording, on the program's ticks. What came in it is in no file; pictures and sound go on without a hole. */
+typedef struct {
+    int64_t from, to;             /* first tick left out, first one recorded again (INT64_MAX = not known yet) */
+    int64_t sum;                  /* ticks left out up to and including this one (while open: before it) */
+    int64_t a_end, a_from;        /* sound: the recording's sample it stops at; the offered sample it goes on with */
+} rec_cut;
+
 struct mc_output {
     mc_cc608 *cc;                 /* 3.0.2 (#143): CEA-608 closed captions (H.264 only); NULL = off */
     mc_output_config cfg;
@@ -207,6 +214,16 @@ struct mc_output {
     int need_sync;       // next pushed video frame re-anchors timestamps
     int accepting;       // accept frames/audio
     int64_t base_tick;
+    /* 3.0.7: pause (mc_output_pause). Everywhere ticks stay the program's; only o_pts() leaves the pauses out. lock. */
+    atomic_int paused;
+    rec_cut *cuts; int ncut, cutcap;
+    int a_cut;                    /* the first one the sound has not passed */
+    int64_t a_seen, a_in;         /* samples offered / taken since base_tick */
+    int cut_wait;                 /* since the pause no picture has been recorded yet */
+    int cut_key;                  /* the first picture after it has to be a keyframe */
+    int cut_save;                 /* what came before it still has to be brought into the file (cut_due) */
+    int cut_first;                /* it was paused before its first picture */
+    int64_t sh_pd, sh_pl;         /* cut_wait: the shared queue's losses when the pause began (share_drops) */
 
     // stats (lock)
     mc_output_stats stats;
@@ -255,6 +272,7 @@ struct mc_output {
     char *mirror_dir, *spill_dir;   // owned copies of cfg.mirror_dir / cfg.spill_dir (NULL = off)
     char *backup_path;        // mirror file being written now (lock)
     char warning[256];        // last safety warning (lock)
+    atomic_int tap_on; pthread_mutex_t tap_lock; mc_packet_tap tap_cb; void *tap_user;     /* mc_output_tap */
     int cbr_fallback;         // CBR was requested but the encoder refused it (capped VBR instead)
     int spill_split;          // the pending split is a "disk full" spill (output thread)
     int spill_warned;         // "low space, nowhere to continue" already reported (output thread)
@@ -306,7 +324,7 @@ typedef struct osession_s {
     AVStream *vst, *ast;
     struct SwsContext *sws;
 #ifdef __APPLE__
-    VTPixelTransferSessionRef xfer;   // BGRA → NV12/2vuy on the GPU for VideoToolbox
+    VTPixelTransferSessionRef xfer;   // BGRA → NV12/sv22 for VideoToolbox
     CVPixelBufferPoolRef yuv_pool;
 #endif
     int64_t audio_pts;
@@ -335,6 +353,12 @@ typedef struct osession_s {
     int64_t prev_t0;          // when the split started (gives up waiting for audio that stopped)
     char *split_pending;      // requested path, waiting for a frame that is not behind the audio
     int force_key;            // next video frame is encoded as a keyframe
+    /* Pictures nobody wants, sent only to push the real ones out of the encoder (venc_push_out): `blank` = one is going in now. The
+       encoder's own numbers count them, the recording's do not. */
+    int blank, blank_out;     // blank_out: one of the newest row has come out
+    int64_t v_sent, v_came;   // the recording's number after the newest picture that went in / came out
+    int64_t pad;              // numbers used up by such pictures that are long gone
+    struct { int64_t from, to; } skip[8]; int nskip;        // the later ones, in the encoder's numbers
     int split_waits;          // frames the pending split waited for the audio to catch up
 
     /* Recording safety (files only). Packets are written to the main file and, when a backup folder is
@@ -359,6 +383,9 @@ typedef struct osession_s {
     int64_t tc; int timed;    // timecode: the frame of the day of this file's time 0, plus 1 (0 = none); looked up
     struct osession_s *w;     // what the write thread has of this file (oc here is then only a copy of its streams)
     int vi;                   // in such a part: index of the video stream
+    int heard;                // sound has been written to this file
+    int64_t v_us;             // time of its newest picture
+    int fresh, m_fresh;       // the file / its backup did not exist before this output made it
     int has_tb; AVRational tbs[2 + MC_MAX_XTRACKS];         // and the time bases its packets come in
     AVFormatContext **dead; int ndead;        // files that failed: closed, but their streams are still looked at (sink_abandon)
     // Delay dump: the content skipped by a dump is cut out of the timeline. Subtracted (µs, converted to
@@ -451,7 +478,33 @@ static void afifo_clear_all(mc_output *o) {
     mc_afifo_clear(&o->afifo);
     o->audio_dropped = 0;
     for (int i = 0; i < o->nx; i++) mc_afifo_clear(&o->xfifo[i]);
+    o->ncut = o->a_cut = o->cut_wait = o->cut_key = o->cut_save = 0;       /* a new time 0 */
+    o->a_seen = o->a_in = 0;
 }
+
+/* -- pauses; lock held -- */
+/* The recording's picture number of a program tick. In a pause: the last picture before it. */
+static int64_t o_pts(const mc_output *o, int64_t tick) {
+    for (int i = o->ncut - 1; i >= 0; i--) {
+        const rec_cut *c = &o->cuts[i];
+        if (tick >= c->to) return tick - o->base_tick - c->sum;
+        if (tick >= c->from) return c->from - o->base_tick - (i ? o->cuts[i - 1].sum : 0) - 1;
+    }
+    return tick - o->base_tick;
+}
+/* The other way round. */
+static int64_t o_tick(const mc_output *o, int64_t pts) {
+    int64_t t = o->base_tick + pts;
+    for (int i = 0; i < o->ncut && o->cuts[i].to != INT64_MAX && t >= o->cuts[i].from; i++) t += o->cuts[i].to - o->cuts[i].from;
+    return t;
+}
+static int cut_has(const mc_output *o, int64_t tick) {
+    for (int i = o->ncut - 1; i >= 0 && tick < o->cuts[i].to; i--) if (tick >= o->cuts[i].from) return 1;
+    return 0;
+}
+/* The first picture after the last pause, or a later one. */
+static int cut_over(const mc_output *o, int64_t tick) { return o->ncut > 0 && tick >= o->cuts[o->ncut - 1].to; }
+static int64_t cut_sound(const mc_output *o, int64_t pts) { return av_rescale(pts, (int64_t)MC_AUDIO_RATE * o->cfg.fps_den, o->cfg.fps_num); }
 
 // lock held
 static void note_drop(mc_output *o) {       /* lock held */
@@ -657,7 +710,9 @@ static AVCodecContext *try_open_video(mc_output *o, const char *name, const enum
         c->pix_fmt = fmts[i];
         if (fmts[i] == AV_PIX_FMT_VIDEOTOOLBOX) {
             // frames are CVPixelBuffers; sw_pix_fmt only tells vtenc which profile/codec variant to use
-            c->sw_pix_fmt = strstr(name, "prores") ? AV_PIX_FMT_UYVY422 : AV_PIX_FMT_NV12;
+            // 3.0.7: ProRes gets the format its encoder works in. From 2vuy it converted every picture once more, on the GPU with a queue
+            // of its own per encoder; the first job of those new queues waited up to 131 ms and held Program up (9 pictures at a Replay start).
+            c->sw_pix_fmt = strstr(name, "prores") ? AV_PIX_FMT_P216 : AV_PIX_FMT_NV12;
         }
         c->gop_size = gop;
         c->max_b_frames = 0;
@@ -1131,9 +1186,15 @@ static int64_t clock_frame(const mc_output *o, int64_t n) {
     frame = (frame + n * step - tick) % day;
     return (frame < 0 ? frame + day : frame) / step + 1;
 }
-/* The same for the beginning of one of its files; `base_us` > 0: that file took over in the middle and leaves this much out. */
-static int64_t file_clock(const mc_output *o, int64_t tc, int64_t base_us) {
-    return !tc || base_us <= 0 ? tc : tc + (int64_t)(((__int128)base_us * o->cfg.fps_num + (__int128)o->cfg.fps_den * 990000) / ((__int128)o->cfg.fps_den * 1000000));
+/* The same for the beginning of one of its files; `base_us` > 0: that file took over in the middle and leaves this much out.
+   `v_off`: the picture the file it took over from began with; the pauses since then count too. */
+static int64_t file_clock(mc_output *o, int64_t tc, int64_t base_us, int64_t v_off) {
+    if (!tc || base_us <= 0) return tc;
+    int64_t n = (int64_t)(((__int128)base_us * o->cfg.fps_num + (__int128)o->cfg.fps_den * 990000) / ((__int128)o->cfg.fps_den * 1000000));
+    pthread_mutex_lock(&o->lock);
+    if (o->ncut) n = o_tick(o, v_off + n) - o_tick(o, v_off);
+    pthread_mutex_unlock(&o->lock);
+    return tc + n;
 }
 static int is_movie(const AVFormatContext *oc) { return oc && (strcmp(oc->oformat->name, "mov") == 0 || strcmp(oc->oformat->name, "mp4") == 0); }
 static _Atomic int g_fin_test_ms;        /* QC: the disk takes this much longer to put the index down */
@@ -1219,6 +1280,17 @@ static void osession_close(mc_output *o, osession *s, int write_trailer, int kee
     if (!keep_queue) dq_clear(o);
     else if (o->dq_count > 0 && o->outage_us == 0) o->outage_us = mc_now_us();
     int index = 0;
+    /* paused before its first picture and ended like that: no file with nothing in it, but only one that was made here is taken away */
+    if (write_trailer && o->cut_first && !s->timed && !o->is_network && !o->cfg.packet_cb && s->oc && s->oc->pb && s->path && s->fresh) {
+        avio_closep(&s->oc->pb);
+        unlink(s->path);
+        if (s->moc) { sink_close(&s->moc, 0, NULL, 0); if (s->m_fresh && s->mpath) unlink(s->mpath); }
+        write_trailer = 0;
+        pthread_mutex_lock(&o->lock);
+        o->stats.no_picture = 1;
+        pthread_mutex_unlock(&o->lock);
+        fprintf(stderr, "mc_output: %s: ended without a picture, the empty file is removed\n", s->path);
+    }
     if (s->oc) {
         if (write_trailer) {
             o->io_deadline_us = o->is_network ? mc_now_us() + 3000000 : 0;
@@ -1246,7 +1318,7 @@ static void osession_close(mc_output *o, osession *s, int write_trailer, int kee
         }
         avformat_free_context(s->oc);
     }
-    index_later(o, index, s->path, file_clock(o, s->tc, s->base_us));
+    index_later(o, index, s->path, file_clock(o, s->tc, s->base_us, s->v_off));
     if (s->moc) { int mv = write_trailer && is_movie(s->moc), r = sink_close(&s->moc, write_trailer, NULL, 0); if (r < 0) close_failed(o, s->mpath, r); else index_later(o, mv, s->mpath, s->tc); }   // backup file
     free(s->path);
     free(s->mpath);
@@ -1516,6 +1588,7 @@ static void mirror_open(mc_output *o, osession *s) {
     }
     char *mp = path_in_dir(o->mirror_dir, s->path, "");
     char e[128] = "";
+    s->m_fresh = mp && access(mp, F_OK) != 0;
     if (!mp || open_like(o, s->oc, mp, &s->moc, e, sizeof(e)) < 0) {
         fprintf(stderr, "mc_output: backup file %s: %s\n", mp ? mp : "?", e);
         free(mp);
@@ -1693,6 +1766,14 @@ static int checkpoint(mc_output *o, osession *s) {
     return 0;
 }
 
+/* A pause: what has been written so far is on disk now, not with the next keyframe after it. As at every checkpoint not before the
+   first sound: the header would not say where that starts. The next one is a second of recording later. */
+static int file_save(mc_output *o, osession *s) {
+    if (!s->oc || s->is_prev || !s->heard || s->ck_us == INT64_MIN) return 0;
+    s->ck_us = s->v_us;
+    return checkpoint(o, s);
+}
+
 static int file_write(mc_output *o, osession *s, AVPacket *p) {
     if (!strstr(o->url, "/FREE/")) mc_qc_disk(0);       /* QC: a folder of that name is a disk of its own, which goes on */
     if (!s->oc || p->stream_index < 0 || p->stream_index >= (int)s->oc->nb_streams) {   // old file that failed
@@ -1716,6 +1797,8 @@ static int file_write(mc_output *o, osession *s, AVPacket *p) {
             // (p keeps its time base tb; sink_put rescales if a file that took over differs)
         }
     }
+    if (!s->vst || p->stream_index != s->vst->index) s->heard = 1;
+    else if (p->dts != AV_NOPTS_VALUE) s->v_us = av_rescale_q(p->dts, tb, AV_TIME_BASE_Q);
     if (o->spill_dir && !s->is_prev) keep_push(s, p, tb);
     if (s->moc) {
         AVPacket *m = av_packet_clone(p);
@@ -1733,7 +1816,7 @@ static int file_write(mc_output *o, osession *s, AVPacket *p) {
 }
 
 // ---- the write thread (files) ----
-enum { WQ_PACKET = 0, WQ_OLD_NOW, WQ_CLOSE };
+enum { WQ_PACKET = 0, WQ_OLD_NOW, WQ_SAVE, WQ_CLOSE };
 typedef struct wq_item { struct wq_item *next; osession *w; AVPacket *p; int what; int64_t at; } wq_item;
 #define WQ_US 5000000
 #define WQ_BYTES (256LL << 20)
@@ -1780,8 +1863,11 @@ static void *wq_main(void *arg) {
         } else if (i->what == WQ_OLD_NOW) {
             w->is_prev = 1;
             keep_clear(w);
+        } else if (i->what == WQ_SAVE) {
+            int r = atomic_load(&o->w_drop) ? 0 : file_save(o, w);
+            if (r < 0) atomic_store(&o->w_err, r);
         } else {
-            if (w->oc) job_put(o, w->path, w->oc, file_clock(o, w->tc, w->base_us));
+            if (w->oc) job_put(o, w->path, w->oc, file_clock(o, w->tc, w->base_us, w->v_off));
             if (w->moc) job_put(o, w->mpath, w->moc, w->tc);          // its backup file
             free(w->path); free(w->mpath);
             keep_clear(w); free(w->keep); dead_free(w); free(w);
@@ -1866,7 +1952,8 @@ static void wq_hand_over(mc_output *o, osession *s) {
     w->oc = s->oc; w->vst = s->vst; w->ast = s->ast; w->vi = s->vst ? s->vst->index : -1;
     for (int i = 0; i < MC_MAX_XTRACKS; i++) w->xst[i] = s->xst[i];
     w->path = s->path; w->good = s->good; w->base_us = s->base_us; w->ck_us = s->ck_us; w->ck_n = s->ck_n;
-    w->moc = s->moc; w->mpath = s->mpath; w->m_good = s->m_good; w->tc = s->tc;
+    w->moc = s->moc; w->mpath = s->mpath; w->m_good = s->m_good; w->tc = s->tc; w->v_off = s->v_off;
+    w->heard = s->heard; w->fresh = s->fresh; w->m_fresh = s->m_fresh;
     s->path = s->mpath = NULL; s->moc = NULL;
     repoint_streams(s, copy);
     s->oc = copy;
@@ -1887,7 +1974,7 @@ static void wq_take_back(mc_output *o, osession *s) {
     pthread_mutex_unlock(&o->lock);
     avformat_free_context(s->oc);
     s->vst = s->ast = NULL;
-    s->oc = w->oc; s->path = w->path; s->good = w->good; s->moc = w->moc; s->mpath = w->mpath; s->m_good = w->m_good; s->base_us = w->base_us;
+    s->oc = w->oc; s->path = w->path; s->good = w->good; s->moc = w->moc; s->mpath = w->mpath; s->m_good = w->m_good; s->base_us = w->base_us; s->fresh = w->fresh; s->m_fresh = w->m_fresh;
     s->keep = w->keep; s->nkeep = w->nkeep; s->ckeep = w->ckeep;
     s->w = NULL;
     dead_free(w);
@@ -2010,6 +2097,7 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
             av_dict_set(&tls_opts, "tls_verify", o->cfg.tls_insecure ? "0" : "1", 0);
             if (!o->cfg.tls_insecure && access("/etc/ssl/cert.pem", R_OK) == 0) av_dict_set(&tls_opts, "ca_file", "/etc/ssl/cert.pem", 0);
         }
+        s->fresh = !o->is_network && access(o->url, F_OK) != 0;
         ret = avio_open2(&s->oc->pb, o->url, AVIO_FLAG_WRITE, &s->oc->interrupt_callback, &tls_opts);
         av_dict_free(&tls_opts);
         o->io_deadline_us = 0;
@@ -2018,6 +2106,7 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
             // main disk unusable: record to the backup folder instead (no mirror then)
             mkdir(o->mirror_dir, 0755);
             char *bp = same_volume(o->url, o->mirror_dir) ? NULL : path_in_dir(o->mirror_dir, o->url, "");
+            s->fresh = bp && access(bp, F_OK) != 0;
             if (bp && avio_open2(&s->oc->pb, bp, AVIO_FLAG_WRITE, &s->oc->interrupt_callback, NULL) >= 0) {
                 free(s->path);
                 s->path = bp;
@@ -2521,10 +2610,29 @@ static void insert_cc(mc_output *o, osession *s, AVPacket *pkt) {
     av_packet_free(&np);
 }
 
+void mc_output_tap(mc_output *o, mc_packet_tap cb, void *user) {
+    if (!o) return;
+    pthread_mutex_lock(&o->tap_lock);
+    o->tap_cb = cb; o->tap_user = user;
+    atomic_store(&o->tap_on, cb != NULL);
+    pthread_mutex_unlock(&o->tap_lock);
+}
+
+static void tap_packet(mc_output *o, const AVStream *st, AVRational tb, const AVPacket *pkt) {
+    const AVCodecParameters *p = st->codecpar;
+    if (p->codec_id != AV_CODEC_ID_H264 || pkt->pts == AV_NOPTS_VALUE || pkt->size < 4 || pkt->data[0] || pkt->data[1]) return;
+    int annexb = p->extradata_size > 4 && !p->extradata[0] && !p->extradata[1];
+    pthread_mutex_lock(&o->tap_lock);
+    if (o->tap_cb) o->tap_cb(o->tap_user, pkt->data, pkt->size, (pkt->flags & AV_PKT_FLAG_KEY) != 0,
+                             av_rescale_q(pkt->pts, tb, (AVRational){1, 1000}), annexb ? p->extradata : NULL, annexb ? p->extradata_size : 0);
+    pthread_mutex_unlock(&o->tap_lock);
+}
+
 /* One packet that came out of an encoder (time base tb): to its file, into the delay, or out. < 0: this output cannot go on. */
 static int write_one(mc_output *o, osession *s, AVStream *st, AVRational tb, AVPacket *pkt, int video) {
     osession *dst = s;   // muxer this packet goes to
     AVStream *dst_st = st;
+    if (video && atomic_load_explicit(&o->tap_on, memory_order_relaxed)) tap_packet(o, st, tb, pkt);
     if (video) {
         // After a split, video packets of frames before the cut still belong to the old file.
         // No B-frames: packets come out in input order, so the first one at/after the cut ends it.
@@ -2584,6 +2692,26 @@ static int write_one(mc_output *o, osession *s, AVStream *st, AVRational tb, AVP
     return 0;
 }
 
+/* The encoder's number of a picture that goes in, and back again when it comes out (0 = one of the blank ones). */
+static int64_t venc_in(osession *s, int64_t pts) {
+    if (!s->blank) s->v_sent = pts + 1;
+    int64_t by = s->pad;
+    for (int i = 0; i < s->nskip; i++) by += s->skip[i].to - s->skip[i].from;
+    return pts + by;
+}
+static int venc_out(osession *s, AVPacket *p) {
+    int64_t by = s->pad;
+    for (int i = 0; i < s->nskip && p->pts >= s->skip[i].from; i++) {
+        if (p->pts < s->skip[i].to) { s->blank_out = i == s->nskip - 1; return 0; }
+        by += s->skip[i].to - s->skip[i].from;
+    }
+    p->pts -= by;
+    if (p->dts != AV_NOPTS_VALUE) p->dts -= by;
+    s->v_came = p->pts + 1;
+    return 1;
+}
+static void venc_new(osession *s) { s->v_sent = s->v_came = s->pad = 0; s->nskip = 0; }      /* another encoder */
+
 static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStream *st) {
     AVPacket *pkt = av_packet_alloc();
     int ret = 0;
@@ -2595,6 +2723,7 @@ static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStrea
         }
         if (ret < 0) break;
         if (enc == s->venc && pkt->pts == WAY_FIRST_PTS) { av_packet_unref(pkt); continue; }
+        if (enc == s->venc && pkt->pts != AV_NOPTS_VALUE && !venc_out(s, pkt)) { av_packet_unref(pkt); continue; }
         if (enc == s->venc) insert_cc(o, s, pkt);      /* 3.0.2 (#143): off = returns at once */
         if (enc == s->venc && pkt->pts != AV_NOPTS_VALUE) {      // no B-frames: pictures come out in order, one per tick
             pthread_mutex_lock(&o->lock);
@@ -2813,7 +2942,7 @@ static void cfdict_set_int(CFMutableDictionaryRef d, CFStringRef k, int v) {
 
 static int yuv_setup(osession *s, int w, int h) {
     if (s->xfer && s->yuv_pool) return 0;
-    OSType fmt = s->venc->sw_pix_fmt == AV_PIX_FMT_UYVY422 ? kCVPixelFormatType_422YpCbCr8
+    OSType fmt = s->venc->sw_pix_fmt == AV_PIX_FMT_P216 ? kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange
                                                            : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
     CFMutableDictionaryRef attrs = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks,
                                                              &kCFTypeDictionaryValueCallBacks);
@@ -2837,7 +2966,7 @@ static int yuv_setup(osession *s, int w, int h) {
     return 0;
 }
 
-/* BGRA IOSurface → pooled NV12 (or 2vuy) IOSurface on the GPU. Returns a +1 buffer or NULL. */
+/* BGRA IOSurface → pooled NV12 (or sv22) IOSurface. Returns a +1 buffer or NULL. */
 static CVPixelBufferRef yuv_convert(osession *s, CVPixelBufferRef src) {
     if (yuv_setup(s, s->venc->width, s->venc->height) < 0) return NULL;
     CVPixelBufferRef dst = NULL;
@@ -2881,7 +3010,7 @@ static int encode_video_pb(mc_output *o, osession *s, void *pb, int64_t pts) {
         f->colorspace = AVCOL_SPC_BT709;
         f->color_primaries = AVCOL_PRI_BT709;
         f->color_trc = AVCOL_TRC_BT709;
-        f->pts = pts;
+        f->pts = venc_in(s, pts);
         if (s->force_key) {   // split point: VideoToolbox maps this to kVTEncodeFrameOptionKey_ForceKeyFrame
             f->pict_type = AV_PICTURE_TYPE_I;
             s->force_key = 0;
@@ -2929,7 +3058,7 @@ static int encode_video(mc_output *o, osession *s, const uint8_t *bgra, int stri
     const uint8_t *src[4] = {bgra, NULL, NULL, NULL};
     int src_stride[4] = {stride, 0, 0, 0};
     sws_scale(s->sws, src, src_stride, 0, o->cfg.height, f->data, f->linesize);
-    f->pts = pts;
+    f->pts = venc_in(s, pts);
     if (s->force_key) {   // split point (libx264: IDR with the default closed GOP)
         f->pict_type = AV_PICTURE_TYPE_I;
         s->force_key = 0;
@@ -2938,6 +3067,62 @@ static int encode_video(mc_output *o, osession *s, const uint8_t *bgra, int stri
     av_frame_free(&f);
     if (ret < 0) return ret;
     return write_packets(o, s, s->venc, s->vst);
+}
+
+/* A pause: the last pictures come out of the encoder now, not with the next ones. It is neither closed nor opened for that (each time
+   macOS shares its video engines out anew, for every output). What VideoToolbox has done waits in libavcodec, which hands out one packet
+   per picture: so blank ones go in, write_packets leaves them out, and the next real picture is a keyframe. */
+static int venc_push_out(mc_output *o, osession *s) {
+    if (!s->venc || s->v_came >= s->v_sent) return 0;
+    int w = o->cfg.width, h = o->cfg.height, ret = 0, n = 0;
+    void *pb = NULL; uint8_t *black = NULL;
+#ifdef __APPLE__
+    if (strstr(s->venc->codec->name, "videotoolbox")) {      /* the session is the third field of its private data (qc_note_encoder) */
+        const struct { const void *cls; enum AVCodecID codec; VTCompressionSessionRef session; } *v = s->venc->priv_data;
+        if (avcodec_version() >> 16 == LIBAVCODEC_VERSION_MAJOR && v && v->codec == s->venc->codec_id && v->session && CFGetTypeID(v->session) == VTCompressionSessionGetTypeID())
+            VTCompressionSessionCompleteFrames(v->session, kCMTimeInvalid);
+        else mc_sleep_us(20000);
+    }
+    if (o->cfg.pixelbuffer_input) {
+        CFDictionaryRef none = CFDictionaryCreate(NULL, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        const void *k[] = {kCVPixelBufferIOSurfacePropertiesKey}, *a[] = {none};
+        CFDictionaryRef attrs = CFDictionaryCreate(NULL, k, a, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CVPixelBufferRef b = NULL;
+        CVReturn cr = CVPixelBufferCreate(NULL, (size_t)w, (size_t)h, kCVPixelFormatType_32BGRA, attrs, &b);
+        CFRelease(attrs); CFRelease(none);
+        if (cr != kCVReturnSuccess || !b) return 0;
+        if (CVPixelBufferLockBaseAddress(b, 0) == kCVReturnSuccess) {
+            memset(CVPixelBufferGetBaseAddress(b), 0, CVPixelBufferGetBytesPerRow(b) * CVPixelBufferGetHeight(b));
+            CVPixelBufferUnlockBaseAddress(b, 0);
+        }
+        pb = b;
+    }
+#endif
+    if (!pb && (o->cfg.pixelbuffer_input || !(black = (uint8_t *)calloc((size_t)w * h, 4)))) return 0;
+    if (s->nskip == 8) {                 /* the oldest is long out */
+        s->pad += s->skip[0].to - s->skip[0].from;
+        memmove(s->skip, s->skip + 1, 7 * sizeof(s->skip[0]));
+        s->nskip = 7;
+    }
+    int64_t at = venc_in(s, s->v_sent - 1) + 1;
+    int i = s->nskip++;
+    s->skip[i].from = s->skip[i].to = at;
+    s->blank = 1; s->blank_out = 0; s->force_key = 0;
+    /* one that has come out itself has no real one before it any more; 64: a software encoder holds that many */
+    while (ret >= 0 && n < 64 && s->v_came < s->v_sent && !(s->blank_out && n > 1) && !atomic_load(&o->stop)) {
+        s->blank_out = 0;
+        s->skip[i].to = at + n + 1;
+        int64_t p = s->v_sent - 1;       /* venc_in adds what this row has already, this one too: at + n */
+        n++;
+#ifdef __APPLE__
+        if (pb) { CFRetain((CFTypeRef)pb); ret = encode_video_pb(o, s, pb, p); } else
+#endif
+        ret = encode_video(o, s, black, w * 4, p);
+    }
+    s->blank = 0; s->force_key = 1;
+    if (pb) pb_release(pb);
+    free(black);
+    return ret;
 }
 
 static int encode_audio_to(mc_output *o, osession *s, AVCodecContext *enc, AVStream *st, int64_t *ppts,
@@ -3045,6 +3230,7 @@ struct mc_share {
     int64_t base, pushed, taken;         /* tick of pts 0 / newest handed over / newest the encoder got */
     int64_t key_tick, last_key;          /* the first picture from this tick on becomes a keyframe / the last one asked for */
     int64_t want, last_push_us;          /* somebody waits for everything up to here */
+    int64_t ease;                        /* a pause: up to here it is brought out if no more pictures come, and the encoder stays open */
     struct { int64_t tick; uint64_t id; } ids[SHARE_IDS];
     struct { void *pb; int64_t tick; int key; } kept[SHARE_KEEP];     /* taken, packet not out yet; the encoder has the first k_sent */
     int k_head, k_n, k_sent;
@@ -3225,8 +3411,9 @@ static void share_fan(mc_share *sh, int gen, const AVPacket *pkt) {         /* f
         mc_output *o = sh->mem[i];
         pthread_mutex_lock(&o->lock);
         /* One whose picture is reshaped is some pictures behind the others: what it will begin with is kept until it gets there. */
-        int from = o->need_sync ? o->sh_key != SHARE_NONE && tick >= o->sh_key : tick >= o->base_tick;
+        int from = o->need_sync ? o->sh_key != SHARE_NONE && tick >= o->sh_key : tick >= o->base_tick && !cut_has(o, tick);
         if (o->accepting && from && tick < o->sh_end) {
+            if (o->cut_key && cut_over(o, tick)) { o->pk_wait = 1; o->cut_key = 0; }      /* after a pause it goes on with the keyframe ordered for it */
             pk_add(o, pkt, tick);
             pthread_cond_signal(&o->cond);
         }
@@ -3250,6 +3437,7 @@ static void share_wake(mc_share *sh) {
 static void share_close(share_run *r) {  /* the encoder only */
     if (r->es.vbsf) av_bsf_free(&r->es.vbsf);
     if (r->es.venc) avcodec_free_context(&r->es.venc);
+    venc_new(&r->es);
 }
 static void share_shut(share_run *r) {
     share_close(r);
@@ -3344,6 +3532,12 @@ static int share_flush_due(mc_share *sh) {
     int64_t idle = 3000000LL * sh->e->cfg.fps_den / sh->e->cfg.fps_num;
     return atomic_load(&sh->n) <= 1 || mc_now_us() - sh->last_push_us > (idle > 100000 ? idle : 100000);
 }
+/* e->lock held. Every output on it is paused: nothing comes that would push out the last pictures. */
+static int share_ease_due(mc_share *sh) {
+    if (sh->ease == SHARE_NONE) return 0;
+    if (sh->ease <= atomic_load(&sh->out_tick)) { sh->ease = SHARE_NONE; return 0; }
+    return mc_now_us() - sh->last_push_us > 100000;
+}
 static void share_free(mc_share *sh) {
     mc_output *e = sh->e;
     free(sh->run);                       /* its thread never ran */
@@ -3370,6 +3564,20 @@ static void *share_main(void *arg) {
     while (!atomic_load(&e->stop) && sh->gen == r->es.sh_gen) {
         if (atomic_load(&sh->state) == SHARE_DEAD) { share_wait(&e->cond, &e->lock, 100); continue; }     /* share_next takes the rest */
         if (sh->k_sent == sh->k_n && e->vq_count == 0) {
+            if (!share_flush_due(sh) && r->es.venc && share_ease_due(sh)) {
+                sh->ease = SHARE_NONE;   /* once */
+                pthread_mutex_unlock(&e->lock);
+                int mine = share_busy(r, 1, 0), ret = 0;
+                if (mine) {
+                    ret = venc_push_out(e, &r->es);
+                    if (ret < 0) share_shut(r);
+                    mine = share_busy(r, 0, 0);
+                }
+                pthread_mutex_lock(&e->lock);
+                if (!mine) break;
+                if (ret < 0) share_again(sh);
+                continue;
+            }
             if (!share_flush_due(sh)) { share_wait(&e->cond, &e->lock, sh->want > atomic_load(&sh->out_tick) ? 10 : 100); continue; }
             int64_t upto = sh->pushed;
             pthread_mutex_unlock(&e->lock);
@@ -3511,12 +3719,87 @@ static int64_t share_ask_key(mc_output *o, int64_t tick) {
 static int64_t share_drops(mc_output *o, int64_t *busy) {
     *busy = 0;
     if (!o->sh || o->need_sync) return 0;
+    if (o->cut_wait) { *busy = o->sh_pl; return o->sh_pd; }      /* paused: what the others lose now is not missing here */
     pthread_mutex_lock(&o->sh->e->lock);
     int64_t d = o->sh->e->stats.frames_dropped - o->sh_d0;
     *busy = o->sh->e->stats.lost_encode - o->sh_l0;
     pthread_mutex_unlock(&o->sh->e->lock);
     return d;
 }
+
+/* -- pause: the output's lock is held -- */
+#define CUT_SLACK 8               /* samples: the sound of a tick is rounded */
+static int cut_begin(mc_output *o) {
+    if (o->ncut && o->cuts[o->ncut - 1].to == INT64_MAX) return 0;      /* paused again before the first picture came: the same pause */
+    if (o->ncut == o->cutcap) {
+        int cap = o->cutcap ? o->cutcap * 2 : 16;
+        rec_cut *n = (rec_cut *)realloc(o->cuts, (size_t)cap * sizeof(*n));
+        if (!n) return -1;
+        o->cuts = n; o->cutcap = cap;
+    }
+    int64_t sum = o->ncut ? o->cuts[o->ncut - 1].sum : 0, p = o->c_in + 1, busy;
+    if (o->ncut && o->cuts[o->ncut - 1].to > p) p = o->cuts[o->ncut - 1].to;
+    while (cut_sound(o, p - o->base_tick - sum) + CUT_SLACK < o->a_in) p++;        /* its sound is there already: the picture too */
+    if (!o->cut_wait) { o->sh_pd = share_drops(o, &busy); o->sh_pl = busy; }
+    int64_t end = cut_sound(o, p - o->base_tick - sum);
+    o->cuts[o->ncut++] = (rec_cut){ p, INT64_MAX, sum, end > o->a_in ? end : o->a_in, 0 };
+    o->cut_wait = o->cut_key = o->cut_save = 1;
+    mc_cc608_mark(o->cc);
+    if (o->sh) {
+        pthread_mutex_lock(&o->sh->e->lock);
+        if (o->c_in > o->sh->ease) o->sh->ease = o->c_in;
+        pthread_mutex_unlock(&o->sh->e->lock);
+    }
+    pthread_cond_signal(&o->cond);
+    if (o->sh_cut >= p) o->sh_cut = -1;                                  /* a split waits for the first picture after it */
+    while (o->pk_n > 0 && o->pk[(o->pk_head + o->pk_n - 1) % o->pk_cap].tick >= p) {      /* another output was ahead */
+        pk_ent *k = &o->pk[(o->pk_head + --o->pk_n) % o->pk_cap];
+        o->pk_bytes -= k->p->size;
+        atomic_fetch_sub(&g_waiting, k->p->size);
+        av_packet_free(&k->p);
+    }
+    return 0;
+}
+/* Paused, and everything handed over before has been written or, with an encoder of its own, sent to it. */
+static int cut_due(mc_output *o) {
+    return o->cut_save && o->cut_wait && !o->need_sync && !o->sh_back && o->vq_count == 0
+        && (!o->sh || (!atomic_load(&o->sh_leave) && atomic_load(&o->sh->out_tick) >= o->c_in && !pk_ready(o)));
+}
+/* Every picture handed over goes through here first. 1 = it is not recorded. */
+static int cut_gate(mc_output *o, int64_t tick) {
+    if (!o->cut_wait && !atomic_load(&o->paused)) return 0;
+    if (o->need_sync) return atomic_load(&o->paused);                    /* paused before it began: it begins when it goes on */
+    if (!o->ncut) return 0;
+    rec_cut *c = &o->cuts[o->ncut - 1];
+    if (!atomic_load(&o->paused) && c->to == INT64_MAX) {
+        int64_t k = tick > c->from ? tick : c->from;
+        while (cut_sound(o, k - o->base_tick) + CUT_SLACK < o->a_seen) k++;
+        if (o->sh && !atomic_load(&o->sh_leave) && !share_bad(o->sh)) {  /* as one that joins: it goes on with the shared encoder's next keyframe */
+            pthread_mutex_lock(&o->sh->e->lock);
+            k = share_key(o->sh, k, 1);
+            pthread_mutex_unlock(&o->sh->e->lock);
+        }
+        if (k != SHARE_NONE) {
+            c->to = k;
+            c->sum += k - c->from;
+            c->a_from = cut_sound(o, k - o->base_tick);
+        }
+    }
+    if (tick < c->from) return cut_has(o, tick);
+    if (tick < c->to) return 1;
+    o->c_unpushed += o_pts(o, c->to) - 1 - o_pts(o, o->c_in);
+    o->c_in = c->to - 1;
+    o->cut_wait = 0;
+    if (o->sh) {
+        mc_output *e = o->sh->e;
+        pthread_mutex_lock(&e->lock);
+        o->sh_d0 = e->stats.frames_dropped - o->sh_pd; o->sh_l0 = e->stats.lost_encode - o->sh_pl;
+        pthread_mutex_unlock(&e->lock);
+    }
+    o->sh_skip = 0;
+    return 0;
+}
+
 /* mc_output_push_pixelbuffer, the output's lock is held and it accepts pictures. 0 = from this picture on it goes its own way. */
 static int share_push(mc_output *o, void *pb, int64_t tick, uint64_t id) {
 #ifdef __APPLE__
@@ -3533,10 +3816,11 @@ static int share_push(mc_output *o, void *pb, int64_t tick, uint64_t id) {
     }
     if (!o->need_sync)
         for (int64_t t = tick - o->c_in > SHARE_IDS ? tick - SHARE_IDS : o->c_in + 1; t < tick; t++) {
+            if (cut_has(o, t)) continue;
             if (sh->ids[t & (SHARE_IDS - 1)].tick != t) o->c_unpushed++;
             else if (o->sh_skip > 0) { o->sh_skip--; o->c_skipped--; }     /* another output handed that one over: it is not missing */
         }
-    if (!o->need_sync && tick - o->c_in > SHARE_IDS) o->c_unpushed += tick - o->c_in - SHARE_IDS - 1;
+    if (!o->need_sync && tick - o->c_in > SHARE_IDS) o->c_unpushed += o_pts(o, tick - SHARE_IDS) - o_pts(o, o->c_in) - 1;
     o->sh_skip = 0;
     o->c_in = tick;
     if (o->need_sync) {
@@ -3659,8 +3943,14 @@ static void *share_next(mc_output *o, int64_t *tick) {
     if (pb) CFRetain((CFTypeRef)pb);
 #endif
     pthread_mutex_unlock(&e->lock);
-    if (pb) o->sh_got = *tick;
-    return pb;
+    if (!pb) return NULL;
+    o->sh_got = *tick;
+    pthread_mutex_lock(&o->lock);
+    int out = cut_has(o, *tick);         /* it came while this one was paused */
+    pthread_mutex_unlock(&o->lock);
+    if (!out) return pb;
+    pb_release(pb);
+    return share_next(o, tick);
 }
 /* Output thread. No more pictures to it, no more packets from it. The caller still has to share_release what it returns. */
 static mc_share *share_part(mc_output *o) {
@@ -3701,7 +3991,7 @@ static mc_share *share_new(mc_output *o, int gh) {
     sh->refs = 1;
     sh->key = strdup(o->cfg.share_key);
     sh->par = avcodec_parameters_alloc();
-    sh->pushed = sh->taken = sh->key_tick = sh->last_key = sh->want = SHARE_NONE;
+    sh->pushed = sh->taken = sh->key_tick = sh->last_key = sh->want = sh->ease = SHARE_NONE;
     for (int i = 0; i < SHARE_IDS; i++) sh->ids[i].tick = SHARE_NONE;
     atomic_init(&sh->out_tick, SHARE_NONE);
     atomic_init(&sh->fan_tick, SHARE_NONE);
@@ -3851,13 +4141,13 @@ static int share_lost(mc_output *o) { return o->sh && (atomic_load(&o->sh_leave)
 static int64_t late_for(int64_t us) { return us < 200000 ? 0 : us - 200000; }      /* 0.2 s: as ever. It can be more than the delay: then it was due by now, and pk_stands sees how long ago */
 static int share_write(mc_output *o, osession *s, pk_ent *k) {
     AVPacket *p = k->p;
-    int64_t pts = k->tick - o->base_tick, by = pts - p->pts;
+    pthread_mutex_lock(&o->lock);
+    int64_t pts = o_pts(o, k->tick), by = pts - p->pts;
     p->pts = pts;
     if (p->dts != AV_NOPTS_VALUE) p->dts += by;
-    pthread_mutex_lock(&o->lock);
     if (pts > o->c_out + 1) o->c_hole += pts - o->c_out - 1;
     if (pts > o->c_out) o->c_out = pts;
-    int64_t behind = o->c_in - k->tick;
+    int64_t behind = o_pts(o, o->c_in) - pts;
     pthread_mutex_unlock(&o->lock);
     o->t_mux_now = 0;
     o->late_us = late_for(av_rescale(behind, 1000000LL * o->cfg.fps_den, o->cfg.fps_num));
@@ -3978,7 +4268,9 @@ static int share_leave(mc_output *o, osession *s) {
     }
     if (rest && ret >= 0) {              /* first the pictures the shared encoder still owes, then its own queue */
         o->sh_back = sh;
-        o->sh_got = o->base_tick + o->c_out;
+        pthread_mutex_lock(&o->lock);
+        o->sh_got = o_tick(o, o->c_out);
+        pthread_mutex_unlock(&o->lock);
         atomic_store(&o->way_us, mc_now_us());       /* give_way: that is not too much work for the engine */
     } else share_release(sh);
     return ret;
@@ -4062,7 +4354,10 @@ static int split_begin(mc_output *o, osession *s, const char *path, int64_t cut_
             mirror_open(o, n);
         }
     }
-    n->tc = clock_frame(o, o->base_tick + cut_v); n->timed = 1;
+    pthread_mutex_lock(&o->lock);
+    int64_t from = o_tick(o, cut_v);
+    pthread_mutex_unlock(&o->lock);
+    n->tc = clock_frame(o, from); n->timed = 1; n->v_off = cut_v;
     if (s->w) wq_hand_over(o, n);
     // Swap: n becomes the old file (muxer + its audio encoders), s continues with the new file.
 #define SWAPF(f) do { __typeof__(s->f) t_ = s->f; s->f = n->f; n->f = t_; } while (0)
@@ -4070,7 +4365,7 @@ static int split_begin(mc_output *o, osession *s, const char *path, int64_t cut_
     for (int i = 0; i < MC_MAX_XTRACKS; i++) { SWAPF(xenc[i]); SWAPF(xst[i]); SWAPF(xpts[i]); }
     for (size_t i = 0; i < sizeof(s->last_dts) / sizeof(s->last_dts[0]); i++) SWAPF(last_dts[i]);
     SWAPF(path); SWAPF(good); SWAPF(base_us); SWAPF(moc); SWAPF(mpath); SWAPF(m_good); SWAPF(ck_us); SWAPF(w);
-    SWAPF(tc); SWAPF(timed); SWAPF(dump_off_us);
+    SWAPF(tc); SWAPF(timed); SWAPF(dump_off_us); SWAPF(heard);
 #undef SWAPF
     keep_clear(s);    // kept packets belonged to the old file
     n->is_prev = 1;
@@ -4107,6 +4402,24 @@ static int split_begin(mc_output *o, osession *s, const char *path, int64_t cut_
     return 0;
 }
 
+/* A recording ends: the last sound, less than one packet (21 ms) of it. Only the last packet may be short, so this comes right before the end. */
+static void sound_rest(mc_output *o, osession *s) {
+    if (s->prev || !s->aenc || !s->achunk) return;
+    pthread_mutex_lock(&o->lock);
+    int got = !o->need_sync && o->afifo.count > 0 && o->afifo.count < s->achunk_frames ? mc_afifo_read(&o->afifo, s->achunk, (int)o->afifo.count) : 0;
+    for (int i = 0; i < o->nx && got > 0; i++) {
+        float *dst = s->xchunk + (size_t)i * s->achunk_frames * 2;
+        int gx = mc_afifo_read(&o->xfifo[i], dst, got);
+        if (gx < got) memset(dst + gx * 2, 0, (size_t)(got - gx) * 2 * sizeof(float));
+    }
+    pthread_mutex_unlock(&o->lock);
+    if (got <= 0) return;
+    int ret = encode_audio_to(o, s, s->aenc, s->ast, &s->audio_pts, s->achunk, got);
+    for (int i = 0; i < o->nx && ret >= 0; i++)
+        ret = encode_audio_to(o, s, s->xenc[i], s->xst[i], &s->xpts[i], s->xchunk + (size_t)i * s->achunk_frames * 2, got);
+    s->atl += got;
+}
+
 /* The old file's audio reached the cut: flush its encoders (the last frame may have been short). */
 static void split_finish_audio(mc_output *o, osession *s) {
     osession *p = s->prev;
@@ -4124,7 +4437,7 @@ static void split_finish_audio(mc_output *o, osession *s) {
 /* A split's old file, everything written: closes it. */
 static void old_free(mc_output *o, osession *p) {
     if (p->w) { wq_add(o, p->w, WQ_CLOSE, NULL); p->w = NULL; avformat_free_context(p->oc); p->oc = NULL; }
-    if (p->oc) job_put(o, p->path, p->oc, file_clock(o, p->tc, p->base_us));
+    if (p->oc) job_put(o, p->path, p->oc, file_clock(o, p->tc, p->base_us, p->v_off));
     if (p->moc) job_put(o, p->mpath, p->moc, p->tc);          // its backup file
     p->oc = p->moc = NULL;
     free(p->path);
@@ -4300,7 +4613,7 @@ static void *output_thread(void *arg) {
             pthread_mutex_lock(&o->lock);
             if (o->sh_catch && !back && (o->vq_count <= 1 || mc_now_us() - o->sh_catch > 5000000)) o->sh_catch = 0;
             while (left >= 0 && !back && !atomic_load(&o->stop) && o->vq_count == 0 && (o->afifo.count < s.achunk_frames || held) && !pk_ready(o)
-                   && !share_lost(o) && !(o->sh_cut >= 0 && o->c_in >= o->sh_cut)) {
+                   && !share_lost(o) && !(o->sh_cut >= 0 && o->c_in >= o->sh_cut) && !cut_due(o)) {
                 idle = 1;
                 struct timespec ts;
                 clock_gettime(CLOCK_REALTIME, &ts);
@@ -4319,10 +4632,12 @@ static void *output_thread(void *arg) {
             int have_bgra = 0;
             if (back) {
                 pb = back;
-                pts = back_tick - o->base_tick;
+                pts = o_pts(o, back_tick);
+                if (o->cut_key && cut_over(o, back_tick)) { s.force_key = 1; o->cut_key = 0; mc_cc608_skip(o->cc); }
             } else if (have_video) {
                 vslot *v = &o->vq[o->vq_head];
-                pts = v->tick - o->base_tick;
+                pts = o_pts(o, v->tick);
+                if (o->cut_key && cut_over(o, v->tick)) { s.force_key = 1; o->cut_key = 0; mc_cc608_skip(o->cc); }      /* the first one after a pause */
                 int64_t waited = mc_now_us() - v->pushed_us;
                 if (idle && waited > o->t_wake_max) o->t_wake_max = waited;
                 if (v->pb) {
@@ -4353,12 +4668,13 @@ static void *output_thread(void *arg) {
             }
             pk_ent pk = { 0 };
             int cut_now = 0;
-            int64_t cut = -1;
+            int64_t cut = -1, cut_at = 0;           /* its tick, its picture in the recording */
             if (o->sh && !o->need_sync) {
                 /* A split has to be a keyframe of the shared encoder: it is ordered a few pictures ahead, and the sound stops there until
                    that picture has been handed over. Then the files are cut on it as below. */
-                if (s.split_pending && !s.prev && !atomic_load(&o->sh_leave) && o->sh_cut < 0) o->sh_cut = share_ask_key(o, o->c_in + 3);
+                if (s.split_pending && !s.prev && !atomic_load(&o->sh_leave) && o->sh_cut < 0 && !o->cut_wait) o->sh_cut = share_ask_key(o, o->c_in + 3);
                 cut = o->sh_cut;
+                if (cut >= 0) cut_at = o_pts(o, cut);
                 if (cut >= 0 && o->c_in >= cut) { cut_now = 1; o->sh_cut = -1; }
                 if (pk_ready(o)) pk = pk_pop(o);
             }
@@ -4375,14 +4691,14 @@ static void *output_thread(void *arg) {
                 char *path = s.split_pending;
                 s.split_pending = NULL;
                 atomic_store(&o->disk_us, mc_now_us());
-                if (split_begin(o, &s, path, cut - base) < 0)
+                if (split_begin(o, &s, path, cut_at) < 0)
                     ostatus(o, MC_STATE_RUNNING, "다음 녹화 파일을 열 수 없어 현재 파일에 계속 녹화 중");
                 atomic_store(&o->disk_us, mc_now_us());
                 free(path);
                 atomic_store(&o->spill_busy, 0);
             }
             if (pk.p) ret = share_write(o, &s, &pk);
-            int64_t hold = cut >= 0 && !cut_now && o->sh && !stopping && s.split_pending ? av_rescale(cut - base, (int64_t)MC_AUDIO_RATE * o->cfg.fps_den, o->cfg.fps_num) : -1;
+            int64_t hold = cut >= 0 && !cut_now && o->sh && !stopping && s.split_pending ? cut_sound(o, cut_at) : -1;
             held = 0;
             if (ret >= 0 && have_video && (pb || have_bgra) && s.split_pending && !s.prev) {
                 // Cut on this frame unless the audio already went past its instant (then the old file
@@ -4440,7 +4756,7 @@ static void *output_thread(void *arg) {
                 }
                 if (hold >= 0 && as == &s && hold - s.atl < want) { want = 0; held = 1; }
                 /* with a broadcast delay sound and picture go on in the order they are due: no sound past the next picture that waits */
-                if (o->sh && o->cfg.delay_ms > 0 && o->pk_n > 2 && pk_ready(o) && av_rescale(o->pk[o->pk_head].tick - o->base_tick, (int64_t)MC_AUDIO_RATE * o->cfg.fps_den, o->cfg.fps_num) - s.atl < want) want = 0;
+                if (o->sh && o->cfg.delay_ms > 0 && o->pk_n > 2 && pk_ready(o) && cut_sound(o, o_pts(o, o->pk[o->pk_head].tick)) - s.atl < want) want = 0;
                 if (want > 0 && o->afifo.count >= want) {
                     got = mc_afifo_read(&o->afifo, s.achunk, want);
                     for (int i = 0; i < o->nx; i++) {
@@ -4465,6 +4781,16 @@ static void *output_thread(void *arg) {
             }
             o->late_us = 0;
             if (s.prev) split_finish(o, &s, 0);
+            if (ret >= 0) {                      /* a pause can be long, and the Mac can fail in it: what was recorded is in the file now */
+                pthread_mutex_lock(&o->lock);
+                int due = cut_due(o);
+                if (due) o->cut_save = 0;
+                pthread_mutex_unlock(&o->lock);
+                if (due && !stopping) {
+                    ret = venc_push_out(o, &s);
+                    if (ret >= 0 && !(o->cfg.delay_ms > 0 && !o->delay_off)) ret = s.w ? wq_add(o, s.w, WQ_SAVE, NULL) : file_save(o, &s);
+                }
+            }
             if (ret < 0) {
                 char e[128];
                 av_strerror(ret, e, sizeof(e));
@@ -4488,7 +4814,9 @@ static void *output_thread(void *arg) {
                 int64_t t = 0; void *pb;
                 int ret = share_leave(o, &s);
                 while (ret >= 0 && o->sh_back && (pb = share_next(o, &t))) {
-                    t -= o->base_tick;
+                    pthread_mutex_lock(&o->lock);
+                    t = o_pts(o, t);
+                    pthread_mutex_unlock(&o->lock);
                     if (s.prev && fed < s.cut_v && t >= s.cut_v) s.force_key = 1;
                     fed = t;
                     ret = encode_video_pb(o, &s, pb, t);
@@ -4502,9 +4830,10 @@ static void *output_thread(void *arg) {
         o->sh_catch = 0;
         pthread_mutex_unlock(&o->lock);
         if (!failed) {
+            if (!o->is_network) sound_rest(o, &s);
             flush_encoders(o, &s);
             pthread_mutex_lock(&o->lock);
-            int64_t tail = !o->need_sync && !o->is_network ? o->c_in - o->base_tick - o->c_out : 0;
+            int64_t tail = !o->need_sync && !o->is_network ? o_pts(o, o->c_in) - o->c_out : 0;
             if (tail > 0) o->c_hole += tail;
             pthread_mutex_unlock(&o->lock);
             if (tail > 0) fprintf(stderr, "mc_output: %lld picture(s) missing at the end of %s\n", (long long)tail, o->url);
@@ -4579,6 +4908,7 @@ mc_output *mc_output_open(const mc_output_config *cfg, mc_status_cb status_cb, v
     pthread_cond_init(&o->w_room, NULL);
     pthread_mutex_init(&o->lock, NULL);
     pthread_mutex_init(&o->srt_lock, NULL);
+    pthread_mutex_init(&o->tap_lock, NULL);
     pthread_mutex_init(&o->j_lock, NULL);
     pthread_cond_init(&o->j_cond, NULL);
     pthread_cond_init(&o->cond, NULL);
@@ -4617,7 +4947,8 @@ void mc_output_push_video(mc_output *o, const uint8_t *bgra, int stride, int64_t
         pthread_mutex_unlock(&o->lock);
         return;
     }
-    if (!o->need_sync && tick > o->c_in + 1) o->c_unpushed += tick - o->c_in - 1;
+    if (cut_gate(o, tick)) { pthread_mutex_unlock(&o->lock); return; }
+    if (!o->need_sync && tick > o->c_in + 1) o->c_unpushed += o_pts(o, tick) - o_pts(o, o->c_in) - 1;
     o->c_in = tick;
     if (o->need_sync) {
         o->need_sync = 0;
@@ -4664,11 +4995,12 @@ void mc_output_push_pixelbuffer_id(mc_output *o, void *pixel_buffer, int64_t tic
         pthread_mutex_unlock(&o->lock);
         return;
     }
+    if (cut_gate(o, tick)) { pthread_mutex_unlock(&o->lock); return; }
     if (o->sh && !atomic_load(&o->sh_leave) && share_push(o, pixel_buffer, tick, id)) {
         pthread_mutex_unlock(&o->lock);
         return;
     }
-    if (!o->need_sync && tick > o->c_in + 1) o->c_unpushed += tick - o->c_in - 1;
+    if (!o->need_sync && tick > o->c_in + 1) o->c_unpushed += o_pts(o, tick) - o_pts(o, o->c_in) - 1;
     o->c_in = tick;
     if (o->need_sync) {
         o->need_sync = 0;
@@ -4705,7 +5037,7 @@ void mc_output_push_pixelbuffer_id(mc_output *o, void *pixel_buffer, int64_t tic
 void mc_output_skipped(mc_output *o) {
     if (!o) return;
     pthread_mutex_lock(&o->lock);
-    if (o->accepting && !o->need_sync) { o->c_skipped++; if (o->sh) o->sh_skip++; }
+    if (o->accepting && !o->need_sync && !o->cut_wait) { o->c_skipped++; if (o->sh) o->sh_skip++; }
     pthread_mutex_unlock(&o->lock);
 }
 
@@ -4713,23 +5045,56 @@ void mc_output_push_audio(mc_output *o, const float *stereo, int frames) {
     mc_output_push_audio_tracks(o, stereo, NULL, 0, frames);
 }
 
+/* Lock held: `frames` of what was offered, from sample `at` on. */
+static void sound_in(mc_output *o, const float *stereo, const float *const *extra, int nextra, int at, int frames) {
+    int64_t over = mc_afifo_write(&o->afifo, stereo + (size_t)at * 2, frames);
+    o->audio_dropped += over; o->stats.audio_lost += over;
+    for (int i = 0; i < o->nx; i++) {
+        if (extra && i < nextra && extra[i]) mc_afifo_write(&o->xfifo[i], extra[i] + (size_t)at * 2, frames);
+        else {
+            float z[512];
+            memset(z, 0, sizeof(z));
+            for (int left = frames; left > 0; left -= 256) mc_afifo_write(&o->xfifo[i], z, left > 256 ? 256 : left);
+        }
+    }
+    o->a_in += frames;
+}
+
 void mc_output_push_audio_tracks(mc_output *o, const float *stereo, const float *const *extra, int nextra, int frames) {
     if (!o || !stereo || frames <= 0) return;
     pthread_mutex_lock(&o->lock);
     if (o->accepting && !o->need_sync) {
-        int64_t over = mc_afifo_write(&o->afifo, stereo, frames);
-        o->audio_dropped += over; o->stats.audio_lost += over;
-        for (int i = 0; i < o->nx; i++) {
-            if (extra && i < nextra && extra[i]) mc_afifo_write(&o->xfifo[i], extra[i], frames);
-            else {
-                float z[512];
-                memset(z, 0, sizeof(z));
-                for (int left = frames; left > 0; left -= 256) mc_afifo_write(&o->xfifo[i], z, left > 256 ? 256 : left);
+        /* A pause leaves out exactly the sound of the pictures it leaves out: each time counted from the beginning, so nothing adds up. */
+        for (int at = 0; at < frames;) {
+            int n = frames - at, take = 1;
+            if (o->a_cut < o->ncut) {
+                const rec_cut *c = &o->cuts[o->a_cut];
+                if (o->a_in < c->a_end) { if (n > c->a_end - o->a_in) n = (int)(c->a_end - o->a_in); }
+                else if (c->to == INT64_MAX) take = 0;
+                else if (o->a_seen < c->a_from) { take = 0; if (n > c->a_from - o->a_seen) n = (int)(c->a_from - o->a_seen); }
+                else { o->a_cut++; continue; }
             }
+            if (take) sound_in(o, stereo, extra, nextra, at, n);
+            o->a_seen += n;
+            at += n;
         }
         pthread_cond_signal(&o->cond);
     }
     pthread_mutex_unlock(&o->lock);
+}
+
+int mc_output_pause(mc_output *o, int on) {
+    if (!o || o->is_network || o->cfg.packet_cb) return -1;
+    int r = 0;
+    pthread_mutex_lock(&o->lock);
+    if (!on) atomic_store(&o->paused, 0);        /* the next picture handed over decides where it goes on (cut_gate) */
+    else if (!atomic_load(&o->paused)) {
+        if (!o->accepting || o->need_sync) { o->sh_key = SHARE_NONE; o->cut_first = 1; }       /* it has not begun */
+        else r = cut_begin(o);
+        if (r == 0) atomic_store(&o->paused, 1);
+    }
+    pthread_mutex_unlock(&o->lock);
+    return r;
 }
 
 /* Lock held. The holes seen in the output include what the queue dropped; until those get there, the queue's own count. */
@@ -4784,6 +5149,9 @@ void mc_output_get_stats(mc_output *o, mc_output_stats *st) {
     }
     st->frames_lost = lost_now(o);
     st->frames_unpushed = o->c_unpushed;
+    st->paused = atomic_load(&o->paused);
+    if (st->paused) st->kbps = 0;
+    st->frames_in = !o->was_up || o->need_sync ? 0 : o_pts(o, o->c_in) + 1;
     pthread_mutex_unlock(&o->lock);
     pthread_mutex_lock(&o->w_lock);
     st->write_waiting_bytes = o->w_bytes;
@@ -4843,6 +5211,7 @@ void mc_output_finish(mc_output *o, mc_output_stats *last) {
     for (int i = 0; i < MC_MAX_XTRACKS; i++) mc_afifo_free(&o->xfifo[i]);
     pthread_mutex_destroy(&o->lock);
     pthread_mutex_destroy(&o->srt_lock);
+    pthread_mutex_destroy(&o->tap_lock);
     pthread_cond_destroy(&o->cond);
     free(o->url);
     free(o->format);
@@ -4860,12 +5229,14 @@ void mc_output_finish(mc_output *o, mc_output_stats *last) {
     free(o->mirror_dir);
     free(o->spill_dir);
     free(o->backup_path);
+    free(o->cuts);
     mc_cc608_free(o->cc);      /* after the join: the output thread no longer reads it */
     free(o);
 }
 
 /* 3.0.2 (#143): closed captions. Same thread rules as push_video (the caller owns `o` until close). */
 int mc_output_push_cc(mc_output *o, const uint16_t *pairs, int n) {
+    if (o && o->cc && atomic_load(&o->paused)) return n;       /* captions of what is not recorded */
     return o && o->cc ? mc_cc608_push(o->cc, pairs, n) : 0;
 }
 

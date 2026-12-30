@@ -719,7 +719,7 @@ struct ReplayModule: View {
             HStack(spacing: 6) {
                 ModuleKey(title: replay.recording ? L("녹화 중지") : L("녹화 시작"), fill: replay.recording ? Theme.live : ReplayKey.neutral,
                           height: 26, size: 11) {
-                    if replay.recording { message = replay.clickStopRecording() } else { engine.clickStartReplay(at: .replayModule) { message = $0 } }
+                    if replay.recording { ShowLock.run(L("녹화 멈추기")) { if replay.recording { message = replay.clickStopRecording() } } } else { engine.clickStartReplay(at: .replayModule) { message = $0 } }
                 }
                 .encodeWarning(at: .replayModule, radius: 4)
                 ReplayLive { live in

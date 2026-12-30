@@ -22,4 +22,9 @@ int mc_cc608_dropped(mc_cc608 *c);
    Returns 1 when a caption pair went out, 0 for padding. */
 int mc_cc608_next(mc_cc608 *c, uint8_t out[3]);
 
+/* A pause of a recording. mark (producer): what waits now belongs before it. skip (the output thread, at the first picture after it):
+   what is still left of that is dropped, and the line that was on screen is taken off it. */
+void mc_cc608_mark(mc_cc608 *c);
+void mc_cc608_skip(mc_cc608 *c);
+
 #endif

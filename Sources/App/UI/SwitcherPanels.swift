@@ -945,6 +945,7 @@ struct RightClickCatcher: NSViewRepresentable {
         v.action = action
         return v
     }
+    func sizeThatFits(_ p: ProposedViewSize, nsView: RightClickView, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ v: RightClickView, context: Context) { v.action = action }
 
     final class RightClickView: NSView {
@@ -3274,11 +3275,11 @@ private struct TileHyperDeckStrip: View {
             }
             HStack(spacing: 3) {
                 stripButton(deck.recording ? "record.circle.fill" : "record.circle", deck.recording ? L("녹화 정지") : L("녹화"),
-                            active: deck.recording) { deck.recordToggle() }
-                stripButton("backward.end.fill", L("이전 클립")) { deck.step(-1) }
+                            active: deck.recording) { if deck.recording { ShowLock.run(L("녹화 멈추기")) { if deck.recording { deck.recordToggle() } } } else { deck.recordToggle() } }
+                stripButton("backward.end.fill", L("이전 클립")) { keepsRecording { deck.step(-1) } }
                 stripButton(deck.playing ? "pause.fill" : "play.fill", deck.playing ? L("일시정지") : L("재생"),
-                            active: deck.playing) { deck.playPause() }
-                stripButton("forward.end.fill", L("다음 클립")) { deck.step(1) }
+                            active: deck.playing) { keepsRecording { deck.playPause() } }
+                stripButton("forward.end.fill", L("다음 클립")) { keepsRecording { deck.step(1) } }
             }
             .disabled(!deck.connected)
             .opacity(deck.connected ? 1 : 0.4)
@@ -3287,6 +3288,9 @@ private struct TileHyperDeckStrip: View {
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(Theme.panel.opacity(0.9))
     }
+
+    /// 3.0.7: any of these ends a recording on the deck
+    private func keepsRecording(_ go: @escaping () -> Void) { if deck.recording { ShowLock.run(L("녹화 멈추기"), go) } else { go() } }
 
     private func stripButton(_ icon: String, _ help: String, active: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {

@@ -246,6 +246,9 @@ typedef struct {
     int rate_kbps;            // a stream whose line is too slow: what its encoder makes now instead of the set rate, 0 = the set rate
     int line_slow;            // 1 = a stream whose line takes less than its rate, or whose rate is still lowered for that
     int share_left;           // 1 = it had a shared encoder and went on with one of its own
+    int paused;               // 1 = mc_output_pause: nothing is recorded now
+    int no_picture;           // paused before its first picture and ended like that: its empty file was removed
+    int64_t frames_in;        // files: pictures the recording is long, all its files together, pauses left out
 } mc_output_stats;
 
 /* The program's tick `tick` is now; num/den ticks a second. Every recording's timecode counts from here, so files that began at
@@ -271,6 +274,10 @@ void mc_output_close(mc_output *out);
 /* Broadcast delay "dump": throw away everything held back (from the newest keyframe on, the output
    goes out live) and stop delaying until the output restarts. */
 void mc_output_dump_delay(mc_output *out);
+/* 3.0.7: pauses a recording (on = 1) and goes on in the same file (on = 0). Pictures and sound of the pause are not in it and leave no
+   hole; go on handing both over meanwhile. It goes on with a keyframe: the next picture, or with a shared encoder a few later; no
+   encoder is closed or opened, and other outputs on the same one lose nothing. Files only: -1 for a stream. */
+int mc_output_pause(mc_output *out, int on);
 /* 3.0.2 (#143): CEA-608 byte pairs (odd parity set) for an output opened with cc608 = 1. All or nothing:
    returns n, or 0 (no room / captions off). One producer thread. */
 int mc_output_push_cc(mc_output *out, const uint16_t *pairs, int n);
@@ -367,6 +374,10 @@ void mc_output_debug_stop_wait(int ms);            /* QC: instead of the 60 s a 
 void mc_output_debug_share(int fail, int refuse, int hang_ms);
 /* Any thread: a running output shows another source than share_key said. It shares with nobody from now on, until it is opened again. */
 void mc_output_share_moved(mc_output *o);
+/* Phone intercom: a copy of every H.264 picture packet (Annex B) right before it goes out or into the delay. `extra` = SPS/PPS when the
+   packets do not carry them. Called on the output thread, must return at once. NULL = off; when this returns, no call is running. */
+typedef void (*mc_packet_tap)(void *user, const uint8_t *data, int size, int key, int64_t ms, const uint8_t *extra, int extra_size);
+void mc_output_tap(mc_output *o, mc_packet_tap cb, void *user);
 void mc_output_debug_slow_every(int n);      /* only every n-th of these writes is slow */
 void mc_replay_debug_slow_deletes(int ms);               /* QC: every file takes this much longer to delete */
 void mc_replay_debug_slow_reads(int ms, int every);      /* QC: simulates a disk that answers late */
@@ -478,6 +489,17 @@ mc_omt_recv *mc_omt_recv_open(const char *address, mc_callbacks cb);   // a disc
 void mc_omt_recv_set_tally(mc_omt_recv *r, int program, int preview);
 int mc_omt_recv_link(mc_omt_recv *r);               // 1 = frames arrived in the last 1.5 s
 void mc_omt_recv_close(mc_omt_recv *r);
+/* Sender: pictures and sound go out on their own threads; these calls never wait for libomt. */
+int mc_omt_send_available(void);                    // 1 if the loaded libomt can send
+typedef struct mc_omt_send mc_omt_send;
+// quality: 1 low, 50 medium, 100 high. alpha: 0 none, 1 premultiplied, 2 straight.
+mc_omt_send *mc_omt_send_open(const char *name, int quality, int fps_num, int fps_den, int alpha);
+void mc_omt_send_pixelbuffer(mc_omt_send *s, void *pixel_buffer, int64_t index);   // BGRA CVPixelBufferRef, retained here; index = its number at the output's rate
+void mc_omt_send_audio(mc_omt_send *s, const float *stereo, int frames);
+int mc_omt_send_connections(mc_omt_send *s);        // connected receivers (counted by the send thread)
+typedef struct { int receivers, tally_program, tally_preview; int64_t sent, dropped, net_dropped; } mc_omt_send_stats;   // dropped: this Mac was too slow; net_dropped: the network was
+void mc_omt_send_get_stats(mc_omt_send *s, mc_omt_send_stats *out);
+void mc_omt_send_close(mc_omt_send *s);
 
 /* ------------------------------------------------------------------ */
 /* Blackmagic DeckLink                                                  */

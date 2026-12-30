@@ -99,6 +99,8 @@ final class RecoveryWriter {
         s.pid = getpid()
         s.outputs = e.outputs.filter { $0.running }.map(\.id)
         s.multiCorder = e.multiCorderOn
+        s.multiCorderOnly = e.multiCorderOnly
+        s.paused = e.recordRows.filter { $0.pausedSince != nil }.map(\.id)
         s.replay = ReplayEngine.shared.recording
         for c in 0..<SwitcherEngine.overlayCount where e.overlayOn[c] {
             if let id = e.overlayIDs[c] { s.overlays[c + 1] = id }
@@ -165,7 +167,7 @@ final class RecoveryModel: ObservableObject {
 
     var restoring: Bool { phase == .restoring }
 
-    /// applicationDidFinishLaunching, before anything writes a new state.
+    /// applicationWillFinishLaunching, before the main window appears and a new state is written.
     func loadPending() {
         // the dead HongMix's heartbeat must not be judged as ours while we start
         try? FileManager.default.removeItem(at: RecoveryFiles.heartbeatURL)
@@ -221,13 +223,15 @@ final class RecoveryModel: ObservableObject {
             if o.running { continue }
             if let err = e.startOutput(o) {
                 failed.append("\(o.config.name): \(err)")
+                o.pausesLate = o.waitsForDisk && s.paused.contains(id)
             } else {
+                if s.paused.contains(id) { o.setPaused(true) }      // 3.0.7: it was paused: the new file waits as well
                 started.append(id)
                 parts.append(o.config.name)
             }
         }
         if s.multiCorder && !e.multiCorderOn {
-            if let err = e.startMultiCorder() { failed.append(err) }
+            if let err = e.startMultiCorder(only: s.multiCorderOnly.map(Set.init), paused: Set(s.paused)) { failed.append(err) }
             startedMultiCorder = e.multiCorderOn
             if e.multiCorderOn { parts.append("MultiCorder") }
         }

@@ -110,7 +110,7 @@ final class AVSyncModel: ObservableObject {
     }
 
     private func defaultDest(_ e: SwitcherEngine) -> AVSyncFlashRun.Destination {
-        let outs = e.outputs.filter { $0.config.kind == .decklink || $0.config.kind == .ndi }
+        let outs = e.outputs.filter { $0.config.kind.isExternal }
         if let o = outs.first(where: { AVSyncFlashRun.blockReason(.output($0.id), engine: e) == nil }) ?? outs.first {
             return .output(o.id)
         }
@@ -442,7 +442,7 @@ struct AVSyncWindow: View {
     // MARK: Mode 1
 
     private var destOutputs: [OutputChannel] {
-        engine.outputs.filter { $0.config.kind == .decklink || $0.config.kind == .ndi }
+        engine.outputs.filter { $0.config.kind.isExternal }
     }
 
     private var destBlock: String? {

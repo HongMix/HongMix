@@ -523,6 +523,7 @@ struct ME2SetupSteps: View {
     private var destinations: String {
         var parts = setup.outputs.map { Lf("출력 %@", "\($0)") }
         if setup.ndi { parts.append("NDI") }
+        if setup.omt { parts.append("OMT") }
         if let m = setup.monitorKey, let n = screens.first(where: { $0.key == m })?.name { parts.append(n) }
         let bus = engine.me2?.audioBus ?? (setup.audioBus == 0 ? nil : setup.audioBus)
         if let bus, AudioBus.all.indices.contains(bus) { parts.append("Bus \(AudioBus.all[bus])") }
@@ -558,7 +559,7 @@ struct ME2SetupSteps: View {
                 }
             }
             ME2Card {
-                ME2GridRow(step: 1, done: on, title: L("ME 2를 어디로 보낼까요?"), hint: L("출력 2–4 · NDI · 모니터 중 체크 (예: 출력 3 = 홀 스크린)")) {
+                ME2GridRow(step: 1, done: on, title: L("ME 2를 어디로 보낼까요?"), hint: L("출력 2–4 · NDI · OMT · 모니터 중 체크 (예: 출력 3 = 홀 스크린)")) {
                     VStack(alignment: .leading, spacing: 8) {
                         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
                             GridRow { output(2); output(3) }
@@ -566,6 +567,10 @@ struct ME2SetupSteps: View {
                                 output(4)
                                 Toggle("NDI", isOn: Binding(get: { setup.ndi }, set: { v in save { $0.ndi = v } }))
                                     .help(Lf("NDI 송출 \"%@\"을 만들어 켭니다", ME2Setup.ndiName))
+                            }
+                            GridRow {
+                                Toggle("OMT", isOn: Binding(get: { setup.omt }, set: { v in save { $0.omt = v } }))
+                                    .help(Lf("OMT 송출 \"%@\"을 만들어 켭니다", ME2Setup.ndiName))
                             }
                         }
                         .toggleStyle(.checkbox)

@@ -165,8 +165,8 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testupdate", "testcaptionline", "testreplayclear", "testfirstrun", "testreplaydelaypending", "testreplaytrace", "testclipclock", "testencodeload", "testencodertest", "testrecordingstop", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
-                                         "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
+    static let localOnly: Set<String> = ["testintercom", "testshowsafety", "testupdate", "testcaptionline", "testreplayclear", "testfirstrun", "testreplaydelaypending", "testreplaytrace", "testclipclock", "testencodeload", "testencodertest", "testrecordingstop", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+                                         "snapshotview", "clickwindow", "holdwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
                                          "colormatchtest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
@@ -181,6 +181,8 @@ enum APIProcessor {
     static func performRemote(_ function: String, _ q: [String: String], _ e: SwitcherEngine, local: Bool) -> String? {
         note = nil
         if !local && localOnly.contains(function.lowercased()) { return "Only from this Mac" }
+        // 3.0.7 QC hook (tests/intercom): direct calls only, and only when HongMix was started for tests
+        if function.lowercased() == "testintercom", IntercomEngine.testing { return IntercomEngine.shared.test(q["value"] ?? "") }
         remoteCaller = !local
         defer { remoteCaller = false }
         return perform(function, q, e)
@@ -293,6 +295,7 @@ enum APIProcessor {
         }
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
         if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
+        if fn.hasPrefix("intercom") { return IntercomEngine.shared.api(fn, value) }
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
         if fn.hasPrefix("macro") { return MacroPanel.shared.api(fn, value, e, heldFor: q["duration"].flatMap { apiDouble($0) }.map { $0 / 1000 }) }
         if fn.hasPrefix("script") { return ScriptManager.shared.api(fn, value, e) }
@@ -836,21 +839,27 @@ enum APIProcessor {
         case "startstoprecording":
             e.setOutputs(kind: .record, running: !e.anyRunning(kind: .record))
         case "startexternal":
-            e.setOutputs(kind: .ndi, running: true)
-            e.setOutputs(kind: .decklink, running: true)
+            for k in OutputKind.external { e.setOutputs(kind: k, running: true) }
         case "stopexternal":
-            e.setOutputs(kind: .ndi, running: false)
-            e.setOutputs(kind: .decklink, running: false)
+            for k in OutputKind.external { e.setOutputs(kind: k, running: false) }
         case "startstopexternal":
-            let on = e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)
-            e.setOutputs(kind: .ndi, running: !on)
-            e.setOutputs(kind: .decklink, running: !on)
+            let on = e.anyExternalRunning
+            for k in OutputKind.external { e.setOutputs(kind: k, running: !on) }
         case "startmulticorder":
             e.startMultiCorder()
         case "stopmulticorder":
             e.stopMultiCorder()
         case "startstopmulticorder":
             if e.multiCorderOn { e.stopMultiCorder() } else { e.startMultiCorder() }
+        case "pauserecording", "resumerecording", "pauseresumerecording":     // 3.0.7 (HongMix): same file, the pause is not in it
+            let rows = e.recordRows.filter { !$0.iso }
+            guard !rows.isEmpty else { return "Not recording" }
+            e.pauseRecordings(fn == "pauserecording" || (fn == "pauseresumerecording" && rows.contains { $0.pausedSince == nil }), rows)
+        case "pausemulticorder", "resumemulticorder", "pauseresumemulticorder":       // Input = that one only
+            if input == nil, !(q["input"] ?? "").isEmpty { return needInput() }      // never all of them for a name that is gone
+            let rows = e.recordRows.filter { $0.iso && (input == nil || $0.id == input?.id) }
+            guard !rows.isEmpty else { return "MultiCorder is not recording" + (input == nil ? "" : " that input") }
+            e.pauseRecordings(fn == "pausemulticorder" || (fn == "pauseresumemulticorder" && rows.contains { $0.pausedSince == nil }), rows)
         // Talent Cue (HongMix): timer and messages from Companion / Stream Deck, like the moderator link
         case "talentstart": TalentCue.shared.startTimer()
         case "talentpause": TalentCue.shared.pauseTimer()
@@ -986,8 +995,8 @@ enum APIProcessor {
             o.config.source = .input(i.id)
         case "setoutputexternal2":
             guard let b = busNumber(value) else { return "Value=Output|Output2|Output3|Output4" }
-            let ext = e.outputs.filter { $0.config.kind == .ndi || $0.config.kind == .decklink }
-            guard ext.count >= 2 else { return "Second NDI/DeckLink output not configured" }
+            let ext = e.outputs.filter { $0.config.kind.isExternal }
+            guard ext.count >= 2 else { return "Second NDI/OMT/DeckLink output not configured" }
             ext[1].config.bus = b
         case "snapshot":
             guard let path = snapshotPath(value) else { return "Value=file name" }
@@ -1315,6 +1324,9 @@ enum APIProcessor {
         case "recorddiskwarning":      // HongMix: Value=10|30|60|0 — warn when recording time left drops below (0 = off)
             guard let m = apiInt(value), RecordingSafety.warnOptions.contains(m) else { return "Value=10|30|60|0" }
             e.recordingSafety.warnMinutes = m
+        case "recordpausereminder":    // 3.0.7, HongMix: Value=minutes, says once that a recording is still paused (0 = never)
+            guard let m = apiInt(value), RecordingSafety.pauseOptions.contains(m) else { return "Value=5|10|20|30|60|0" }
+            e.recordingSafety.pauseMinutes = m
         case "setrecordbackup":        // HongMix: Value=folder ("" = off) — backup recording of every record output (next start)
             guard remotePathOK(value) else { return pathRefused }
             for o in e.outputs where o.config.kind == .record { o.config.backupFolder = value }
@@ -1612,11 +1624,12 @@ enum APIProcessor {
             }) else {
                 return "Window not open"
             }
-            w.performClose(nil)
+            ShowLock.shared.pass { w.performClose(nil) }
         case "snapshotallwindows":   // HongMix test hook: Value=folder — PNG of every visible HongMix window
             return snapshotAllWindows(value) ? nil : "Snapshot failed"
-        case "demostart":            // HongMix: Value=interview|performance|basic — Help › Try a Demo Project (this Mac only)
-            guard let sc = DemoScene(rawValue: value.lowercased()) else { return "Value=interview|performance|basic" }
+        case "demostart":            // HongMix: Value=news|talk|sports|concert|basic — Help › Try a Demo Project (this Mac only)
+            // (the 3.0.1 names interview and performance open the talk show and the concert)
+            guard let sc = DemoScene.named(value) else { return DemoScene.apiValues }
             return MainActor.assumeIsolated { () -> String? in     // API calls run on the main thread
                 if let r = DemoSession.shared.blockReason(e) { return r }
                 DemoSession.shared.start(sc, engine: e)
@@ -1774,6 +1787,17 @@ enum APIProcessor {
             return FirstRunTest.shared.test(value.lowercased())
         case "testreplayclear":      // 3.0.2 QC hook: the button "Delete all recorded footage and events" of the Replay settings
             return MainActor.assumeIsolated { ReplayEngine.shared.clickClearAll() }
+        case "testshowsafety":       // 3.0.7, QC hook: Value=on|off|state|finish|cancel|light:ok|watch|act|real
+            let l = ShowLock.shared, s = StatusLight.shared
+            switch value.lowercased() {
+            case "on": l.set(true)
+            case "off": l.set(false)
+            case "finish": l.finish()
+            case "cancel": l.close()
+            case let v where v.hasPrefix("light:"): s.preview(String(v.dropFirst(6)))
+            default: break
+            }
+            return "lock=\(l.on) asking=\(l.asking?.what ?? "-") light=\(s.head.level) title=\(s.head.title) todo=\(s.head.todo) rows=" + s.list.rows.map { "\($0.name):\($0.level):\($0.text)" }.joined(separator: ";")
         case "testupdate":           // 3.0.4, QC hook: Value=state|start|cancel|install|later|back — what the update bar's buttons call
             let u = UpdateInstaller.shared
             switch value {
@@ -1901,7 +1925,7 @@ enum APIProcessor {
             var names: [String] = []
             while let cur = v, names.count < 6 { names.append(String(describing: type(of: cur))); v = cur.superview }
             return "HIT " + names.joined(separator: " < ")
-        case "clickwindow", "dragwindow":
+        case "clickwindow", "dragwindow", "holdwindow":
             // HongMix test hook: Value=title|sheet,x,y[,x2,y2] — a click (or a drag to x2,y2) sent to that window
             // from inside the app (points from the content's top-left). Never moves the real pointer.
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
@@ -1926,7 +1950,11 @@ enum APIProcessor {
                 }
             }
             events.append(ev(.leftMouseUp, end))
-            if fn == "dragwindow" {
+            if fn == "holdwindow" {      // 3.0.7: title,x,y,seconds — the button stays down that long
+                let up = p.count > 3 ? dbl(p[3]) ?? 2.3 : 2.3
+                if let d = events[0] { w.sendEvent(d) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + up) { if let u = ev(.leftMouseUp, start) { w.sendEvent(u) } }
+            } else if fn == "dragwindow" {
                 for e in events.compactMap({ $0 }) { NSApp.postEvent(e, atStart: false) }
             } else {
                 for e in events.compactMap({ $0 }) { w.sendEvent(e) }
@@ -1989,6 +2017,11 @@ enum APIProcessor {
                                  // not limited to the screen; frame origin is kept
             // 3.0.1: Value=width,height[,window id or title] sizes a tool window too (full-size QC shots)
             let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.first == "sweep" {              // steps: grow and shrink from inside, as a drag does; the times go to the log
+                guard let w = FullscreenOutput.switcherWindow else { return "Window not found" }
+                WindowSweep.run(w, steps: parts.count > 1 ? min(600, Int(parts[1]) ?? 120) : 120)
+                return nil
+            }
             let p = parts.prefix(2).compactMap { dbl(Substring($0)) }
             guard p.count == 2, p[0] >= 400, p[1] >= 300, p[0] <= 8192, p[1] <= 8192 else { return "Value=width,height[,window]" }
             let target: NSWindow?
@@ -2676,10 +2709,15 @@ enum APIProcessor {
         x += MixEffectsAPI.stateXML(e)
         // a recording that failed (disk full, no write access) is not reported as recording to Companion etc.
         let recordingOK = e.outputs.contains { $0.config.kind == .record && $0.running && $0.health != .failing }
-        x += "<recording>\(tf(recordingOK))</recording>"
-        x += "<external>\(tf(e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)))</external>"
+        // 3.0.7: only while something is paused, so nothing changes for who never pauses. "True" = none of them records now
+        func pausedXML(_ iso: Bool) -> String {
+            let rows = e.recordRows.filter { $0.iso == iso }, n = rows.filter { $0.pausedSince != nil }.count
+            return n == 0 ? "" : " paused=\"\(tf(n == rows.count))\" pausedCount=\"\(n)\""
+        }
+        x += "<recording\(pausedXML(false))>\(tf(recordingOK))</recording>"
+        x += "<external>\(tf(e.anyExternalRunning))</external>"
         x += "<streaming>\(tf(e.anyRunning(kind: .stream)))</streaming>"
-        x += "<playList>False</playList><multiCorder>\(tf(e.multiCorderOn))</multiCorder>"
+        x += "<playList>False</playList><multiCorder\(pausedXML(true))>\(tf(e.multiCorderOn))</multiCorder>"
         if let err = e.multiCorderError { x += "<hmMultiCorderError>\(esc(err))</hmMultiCorderError>" }
         let cf = e.captions.currentFrame
         x += "<hmCaptions running=\"\(tf(e.captions.running))\" rows=\"\(cf.rows.count)\" layout=\"\(cf.style.preset)\" status=\"\(esc(e.captions.status))\">\(esc(cf.rows.map(\.text).joined(separator: " / ")))</hmCaptions>"
@@ -2833,7 +2871,7 @@ enum APIProcessor {
         }
         x += "</hmOutputs>"
         for o in e.outputs where o.running {
-            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(publicText(o)))\" stats=\"\(esc(o.statsText))\" framesLost=\"\(o.framesLost)\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(safeInt($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(safeInt($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" sharedWith=\"\(o.sharedWith)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
+            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(publicText(o)))\" stats=\"\(esc(o.statsText))\" framesLost=\"\(o.framesLost)\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(safeInt($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(safeInt($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" paused=\"\(tf(o.pausedSince != nil))\" reconnects=\"\(o.reconnectCount)\" sharedWith=\"\(o.sharedWith)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
         }
         for b in e.inputs.compactMap({ $0 as? BrowserInput }) {
             let st = b.video.stats
@@ -2881,5 +2919,30 @@ enum APIProcessor {
     /// "0121..." — one digit per input: 0 off, 1 program, 2 preview.
     static func tallyString(_ e: SwitcherEngine) -> String {
         e.inputs.map { String(e.tally(of: $0)) }.joined()
+    }
+}
+
+/// QC: how long the main window takes for one step of a resize. One step after the other with nothing between them, so the time from
+/// one to the next is all the main thread does for it: the frame, the layout, the hand-over to the display.
+private enum WindowSweep {
+    static func run(_ w: NSWindow, steps: Int) {
+        let start = w.frame; var ms: [Double] = [], n = 0, last = 0.0
+        func step() {
+            let t = CACurrentMediaTime()
+            if n > 1 { ms.append((t - last) * 1000) }                       // the first one also opens caches
+            last = t
+            guard n < steps else {
+                w.setFrame(start, display: true)
+                let s = ms.sorted(), c = s.count
+                AppLog.info(String(format: "Window sweep: %d steps, mean %.1f, median %.1f, 90%% %.1f, worst %.1f ms, over 16.7: %d, over 33: %d", c,
+                                   s.reduce(0, +) / Double(max(1, c)), s[c / 2], s[c * 9 / 10], s[c - 1], s.filter { $0 > 16.7 }.count, s.filter { $0 > 33.4 }.count))
+                return
+            }
+            let k = CGFloat(n < steps / 2 ? n : steps - n) + 1
+            n += 1
+            w.setFrame(NSRect(x: start.minX, y: start.maxY - start.height - k * 4, width: start.width + k * 6, height: start.height + k * 4), display: true)
+            RunLoop.main.perform(inModes: [.common]) { step() }
+        }
+        step()
     }
 }

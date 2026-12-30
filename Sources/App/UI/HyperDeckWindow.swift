@@ -102,12 +102,12 @@ struct HyperDeckPanel: View {
             }
             Text(clip.map { "\($0.id)  \($0.name)" } ?? L("클립 없음")).font(.callout).foregroundColor(.secondary).lineLimit(1)
             HStack(spacing: 8) {
-                button("backward.end.fill", L("이전 클립")) { deck.step(-1) }
-                button("arrow.counterclockwise", L("클립 처음으로")) { deck.toStart() }
-                button(deck.playing ? "pause.fill" : "play.fill", deck.playing ? L("일시정지") : L("재생")) { deck.playPause() }
-                button("forward.end.fill", L("다음 클립")) { deck.step(1) }
-                button("stop.fill", L("정지")) { deck.stop() }
-                button(deck.recording ? "stop.circle.fill" : "record.circle", deck.recording ? L("녹화 정지") : L("녹화")) { deck.recordToggle() }
+                button("backward.end.fill", L("이전 클립")) { keepsRecording { deck.step(-1) } }
+                button("arrow.counterclockwise", L("클립 처음으로")) { keepsRecording { deck.toStart() } }
+                button(deck.playing ? "pause.fill" : "play.fill", deck.playing ? L("일시정지") : L("재생")) { keepsRecording { deck.playPause() } }
+                button("forward.end.fill", L("다음 클립")) { keepsRecording { deck.step(1) } }
+                button("stop.fill", L("정지")) { if deck.recording { ShowLock.run(L("녹화 멈추기")) { deck.stop() } } else { deck.stop() } }
+                button(deck.recording ? "stop.circle.fill" : "record.circle", deck.recording ? L("녹화 정지") : L("녹화")) { if deck.recording { ShowLock.run(L("녹화 멈추기")) { if deck.recording { deck.recordToggle() } } } else { deck.recordToggle() } }
                     .foregroundColor(.red)
                 if let r = deck.remaining {
                     Text((deck.playing ? "-" : "") + HyperDeckLogic.clock(r))
@@ -122,6 +122,9 @@ struct HyperDeckPanel: View {
             }
         }
     }
+
+    /// 3.0.7: any of these ends a recording on the deck
+    private func keepsRecording(_ go: @escaping () -> Void) { if deck.recording { ShowLock.run(L("녹화 멈추기"), go) } else { go() } }
 
     private func button(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon).font(.system(size: 16)).frame(width: 44, height: 30) }
@@ -145,7 +148,7 @@ struct HyperDeckPanel: View {
                     }
                     .fontWeight(c.id == s.clipID ? .bold : .regular)
                     .contentShape(Rectangle())
-                    .onTapGesture { deck.cue(clip: c.id) }
+                    .onTapGesture { keepsRecording { deck.cue(clip: c.id) } }
                     .help(L("클릭: 이 클립 준비 (재생은 Program 또는 ▶)"))
                 }
             }

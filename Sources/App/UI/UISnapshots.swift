@@ -86,6 +86,9 @@ enum UISnapshots {
             return nil
         case "quitscreen":
             return view(QuitPanelPicture().frame(width: QuitPanelView.size.width, height: QuitPanelView.size.height).background(Color(white: 0.16)), size: QuitPanelView.size, to: path)
+        case "pausereminder": return alert(PauseReminder.alert(engine.recordRows, minutes: engine.recordingSafety.pauseMinutes), to: path)
+        case "recordbox":      // 3.0.7: with what records now, one or several
+            return view(RecordBox(start: {}, close: {}).environment(engine), size: nil, to: path)
         case "recstoppopover":
             return view(RecordingStopPopover(close: {}).environment(engine).background(Color(white: 0.16)), size: nil, to: path)
         case "framelosspopover":
@@ -104,6 +107,12 @@ enum UISnapshots {
         case "talentcue":
             return view(TalentCueWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 760), to: path)
+        case "intercom", "intercom:small":      // 3.0.7; fill it first with TestIntercom demo:on
+            let small = name.lowercased().hasSuffix("small")
+            return view(IntercomWindow(forceSmall: small).environment(engine), size: small ? NSSize(width: 800, height: 120) : NSSize(width: 800, height: 680), to: path)
+        case "intercom:numbers", "intercom:invite", "intercom:tally", "intercom:sound":
+            guard let p = IntercomSetup.Page(rawValue: String(name.lowercased().dropFirst("intercom:".count))) else { return "unknown page" }
+            return view(IntercomSetup(page: p).environment(engine).background(Color(white: 0.12)), size: IntercomSetup.size, to: path)
         case "replay", "replaydecks", "replaytake", "replaymonitor", "replaymin", "replaymonitormin":
             // 3.0.2: replaydecks / replaymonitor pick the tab first; …min = the window's minimum size with Simple Delay
             let n = name.lowercased(), d = UserDefaults.standard
@@ -303,8 +312,10 @@ enum UISnapshots {
             return view(ColorMatchWindow(snapshot: true).environment(engine).frame(width: 940, height: 980),
                         size: NSSize(width: 940, height: 980), to: path)
         case "auxmatrix":    // 2.9.4 v2
-            return view(AuxMatrixWindow().environment(engine).frame(width: 900, height: 420),
-                        size: NSSize(width: 900, height: 420), to: path)
+            // 3.0.7: as tall as its three rows need, so the check sees all of them (the window itself scrolls)
+            let auxH = CGFloat(120 + 3 * (75 + 39 * ((engine.inputs.count + 5 + 9) / 10)))
+            return view(AuxMatrixWindow().environment(engine).frame(width: 900, height: auxH),
+                        size: NSSize(width: 900, height: auxH), to: path)
         case "stingers":     // 2.9.4 v2 (tab: StingerSettingsTab)
             return view(StingerSettingsWindow().environment(engine).frame(width: 680, height: 900),
                         size: NSSize(width: 680, height: 900), to: path)
@@ -387,6 +398,11 @@ enum UISnapshots {
             return view(BottomBar(sheet: .constant(nil), outputsSheet: .constant(nil)).environment(engine)
                             .frame(width: w, height: 46).background(Color(white: 0.09)),
                         size: NSSize(width: w, height: 46), to: path)
+        case "showlist":        // 3.0.7: what the status light opens
+            return view(StatusLightList {}.environment(engine).background(Color(white: 0.15)), size: NSSize(width: 340, height: 260), to: path)
+        case let n where n.hasPrefix("topbar-"):
+            let w = CGFloat(Double(n.dropFirst("topbar-".count)) ?? 1280)
+            return view(TopBar().environment(engine).frame(width: w, height: 40).background(Color(white: 0.09)), size: NSSize(width: w, height: 40), to: path)
         case "topbar":
             return view(TopBar().environment(engine).padding(4).background(Color(white: 0.09)),
                         size: NSSize(width: 1500, height: 44), to: path)
@@ -407,7 +423,7 @@ enum UISnapshots {
             return nil
         case "remote":          // Settings › Network › Remote control (build 110)
             return view(Form { RemoteControlSection() }.formStyle(.grouped).environment(engine)
-                            .frame(width: 640, height: 460), size: NSSize(width: 640, height: 460), to: path)
+                            .frame(width: 640, height: 1500), size: NSSize(width: 640, height: 1500), to: path)   // 3.0.7: all of it (Settings scrolls)
         case "preflight":     // 3.0.6: the check before a stream, as it opens
             return view(PreflightSheet(proceedTitle: L("그래도 송출 시작"), onProceed: {}).environment(engine), size: nil, to: path)
         case "cleanup":

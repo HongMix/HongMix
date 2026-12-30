@@ -24,6 +24,13 @@ enum InputCloseConfirm {
     static func close(_ input: InputSource, engine: SwitcherEngine, returnCancels: Bool = false) {
         // 3.0.0: a source used by Virtual PTZ inputs always asks (they go black without it)
         let users = VirtualPTZEngine.users(of: input, in: engine)
+        if ShowLock.shared.on {         // 3.0.7: held, and what it costs is said there too
+            let id = input.id
+            var info: [String] = []
+            if engine.isOnAir(id) { info.append(L("지금 방송에 나가고 있습니다. 닫으면 검은 화면이 됩니다.")) }
+            if users > 0 { info.append(Lf("가상 PTZ 입력 %@개가 이 입력의 화면을 씁니다. 닫으면 그 입력들은 검게 나옵니다.", "\(users)")) }
+            return ShowLock.shared.ask(Lf("입력 닫기: %@", input.name), detail: info.joined(separator: "\n")) { if let i = engine.input(withID: id) { engine.requestRemove(i) } }
+        }
         let onAir = returnCancels && engine.isOnAir(input.id)
         guard enabled || users > 0 || onAir else { engine.requestRemove(input); return }
         let a = alert(input.name)
@@ -69,6 +76,7 @@ enum LossConfirm {
 
     /// `go` runs on the yes; it looks the thing up again by id (the answer may come late).
     static func ask(_ title: String, _ info: String, _ button: String, go: @escaping () -> Void) {
+        if ShowLock.shared.on { return ShowLock.shared.ask(button, detail: title + "\n" + info, go) }      // 3.0.7
         NonModalAlert.show(alert(title, info, button), id: "lossConfirm", replace: true, focus: true) { r in
             if r == .alertFirstButtonReturn { go() }
         }
@@ -86,6 +94,15 @@ enum AirKeyConfirm {
     static func run(_ function: String, _ q: [String: String], _ e: SwitcherEngine, go: @escaping () -> Void) {
         let fn = function.lowercased()
         func want() -> AirKey.Ask? { AirKey.ask(fn, mix: q["mix"] ?? "") { state(fn, $0, q, e) } }
+        // 3.0.7: locked: a key that stops something is held on the screen; going to black and starting stay as they are
+        if ShowLock.shared.on, let a = want(), a.stops, a.what != .black, a.what != .me2Black, a.what != .allBlack {
+            let gen = e.projectGeneration
+            return ShowLock.shared.ask(text(a).2) { if e.projectGeneration == gen, want() == a { go() } }
+        }
+        if ShowLock.shared.on, let what = heldOnlyByLock(fn, q, e) {
+            let gen = e.projectGeneration
+            return ShowLock.shared.ask(what) { if e.projectGeneration == gen, heldOnlyByLock(fn, q, e) == what { go() } }
+        }
         guard SwitchSafety.asksAirKeys, let ask = want() else { return go() }
         // the same key again while its question is open: the question comes forward, no answer. Another key: its question takes the place, the first is off
         let press = ([fn] + q.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }).joined(separator: "&")
@@ -100,6 +117,18 @@ enum AirKeyConfirm {
             // answered late: a toggle must not do the opposite of what was asked
             guard e.projectGeneration == gen, want() == ask else { e.lastMessage = L("묻는 사이에 상태가 바뀌어 단축키를 실행하지 않았습니다"); return }
             go()
+        }
+    }
+
+    /// 3.0.7: keys that never ask by themselves, but take something away that the show lock keeps. nil = nothing would stop.
+    private static func heldOnlyByLock(_ fn: String, _ q: [String: String], _ e: SwitcherEngine) -> String? {
+        switch fn {
+        case "fullscreen", "fullscreenoff": return FullscreenOutput.shared.isShowing ? L("디스플레이 출력 끄기") : nil
+        case "remotestudiodisconnect", "remotestudiotoggle": return e.remoteStudioConnected(q["value"] ?? "") ? L("연결 끊기") : nil
+        case "pauserecording", "pauseresumerecording": return e.recordRows.contains { !$0.iso && $0.pausedSince == nil } ? L("녹화 일시정지") : nil
+        case "pausemulticorder", "pauseresumemulticorder": return e.recordRows.contains { $0.iso && $0.pausedSince == nil } ? L("녹화 일시정지") : nil
+        case "removeinput": return APIProcessor.resolveInput(q["input"], e).map { Lf("입력 닫기: %@", $0.name) }
+        default: return nil
         }
     }
 
@@ -123,7 +152,7 @@ enum AirKeyConfirm {
             let decks = (fn.hasSuffix("all") ? h.devices : [h.pick(q["device"], input: APIProcessor.resolveInput(q["input"], e)?.id)].compactMap { $0 })
                 .filter { $0.enabled && $0.connected }
             return (decks.contains { $0.recording }, decks.contains { !$0.recording })
-        case .external: return (e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink), false)
+        case .external: return (e.anyExternalRunning, false)
         case .black: return (e.ftbOn, true)
         case .me2Black: return (e.me2?.ftbOn == true, e.me2 != nil)
         case .allBlack: return (e.master.ftbOn, e.me2 != nil)
@@ -148,7 +177,7 @@ enum AirKeyConfirm {
         case (.replay, false): return (L("리플레이 녹화를 시작할까요?"), nothing, L("녹화 시작"))
         case (.hyperDeck, true): return (L("HyperDeck 녹화를 멈출까요?"), L("멈추면 덱이 지금 녹화하는 파일이 닫힙니다."), L("녹화 멈추기"))
         case (.hyperDeck, false): return (L("HyperDeck 녹화를 시작할까요?"), nothing, L("녹화 시작"))
-        case (.external, _): return (L("EXTERNAL 출력을 멈출까요?"), L("NDI·DeckLink로 나가는 화면이 끊깁니다."), L("EXTERNAL 멈추기"))
+        case (.external, _): return (L("EXTERNAL 출력을 멈출까요?"), L("NDI·OMT·DeckLink로 나가는 화면이 끊깁니다."), L("EXTERNAL 멈추기"))
         case (.black, _): return (L("Program을 검은 화면으로 바꿀까요? (FTB)"), nothing, L("검은 화면으로"))
         case (.me2Black, _): return (L("ME 2를 검은 화면으로 바꿀까요? (FTB)"), nothing, L("검은 화면으로"))
         case (.allBlack, _): return (L("ME 1, ME 2와 Master Overlay를 모두 검은 화면으로 바꿀까요?"), nothing, L("검은 화면으로"))
@@ -285,6 +314,13 @@ enum NonModalAlert {
 
     /// The alert with this id, if one is showing.
     static func showing(_ id: String) -> NSAlert? { open.values.first { $0.id == id }?.alert }
+
+    /// Takes it away unanswered.
+    static func dismiss(_ id: String) {
+        guard let o = open.first(where: { $0.value.id == id }) else { return }
+        o.value.alert.window.orderOut(nil)
+        open[o.key] = nil
+    }
 
     /// Shows `a` floating, without a modal loop. `focus`: make it key (the operator just acted, so Return /
     /// Esc answer it); otherwise it is only ordered front and never takes focus from the switcher.

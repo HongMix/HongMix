@@ -61,12 +61,12 @@ final class Scheduler: ObservableObject {
 
     #if !SCHEDULER_STANDALONE_TEST
     func tick(_ engine: SwitcherEngine, now: Date = Date()) {
-        tick(now: now, perform: { APIProcessor.perform($0.function, $0.query, engine) },
+        tick(now: now, perform: { APIProcessor.performStored($0.function, $0.query, engine) },
              report: { engine.lastMessage = $0 })
     }
 
     func runNow(_ id: UUID, _ engine: SwitcherEngine) {
-        run(id, now: Date(), manual: true, perform: { APIProcessor.perform($0.function, $0.query, engine) },
+        run(id, now: Date(), manual: true, perform: { APIProcessor.performStored($0.function, $0.query, engine) },
             report: { engine.lastMessage = $0 })
     }
     #endif

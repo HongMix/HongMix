@@ -287,7 +287,7 @@ final class AVSyncFlashRun {
         switch dest {
         case .program:
             if (e.outputs + e.remoteOutputs).contains(where: { $0.running }) || e.multiCorderOn || ReplayEngine.shared.recording {
-                return L("송출 중(녹화·스트리밍·외부 출력·리턴·MultiCorder·리플레이)에는 PGM으로 측정할 수 없습니다. 쓰지 않는 DeckLink·NDI 출력을 고르세요.")
+                return L("송출 중(녹화·스트리밍·외부 출력·리턴·MultiCorder·리플레이)에는 PGM으로 측정할 수 없습니다. 쓰지 않는 DeckLink·NDI·OMT 출력을 고르세요.")
             }
             if GuestReturnServer.shared.port != 0 {
                 return L("게스트 리턴이 PGM을 보내는 중이라 PGM으로 측정할 수 없습니다.")
@@ -298,7 +298,7 @@ final class AVSyncFlashRun {
             return nil
         case .output(let id):
             guard let o = e.outputs.first(where: { $0.id == id }) else { return L("출력을 찾을 수 없습니다.") }
-            guard o.config.kind == .decklink || o.config.kind == .ndi else { return L("DeckLink·NDI 출력만 고를 수 있습니다.") }
+            guard o.config.kind.isExternal else { return L("DeckLink·NDI·OMT 출력만 고를 수 있습니다.") }
             guard o.running else { return L("이 출력이 꺼져 있습니다. 출력을 먼저 켜 주세요.") }
             if recOrStream && carriesProgram(o.config, engine: e) {
                 return L("이 출력은 PGM을 내보내는 중이고 녹화·스트리밍이 켜져 있습니다. 방송에 쓰는 출력으로는 측정할 수 없습니다.")

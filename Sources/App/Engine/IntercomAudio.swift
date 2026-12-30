@@ -1,0 +1,249 @@
+import AVFoundation
+import os
+
+/// The director's microphone and earphones. Separate from the mixer in both directions: the microphone has its own
+/// subscription and goes only to the phones, the phones' sound goes only to the chosen output device.
+final class IntercomAudio {
+    static let inputKey = "intercomInput", outputKey = "intercomOutput"        // device UID, "" = the Mac's default
+    static let micVolumeKey = "intercomMicVolume", outVolumeKey = "intercomOutVolume"     // 0…100, IntercomRoom.unity = unchanged
+
+    private struct Shared {
+        var talking = false, tail = 0
+        var micGain: Float = 1, outGain: Float = 1
+        var peak: Float = 0
+        var mic = RealtimeAudioRing(seconds: 1)      // I/O thread → server queue; a new one per subscription
+        var program: RealtimeAudioRing?              // nil = nobody listens to it
+    }
+    private let shared = OSAllocatedUnfairLock(uncheckedState: Shared())
+    /// Main thread. The microphone goes out only while a talk key is open.
+    func setTalking(_ on: Bool) { shared.withLockUnchecked { $0.talking = on } }
+    /// A phone listens to the program sound.
+    func setProgram(_ on: Bool, mixer: AudioMixer?) {
+        guard shared.withLockUnchecked({ ($0.program != nil) != on }), let mixer else { return }
+        let ring = on ? mixer.intercomRing : nil
+        mixer.setIntercomAudio(on)
+        shared.withLockUnchecked { $0.program = ring }
+    }
+    /// Loudest microphone sample since the last call (0…1), for the meter.
+    func takePeak() -> Float { shared.withLockUnchecked { s in defer { s.peak = 0 }; return s.peak } }
+
+    private(set) var micProblem: String?         // main
+    private(set) var outProblem: String?         // main
+
+    private let outRing = RealtimeAudioRing(seconds: 1)          // server queue → output device
+    private let scratch = UnsafeMutablePointer<Float>.allocate(capacity: 9600 * 2)       // server queue
+    private var sub: UUID?                       // main
+    private var openedMic = ""
+    private var micFailed = false
+    private var out: AVAudioEngine?
+    private var player: AVAudioPlayerNode?
+    private var observer: NSObjectProtocol?
+    private var timer: DispatchSourceTimer?
+    private weak var server: IntercomServer?
+    private var running = false
+
+    deinit { scratch.deallocate() }
+
+    /// The two sliders of the sound page.
+    func volumesChanged() {
+        func gain(_ k: String) -> Float { IntercomRoom.Row(vol: UserDefaults.standard.object(forKey: k) as? Double ?? IntercomRoom.unity).gain }
+        let m = gain(Self.micVolumeKey), o = gain(Self.outVolumeKey)
+        shared.withLockUnchecked { $0.micGain = m; $0.outGain = o }
+        player?.volume = o
+    }
+
+    // MARK: Start and stop (main thread)
+
+    /// `server` nil = only a sound test.
+    func start(server: IntercomServer?, queue: DispatchQueue) {
+        guard !running else { return }
+        running = true
+        self.server = server
+        volumesChanged()
+        // tests on a Mac nobody sits at: no question on the screen, no director's microphone
+        if ProcessInfo.processInfo.environment["HONGMIX_NO_MIC"] == nil { AVCaptureDevice.requestAccess(for: .audio) { ok in
+            DispatchQueue.main.async {
+                guard self.running else { return }
+                if ok { self.openMic() } else { self.micProblem = L("마이크 권한이 거부됨 (시스템 설정 → 개인정보 보호)") }
+            }
+        } }
+        openOut()
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now(), repeating: 0.01, leeway: .milliseconds(1))
+        t.setEventHandler { [weak self] in self?.pump() }
+        t.resume()
+        timer = t
+    }
+
+    func stop() {
+        guard running else { return }
+        running = false
+        timer?.cancel(); timer = nil
+        closeMic(); closeOut()
+        micProblem = nil; outProblem = nil
+        setTalking(false)
+        server = nil
+    }
+
+    /// Once a second: devices that went away or came back.
+    func check() {
+        guard running else { return }
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+            let want = UserDefaults.standard.string(forKey: Self.inputKey) ?? ""
+            let uid = want.isEmpty ? AudioDeviceHub.defaultInputUID() ?? "" : want
+            if sub == nil || micFailed || uid != openedMic { openMic() }
+        }
+        if out?.isRunning != true { openOut() }
+    }
+
+    /// Another device was chosen.
+    func devicesChanged() { if running { openMic(); openOut() } }
+
+    private func openMic() {
+        closeMic()
+        let want = UserDefaults.standard.string(forKey: Self.inputKey) ?? ""
+        let uid = want.isEmpty ? AudioDeviceHub.defaultInputUID() ?? "" : want
+        guard !uid.isEmpty else { micProblem = L("마이크가 없습니다"); return }
+        let ring = RealtimeAudioRing(seconds: 1), id = UUID()
+        // channel 1 only: a headset microphone is mono, and on an interface it is the first input
+        micProblem = AudioDeviceHub.shared.subscribe(id: id, uid: uid, pick: AudioChannelPick(first: 0, mono: true), failed: { [weak self] in
+            DispatchQueue.main.async { if self?.sub == id { self?.micFailed = true } }
+        }, write: { p, n in ring.write(p, frames: n) })
+        guard micProblem == nil else { return }
+        sub = id; openedMic = uid; micFailed = false
+        shared.withLockUnchecked { $0.mic = ring }
+    }
+    private func closeMic() {
+        if let s = sub { AudioDeviceHub.shared.unsubscribe(id: s) }
+        sub = nil; openedMic = ""
+    }
+
+    private func openOut() {
+        closeOut()
+        let uid = UserDefaults.standard.string(forKey: Self.outputKey) ?? ""
+        let e = AVAudioEngine()
+        guard let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else { return }
+        if !uid.isEmpty {
+            guard let dev = CoreAudioOutputs.devices().first(where: { $0.uid == uid }), let unit = e.outputNode.audioUnit else {
+                outProblem = L("선택한 오디오 출력 장치를 찾을 수 없습니다."); return
+            }
+            var id = dev.id
+            guard AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id,
+                                       UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else {
+                outProblem = L("선택한 오디오 출력 장치를 찾을 수 없습니다."); return
+            }
+        }
+        let ring = outRing
+        final class State {                                      // render thread only
+            let buf = UnsafeMutablePointer<Float>.allocate(capacity: 8192 * 2)
+            let drift = mc_audio_drift_create()
+            var primed = false
+            deinit { buf.deallocate(); if let d = drift { mc_audio_drift_destroy(d) } }
+        }
+        let st = State()
+        let node = AVAudioSourceNode(format: fmt) { _, _, count, abl -> OSStatus in
+            let list = UnsafeMutableAudioBufferListPointer(abl), n = min(Int(count), 8192)
+            let have = ring.available, cushion = 1920            // 40 ms between the hub's clock and this device
+            if have > n + 9600 { ring.skip(frames: have - n - cushion); if let d = st.drift { mc_audio_drift_reset(d, 1) } }
+            if have >= n + cushion { st.primed = true } else if have == 0 { st.primed = false }
+            var got = 0
+            if st.primed {
+                got = st.drift.map { ring.readDrift($0, into: st.buf, frames: n, target: cushion) } ?? ring.read(into: st.buf, frames: n)
+            }
+            for (c, b) in list.enumerated() {
+                guard let p = b.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                for i in 0..<Int(count) { p[i] = i < got ? st.buf[i * 2 + min(c, 1)] : 0 }
+            }
+            return noErr
+        }
+        let tones = AVAudioPlayerNode()
+        e.outputNode.auAudioUnit.maximumFramesToRender = 8192
+        e.attach(node); e.attach(tones)
+        e.connect(node, to: e.mainMixerNode, format: fmt)
+        e.connect(tones, to: e.mainMixerNode, format: fmt)
+        do { try e.start() } catch { outProblem = Lf("오디오 출력을 시작할 수 없습니다: %@", error.localizedDescription); return }
+        tones.play()
+        out = e; player = tones; outProblem = nil
+        volumesChanged()
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: .main) { [weak self] _ in
+            // the device changed its rate or went away; not from inside the notification
+            DispatchQueue.main.async { if let self, self.running, self.out === e { self.openOut() } }
+        }
+    }
+    private func closeOut() {
+        if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
+        player?.stop(); out?.stop()
+        out = nil; player = nil
+    }
+
+    // MARK: Sound (server queue)
+
+    private func pump() {
+        let (talking, program, mic, gain) = shared.withLockUnchecked { s -> (Bool, RealtimeAudioRing?, RealtimeAudioRing, Float) in
+            if s.talking { s.tail = 10 } else if s.tail > 0 { s.tail -= 1 }          // 100 ms: the end of a word
+            return (s.talking || s.tail > 0, s.program, s.mic, s.micGain)
+        }
+        if mic.available > 9600 { mic.skip(frames: mic.available - 960) }             // late: from now on, not from then
+        let n = mic.read(into: scratch, frames: min(mic.available, 4800))
+        if n > 0 {
+            if gain != 1 { for i in 0..<n * 2 { scratch[i] *= gain } }
+            var peak: Float = 0
+            for i in 0..<n { peak = max(peak, abs(scratch[i * 2])) }
+            shared.withLockUnchecked { $0.peak = max($0.peak, peak) }
+            if talking { server?.sendBinary(pcm(1, frames: n)) }
+        }
+        guard let p = program else { return }
+        if p.available > 9600 { p.skip(frames: p.available - 960) }
+        let k = p.read(into: scratch, frames: min(p.available, 4800))
+        if k > 0 { server?.sendBinary(pcm(2, frames: k)) }
+    }
+
+    /// Stereo floats in `scratch` as one byte + Int16 mono.
+    private func pcm(_ kind: UInt8, frames: Int) -> Data {
+        var d = Data(capacity: 1 + frames * 2)
+        d.append(kind)
+        for i in 0..<frames {
+            let v = max(-1, min(1, (scratch[i * 2] + scratch[i * 2 + 1]) * 0.5))
+            let s = UInt16(bitPattern: Int16(v * 32767))
+            d.append(UInt8(s & 0xFF)); d.append(UInt8(s >> 8))
+        }
+        return d
+    }
+
+    /// The Mac's own mix from the hub page: Int16 mono.
+    func play(_ b: UnsafeRawBufferPointer) {
+        let n = min(b.count / 2, 4800)
+        guard n > 0 else { return }
+        let gain = shared.withLockUnchecked { $0.outGain }
+        for i in 0..<n {
+            let v = gain * Float(Int16(littleEndian: b.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32768
+            scratch[i * 2] = v; scratch[i * 2 + 1] = v
+        }
+        outRing.write(scratch, frames: n)
+    }
+
+    // MARK: Tones (main thread)
+
+    enum Tone { case call, answered, test }
+    /// Only in the director's earphones.
+    func tone(_ t: Tone) {
+        guard let p = player, out?.isRunning == true, let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else { return }
+        let notes: [(hz: Double, s: Double)] = t == .call ? [(880, 0.15), (0, 0.08), (880, 0.15), (0, 0.08), (1175, 0.25)]
+            : t == .answered ? [(1175, 0.1), (1568, 0.16)] : [(523, 0.3), (659, 0.3), (784, 0.5)]
+        let total = Int(notes.reduce(0) { $0 + $1.s } * 48000)
+        guard let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(total)), let ch = b.floatChannelData else { return }
+        var at = 0
+        for n in notes {
+            let len = Int(n.s * 48000)
+            for i in 0..<len where at + i < total {
+                let edge = min(1, Double(min(i, len - i)) / 480)         // 10 ms, no clicks
+                let v = n.hz == 0 ? 0 : Float(sin(2 * .pi * n.hz * Double(i) / 48000) * 0.2 * edge)
+                ch[0][at + i] = v; ch[1][at + i] = v
+            }
+            at += len
+        }
+        b.frameLength = AVAudioFrameCount(min(at, total))
+        p.scheduleBuffer(b, completionHandler: nil)
+        if !p.isPlaying { p.play() }
+    }
+}

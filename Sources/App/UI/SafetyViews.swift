@@ -12,6 +12,11 @@ struct RecordingSafetySection: View {
                     Text(m == 0 ? L("끄기") : Lf("%@분 남으면", "\(m)")).tag(m)
                 }
             }
+            Picker(L("녹화 일시정지가 길어지면 알림"), selection: $safety.pauseMinutes) {      // 3.0.7
+                ForEach(RecordingSafety.pauseOptions, id: \.self) { m in
+                    Text(m == 0 ? L("끄기") : Lf("%@분 지나면", "\(m)")).tag(m)
+                }
+            }
             folderRow(L("백업 녹화 (두 번째 디스크)"), path: $output.config.backupFolder,
                       help: L("같은 파일을 두 디스크에 동시에 녹화합니다 (인코딩은 한 번)."))
             Toggle(isOn: $output.config.spillToBackupWhenFull) {

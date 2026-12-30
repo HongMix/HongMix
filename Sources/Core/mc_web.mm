@@ -20,6 +20,8 @@
 #include <dispatch/dispatch.h>
 #include "include/cef_client.h"
 #include "include/cef_render_handler.h"
+#include "include/cef_request_context.h"
+#include "include/cef_values.h"
 #include "include/cef_audio_handler.h"
 #include "include/cef_life_span_handler.h"
 #include "include/cef_load_handler.h"
@@ -215,6 +217,18 @@ public:
         // service still opened the real speaker device for ~0.1 s while HongMix was loading, and many
         // interfaces / speakers click ("pop") when an output stream opens.
         cl->AppendSwitch("disable-audio-output");
+    }
+    // 3.0.7: Chromium hides this Mac's own addresses from pages behind random .local names. Phones on the same network
+    // then could not find the intercom (every try waited 20 s). Shown only to pages this Mac serves to itself: the intercom's
+    // own. No path here: Chromium compares with the bare origin, and "…/hub.html" never matched (measured).
+    void OnContextInitialized() override {
+        CefRefPtr<CefListValue> l = CefListValue::Create();
+        l->SetString(0, "http://127.0.0.1:*");
+        CefRefPtr<CefValue> v = CefValue::Create();
+        v->SetList(l);
+        CefString error;
+        if (!CefRequestContext::GetGlobalContext()->SetPreference("webrtc.local_ips_allowed_urls", v, error))
+            NSLog(@"[mc_web] intercom address setting: %s", error.ToString().c_str());
     }
     // Chromium asks for its next slice of work, either right away or after `delay_ms`. Immediate work runs
     // on the main run loop's next pass, not through a dispatch timer. Dispatch timers are coalesced with

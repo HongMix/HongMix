@@ -7,6 +7,8 @@ struct mc_cc608 {
     _Atomic unsigned head;     /* consumer */
     _Atomic unsigned tail;     /* producer */
     _Atomic int dropped;
+    _Atomic unsigned mark;     /* producer: everything before it waited when a pause began */
+    int erase;                 /* consumer: pairs of k_erase still to go out */
     int64_t credit, step, slot; /* frame slots at 30000/1001 pairs a second */
 };
 
@@ -39,6 +41,20 @@ int mc_cc608_push(mc_cc608 *c, const uint16_t *pairs, int n) {
     return n;
 }
 
+/* erase displayed, erase waiting text (CC1), each twice as the standard asks, with odd parity */
+static const uint16_t k_erase[4] = {0x942C, 0x942C, 0x94AE, 0x94AE};
+
+void mc_cc608_mark(mc_cc608 *c) {
+    if (c) atomic_store_explicit(&c->mark, atomic_load_explicit(&c->tail, memory_order_relaxed), memory_order_release);
+}
+
+void mc_cc608_skip(mc_cc608 *c) {
+    if (!c) return;
+    unsigned h = atomic_load_explicit(&c->head, memory_order_relaxed), m = atomic_load_explicit(&c->mark, memory_order_acquire);
+    if ((int)(m - h) > 0) atomic_store_explicit(&c->head, m, memory_order_release);
+    c->erase = 4;
+}
+
 int mc_cc608_pending(mc_cc608 *c) {
     if (!c) return 0;
     return (int)(atomic_load_explicit(&c->tail, memory_order_acquire) - atomic_load_explicit(&c->head, memory_order_acquire));
@@ -55,6 +71,11 @@ int mc_cc608_next(mc_cc608 *c, uint8_t out[3]) {
     if (c->credit > 2 * c->slot) c->credit = 2 * c->slot; /* below 29.97 fps every frame is a slot; don't bank */
     out[0] = 0xFC;                                         /* cc_valid 1, field 1 (NTSC_CC_FIELD_1) */
     out[1] = 0x80; out[2] = 0x80;                          /* padding (null with odd parity) */
+    if (c->erase > 0) {
+        uint16_t e = k_erase[4 - c->erase--];
+        out[1] = (uint8_t)(e >> 8); out[2] = (uint8_t)(e & 0xFF);
+        return 1;
+    }
     unsigned h = atomic_load_explicit(&c->head, memory_order_relaxed);
     unsigned t = atomic_load_explicit(&c->tail, memory_order_acquire);
     if (h == t) return 0;

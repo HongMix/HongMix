@@ -178,6 +178,12 @@ final class OutputWindows: NSObject, ObservableObject, NSWindowDelegate {
     func windowDidMove(_ n: Notification) { remember(n) }
     func windowDidEndLiveResize(_ n: Notification) { remember(n) }
 
+    func windowShouldClose(_ w: NSWindow) -> Bool {         // 3.0.7
+        guard ShowLock.shared.holds else { return true }
+        ShowLock.shared.ask(L("디스플레이 출력 끄기")) { [weak w] in w?.close() }
+        return false
+    }
+
     /// The red button: the window is turned off (stays in the list).
     func windowWillClose(_ n: Notification) {
         guard let w = n.object as? NSWindow, let id = id(of: w) else { return }

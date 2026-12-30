@@ -281,8 +281,11 @@ extern "C" int mc_web_host_main(int argc, char **argv) {
 #pragma clang diagnostic pop
         // HongMix ends (or crashes): end too, right away (Chromium's own helpers follow their browser process)
         if (parent > 0) {
-            dispatch_source_t ps = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, (uintptr_t)parent,
-                                                          DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+            // 3.0.7: kept for good. ARC let go of it at the end of this block, so a crash of HongMix was never noticed and this process
+            // and its helpers stayed. On a queue of its own: the main thread may be waiting for the app that is gone.
+            static dispatch_source_t ps;
+            ps = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, (uintptr_t)parent,
+                                        DISPATCH_PROC_EXIT, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
             dispatch_source_set_event_handler(ps, ^{ _exit(0); });
             dispatch_resume(ps);
             if (getppid() != parent) _exit(0);

@@ -65,7 +65,7 @@ extension SwitcherEngine {
                     q["input"] = input.id.uuidString
                 }
                 self.triggerDepth += 1
-                if let e = APIProcessor.perform(t.action.function, q, self) {
+                if let e = APIProcessor.performStored(t.action.function, q, self) {
                     self.lastMessage = Lf("트리거 %@ → %@: %@", input.name, t.action.function, e)
                 }
                 self.triggerDepth -= 1

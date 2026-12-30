@@ -123,7 +123,8 @@ struct ReplayView: View {
                 // ⇧⌘R asks as the other recording keys do; not when the button's own question comes anyway (a Delay on air)
                 let key = NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.contains(.command) } ?? false
                 let asksItself = replay.recording && (0..<2).contains { replay.isDelay($0) && replay.delayOnAir($0) }
-                if key && !asksItself { AirKeyConfirm.run("ReplayStartStopRecording", [:], engine, go: press) } else { press() }
+                if ShowLock.shared.on && replay.recording { ShowLock.shared.ask(L("녹화 멈추기")) { if replay.recording { press() } } }
+                else if key && !asksItself { AirKeyConfirm.run("ReplayStartStopRecording", [:], engine, go: press) } else { press() }
             } label: {
                 HStack(spacing: 6) {
                     Circle().fill(replay.recording ? Color.red : Color(white: 0.5)).frame(width: 10, height: 10)
@@ -178,7 +179,7 @@ struct ReplayView: View {
             }
             .fixedSize()
             .help(L("전송 버튼이 움직일 채널"))
-            Button { showSettings = true } label: {
+            Button { ShowLock.run(L("설정 열기")) { showSettings = true } } label: {
                 Image(systemName: "gearshape").font(.system(size: 13, weight: .semibold))
                     .frame(width: 32, height: 26)
                     .replayKey(ReplayKey.neutral)

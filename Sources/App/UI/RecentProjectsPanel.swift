@@ -111,7 +111,7 @@ struct RecentProjectInfo: Equatable {
            let data = fm.contents(atPath: path),
            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             info.inputs = (obj["inputs"] as? [Any])?.count
-            info.outputs = (obj["outputs"] as? [Any])?.count
+            info.outputs = (obj["outputs"] as? [Any]).map { $0.count + ((obj["addedOutputs"] as? [Any])?.count ?? 0) }
         }
         let t = RecentProjects.thumbURL(path)
         if let td = (try? fm.attributesOfItem(atPath: t.path))?[.modificationDate] as? Date {

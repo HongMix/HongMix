@@ -31,8 +31,18 @@ enum CompanionState {
         // the STREAM key turns orange on a lost connection only with the app's option on (Settings › General), like the ON AIR chip
         d["streamConnected"] = !UserDefaults.standard.bool(forKey: "onAirShowsConnection")
             || e.outputs.contains { $0.config.kind == .stream && $0.running && $0.state == Int32(MC_STATE_RUNNING) }
-        d["external"] = e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)
+        d["external"] = e.anyExternalRunning
         d["multiCorder"] = e.multiCorderOn
+        // 3.0.7: true = every recording of that kind is paused; some = the count
+        let rows = e.recordRows, files = rows.filter { !$0.iso }, isos = rows.filter(\.iso)
+        d["recordingPaused"] = !files.isEmpty && files.allSatisfy { $0.pausedSince != nil }
+        d["recordingPausedCount"] = files.filter { $0.pausedSince != nil }.count
+        d["multiCorderPaused"] = !isos.isEmpty && isos.allSatisfy { $0.pausedSince != nil }
+        d["multiCorderPausedCount"] = isos.filter { $0.pausedSince != nil }.count
+        // whole seconds since the earliest pause that still lasts, -1 = none
+        let rested = { (rows: [RecordRow]) in rows.compactMap(\.pausedSince).min().map { max(0, Int(Date().timeIntervalSince($0))) } ?? -1 }
+        d["recordingPausedSeconds"] = rested(files)
+        d["multiCorderPausedSeconds"] = rested(isos)
         d["changesDirectLive"] = e.changesDirectLive       // false: changes to what is on air wait for the take
         d["heldChanges"] = e.heldChangeCount
         d["fullscreen"] = FullscreenOutput.shared.isShowing
@@ -42,6 +52,7 @@ enum CompanionState {
              "position": fin(i.position), "duration": fin(i.duration), "state": Int(i.state),
              "ptzTracking": PTZManager.shared.isTracking(i.id)]
         }
+        d["intercom"] = IntercomEngine.shared.apiState                // 3.0.7
         d["virtualPTZ"] = VirtualPTZEngine.shared.companionState(e)   // 3.0.0
         d["overlays"] = (0..<SwitcherEngine.overlayCount).map { c -> [String: Any] in
             ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c] && !e.overlayWaiting(c + 1)]

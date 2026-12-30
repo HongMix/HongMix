@@ -1104,7 +1104,7 @@ final class MIDIControl: ObservableObject {
         engine = e
         router.dispatcher = { [weak e] fn, q in
             guard let e else { return "No engine" }
-            return APIProcessor.perform(fn, q, e)
+            return APIProcessor.performStored(fn, q, e)
         }
         router.currentValue = { [weak e] m in e.flatMap { MIDIControl.currentValue(m, $0) } }
         router.me2Available = { [weak e] in e?.me2 != nil }

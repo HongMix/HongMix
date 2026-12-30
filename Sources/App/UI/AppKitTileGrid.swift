@@ -42,6 +42,7 @@ struct AppKitTileGrid: NSViewRepresentable {
         return sv
     }
 
+    func sizeThatFits(_ p: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ sv: NSScrollView, context: Context) {
         if let doc = sv.documentView as? AppKitTileDocView { update(doc) }
     }
@@ -98,6 +99,15 @@ final class AppKitTileDocView: NSView {
     private var inLayout = false
     private var relayoutQueued = false
     private var lastClipSize: NSSize = .zero
+    /// 3.0.7: while the window is being resized the tiles keep their size and only move to other columns; laying out
+    /// every tile again cost about 2 ms per tile on every step, so a window with many inputs grew in jerks. The tiles
+    /// take their new width once the size has been still for a moment (or the mouse is let go).
+    private var lastAvail: CGFloat = -1
+    private var lastAvailChange: CFTimeInterval = 0
+    private var usedLimits: (CGFloat, CGFloat) = (0, 0)
+    private var settle: Timer?
+    private var reordered = false           // a tile came back into the window: behind the others in `subviews`
+    private static let still: CFTimeInterval = 0.15
 
     override var isFlipped: Bool { true }
 
@@ -135,6 +145,7 @@ final class AppKitTileDocView: NSView {
     /// Takes a host out: its SwiftUI graph is dismantled first (MonitorView leaves the display loop, onDisappear
     /// runs), then the view leaves the hierarchy and the controller is released with the last reference.
     private func release(_ c: NSHostingController<AnyView>) {
+        if c.view.superview == nil { addSubview(c.view) }     // out of sight during a resize: its views end as usual
         c.rootView = AnyView(EmptyView())
         c.view.removeFromSuperview()
     }
@@ -195,6 +206,7 @@ final class AppKitTileDocView: NSView {
 
     /// Releases every hosted view (the representable is going away).
     func tearDown() {
+        settle?.invalidate(); settle = nil
         for c in tiles.values { release(c) }
         tiles.removeAll(); keys.removeAll(); heights.removeAll(); order.removeAll()
         if let r = rail { release(r); rail = nil }
@@ -208,6 +220,8 @@ final class AppKitTileDocView: NSView {
         if let clip = superview as? NSClipView {
             clip.postsFrameChangedNotifications = true
             NotificationCenter.default.addObserver(self, selector: #selector(clipResized), name: NSView.frameDidChangeNotification, object: clip)
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(clipScrolled), name: NSView.boundsDidChangeNotification, object: clip)
             NotificationCenter.default.addObserver(self, selector: #selector(scrollerStyleChanged),
                                                    name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
         }
@@ -242,6 +256,60 @@ final class AppKitTileDocView: NSView {
         TileColumns.adaptive(width: avail, minWidth: minWidth, maxWidth: maxWidth, gap: gap)
     }
 
+    /// The columns to use now: the tile width held during a resize, or the ones that belong to this width.
+    private func columnsNow(_ avail: CGFloat) -> (n: Int, w: CGFloat) {
+        let right = columns(avail), now = CACurrentMediaTime()
+        let sameLimits = usedLimits == (minWidth, maxWidth)
+        usedLimits = (minWidth, maxWidth)
+        let changed = abs(avail - lastAvail) > 0.5
+        let resizing = inLiveResize || now - lastAvailChange < Self.still
+        if changed { lastAvail = avail; lastAvailChange = now }
+        guard sameLimits, resizing, measuredWidth > 0, measuredWidth <= avail, !order.isEmpty,
+              changed || settle != nil else {
+            settle?.invalidate(); settle = nil
+            return right
+        }
+        if changed || settle == nil {
+            settle?.invalidate()
+            let t = Timer(timeInterval: Self.still, repeats: false) { [weak self] _ in self?.settleNow() }
+            RunLoop.main.add(t, forMode: .common)
+            settle = t
+        }
+        return (max(1, Int((avail + gap) / (measuredWidth + gap))), measuredWidth)
+    }
+
+    /// Someone types in this tile (its name): it must stay in the window.
+    private func typing(in v: NSView) -> Bool {
+        guard let r = window?.firstResponder as? NSView, r !== window?.contentView else { return false }
+        return r.isDescendant(of: v)
+    }
+
+    private func settleNow() {
+        guard settle != nil else { return }
+        settle?.invalidate(); settle = nil
+        lastAvailChange = 0
+        invalidate()
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        settleNow()
+    }
+
+    /// While tiles are held out of the window: the ones that are in sight come back. True = some did.
+    @discardableResult private func showTilesInSight() -> Bool {
+        guard let clip = superview as? NSClipView else { return false }
+        let seen = clip.documentVisibleRect.insetBy(dx: 0, dy: -240)
+        var some = false
+        for c in tiles.values where c.view.superview == nil && c.view.frame.intersects(seen) { addSubview(c.view); some = true }
+        if some { reordered = true }
+        return some
+    }
+    @objc private func clipScrolled(_ n: Notification) {
+        guard settle != nil, !inLayout else { return }          // only in the moment after a resize
+        if showTilesInSight() { invalidate() }
+    }
+
     override func layout() {
         super.layout()
         guard !inLayout, let clip = superview as? NSClipView else { return }
@@ -252,12 +320,16 @@ final class AppKitTileDocView: NSView {
         lastClipSize = clip.frame.size
         let width = clip.bounds.width
         let x0 = pad + (rail != nil ? railWidth + gap : 0)
-        let (n, w) = columns(gridWidth(clip) - x0 - pad)
+        let (n, w) = columnsNow(gridWidth(clip) - x0 - pad)
         if w != measuredWidth {
             // width changed: measure every tile once at the new column width (later changes come from the tiles)
             measuredWidth = w
             for (id, c) in tiles { heights[id] = c.sizeThatFits(in: CGSize(width: w, height: .greatestFiniteMagnitude)).height }
         }
+        // held during a resize: tiles out of sight leave the window until it is still, or macOS tells each of them
+        // the new window size on every step. Their pictures already rest there; with layer thumbnails or the one
+        // Metal view (options) they do not, so there the tiles stay: a source must never notice a resize.
+        let held = settle != nil && !TileThumbs.enabled && !TileGrid.enabled, seen = clip.documentVisibleRect.insetBy(dx: 0, dy: -240)
         var y = pad, row = 0
         while row * n < order.count {
             var rowH: CGFloat = 0
@@ -268,6 +340,9 @@ final class AppKitTileDocView: NSView {
                 heights[order[i]] = h
                 let f = NSRect(x: x0 + CGFloat(col) * (w + gap), y: y, width: w, height: h).integral
                 if c.view.frame != f { c.view.frame = f; moved = true }
+                let shown = !held || f.intersects(seen) || typing(in: c.view)
+                if shown, c.view.superview == nil { addSubview(c.view); moved = true; reordered = true }
+                else if !shown, c.view.superview != nil { c.view.removeFromSuperview() }
                 rowH = max(rowH, h)
             }
             y += rowH + gap
@@ -283,6 +358,17 @@ final class AppKitTileDocView: NSView {
         let size = NSSize(width: width, height: total)
         if frame.size != size { setFrameSize(size); moved = true }
         if let b = backdrop, b.view.frame != bounds { b.view.frame = bounds }
+        // the document may have become shorter than where it was scrolled to: other rows are in sight now
+        if held, showTilesInSight() { moved = true }
+        if !held, reordered {       // VoiceOver goes by the order of the views: the inputs' order again
+            reordered = false
+            let place = Dictionary(uniqueKeysWithValues: order.enumerated().compactMap { i, id in tiles[id].map { (ObjectIdentifier($0.view), i) } })
+            let was = subviews, now = was.enumerated().sorted { a, b in
+                let x = place[ObjectIdentifier(a.element)] ?? -1, y = place[ObjectIdentifier(b.element)] ?? -1
+                return x == y ? a.offset < b.offset : x < y
+            }.map(\.element)
+            if !zip(was, now).allSatisfy({ $0 === $1 }) { subviews = now }
+        }
         // A tile that moved (reflow, a tile added or removed, the window resized) without a scroll: its thumbnail's
         // on-screen state is checked again here (a scroll is caught by MonitorLayerView itself). Not per frame.
         if moved {

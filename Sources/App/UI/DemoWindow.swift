@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Help › Try a Demo Project… (3.0.1): pick one of three scenes and start it.
+/// Help › Try a Demo Project… (3.0.1): pick a show and start it.
 enum DemoWindow {
     private static var window: NSWindow?
 
     static func show(engine: SwitcherEngine) {
         if let w = window { w.makeKeyAndOrderFront(nil); return }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 520),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: DemoView.width, height: 560),
                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = L("체험 프로젝트")
         w.identifier = NSUserInterfaceItemIdentifier("demo")
@@ -35,20 +35,25 @@ enum DemoWindow {
 struct DemoView: View {
     @Environment(SwitcherEngine.self) var engine
     var onClose: () -> Void
-    @ViewState private var scene: DemoScene = .interview
+    static let width: CGFloat = 980
+    @ViewState private var scene: DemoScene = .news
+    /// Card pictures, drawn once from the shows' own titles.
+    @ViewState private var art: [DemoScene: CGImage] = [:]
     private var demo: DemoSession { DemoSession.shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L("카메라 없이 HongMix를 바로 써 보세요"))
                 .font(.system(size: 17, weight: .bold))
-            Text(L("장면을 하나 고르고 체험 시작을 누르세요. 지금 프로젝트는 저장해 두었다가 원래 프로젝트로 돌아가기를 누르면 그대로 돌아옵니다."))
+            Text(L("프로그램을 하나 고르고 체험 시작을 누르세요. 지금 프로젝트는 저장해 두었다가 원래 프로젝트로 돌아가기를 누르면 그대로 돌아옵니다."))
                 .font(.system(size: 12))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 12) {
-                ForEach(DemoScene.allCases) { s in card(s) }
+                ForEach(DemoScene.shows) { s in card(s) }
             }
+            .fixedSize(horizontal: false, vertical: true)       // four cards as tall as the tallest
+            basicRow
             safetyBox
             if let p = demo.progress {
                 VStack(alignment: .leading, spacing: 4) {
@@ -76,54 +81,94 @@ struct DemoView: View {
                     Button(L("닫기")) { onClose() }
                 }
                 Button(L("체험 시작")) {
-                    demo.start(scene, engine: engine)
+                    ShowLock.run(L("다른 프로젝트 열기")) { demo.start(scene, engine: engine) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(demo.busy)
             }
         }
         .padding(20)
-        .frame(width: 760)
+        .frame(width: Self.width)
+        .onAppear {
+            for s in DemoScene.shows where art[s] == nil { art[s] = DemoCardArt.image(DemoShow.make(s)) }
+        }
         .onChange(of: demo.active) { _, now in
             if now != nil, !demo.busy, demo.errorText == nil { onClose() }   // started: back to the switcher
         }
     }
 
     private func card(_ s: DemoScene) -> some View {
-        let on = scene == s
-        let mb = Double(demo.downloadSize(s)) / 1_000_000
-        return Button { scene = s } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: s.symbol).font(.system(size: 18))
-                    Text(s.title).font(.system(size: 14, weight: .bold))
+        Button { scene = s } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    Color.black
+                    if let a = art[s] { Image(decorative: a, scale: 2).resizable() }
+                }
+                .aspectRatio(16 / 9, contentMode: .fit)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: s.symbol).font(.system(size: 14))
+                        Text(s.title).font(.system(size: 14, weight: .bold)).fixedSize()
+                        Spacer(minLength: 0)
+                        if demo.active == s { openBadge }
+                    }
+                    ForEach(s.features, id: \.self) { f in
+                        Text(f).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer(minLength: 0)
-                    if demo.active == s {
-                        Text(L("체험 중")).font(.system(size: 10, weight: .heavy))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(Color.orange.opacity(0.85)))
-                    }
+                    sizeText(s)
                 }
-                ForEach(s.features, id: \.self) { f in
-                    HStack(alignment: .top, spacing: 5) {
-                        Text("•")
-                        Text(f).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .font(.system(size: 11))
-                }
-                Spacer(minLength: 0)
-                Text(s.clips.isEmpty ? L("내려받기 없음")
-                     : mb < 0.05 ? L("영상 준비됨") : Lf("처음 한 번 영상 내려받기 (약 %@ MB)", String(format: "%.0f", max(1, mb))))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.secondary)
+                .padding(10)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(on ? 0.10 : 0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Color.accentColor : Color.white.opacity(0.12), lineWidth: on ? 2 : 1))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.white.opacity(scene == s ? 0.10 : 0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(outline(s))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// Basic: the small entry that needs no internet.
+    private var basicRow: some View {
+        Button { scene = .basic } label: {
+            HStack(spacing: 8) {
+                Image(systemName: DemoScene.basic.symbol).font(.system(size: 13))
+                Text(DemoScene.basic.title).font(.system(size: 12, weight: .bold)).fixedSize()
+                Text(DemoScene.basic.features.joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                if demo.active == .basic { openBadge }
+                sizeText(.basic)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(scene == .basic ? 0.10 : 0.04)))
+            .overlay(outline(.basic))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func outline(_ s: DemoScene) -> some View {
+        RoundedRectangle(cornerRadius: 8)
+            .stroke(scene == s ? Color.accentColor : Color.white.opacity(0.12), lineWidth: scene == s ? 2 : 1)
+    }
+
+    private var openBadge: some View {
+        Text(L("체험 중")).font(.system(size: 10, weight: .heavy))
+            .fixedSize()
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Capsule().fill(Color.orange.opacity(0.85)))
+    }
+
+    private func sizeText(_ s: DemoScene) -> some View {
+        let mb = Double(demo.downloadSize(s)) / 1_000_000
+        return Text(s.clips.isEmpty ? L("내려받기 없음")
+                    : mb < 0.05 ? L("영상 준비됨") : Lf("처음 한 번 영상 내려받기 (약 %@ MB)", String(format: "%.0f", max(1, mb))))
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var safetyBox: some View {
@@ -156,7 +201,7 @@ struct DemoChip: View {
                     .fixedSize()
                     .padding(.horizontal, 8).frame(height: 20)
                     .background(Capsule().fill(Color.orange.opacity(0.16)))
-                Button { demo.returnToProject(engine: engine) } label: {
+                Button { ShowLock.run(L("다른 프로젝트 열기")) { demo.returnToProject(engine: engine) } } label: {
                     Text(L("원래 프로젝트로 돌아가기"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.white)

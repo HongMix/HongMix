@@ -450,6 +450,7 @@ struct TileGridMarker: NSViewRepresentable {
         return v
     }
 
+    func sizeThatFits(_ p: ProposedViewSize, nsView: TileGridMarkerView, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ v: TileGridMarkerView, context: Context) {
         apply(v)
         v.report()
@@ -467,6 +468,7 @@ struct TileGridMarker: NSViewRepresentable {
 /// SwiftUI host of the grid view (the input area's scroll view background).
 struct TileGridHost: NSViewRepresentable {
     func makeNSView(context: Context) -> TileGridView { TileGridView(frame: .zero) }
+    func sizeThatFits(_ p: ProposedViewSize, nsView: TileGridView, context: Context) -> CGSize? { FillSize.of(p) }
     func updateNSView(_ v: TileGridView, context: Context) {}
 }
 

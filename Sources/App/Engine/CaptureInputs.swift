@@ -525,6 +525,7 @@ private final class BrowserNavDelegate: NSObject, WKNavigationDelegate {
 }
 
 /// Page audio → mixer. The injected script reroutes every <video>/<audio> element through Web Audio
+/// and everything the page's own AudioContext plays
 /// (so nothing plays on the Mac's speakers, like vMix) and posts 48 kHz stereo PCM as base64 Int16.
 private final class BrowserAudioBridge: NSObject, WKScriptMessageHandler {
     weak var owner: BrowserInput?
@@ -542,6 +543,7 @@ private final class BrowserAudioBridge: NSObject, WKScriptMessageHandler {
       window.__bmCtx = ctx;
       proc.onaudioprocess = (e) => {
         window.__bmStats.calls++;
+        unstick();
         const b = e.inputBuffer, L = b.getChannelData(0), R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
         const n = L.length; let peak = 0;
         const s = new Int16Array(n * 2);
@@ -557,17 +559,73 @@ private final class BrowserAudioBridge: NSObject, WKScriptMessageHandler {
         try { window.webkit.messageHandlers.bmAudio.postMessage({ r: ctx.sampleRate, d: btoa(bin) }); window.__bmStats.posts++; }
         catch (e) { window.__bmStats.err = String(e); }
       };
-      const hooked = new WeakSet();
+      // Sound the page makes itself (its own AudioContext): what it connects to the speakers goes to a tap instead,
+      // and from there into `ctx`, where everything is mixed. The tap keeps a silent path to the speakers, so the
+      // page's context runs as usual.
+      const connect = AudioNode.prototype.connect, disconnect = AudioNode.prototype.disconnect;
+      const taps = new WeakMap();   // the page's context → tap (not the destination: WebKit may make that object anew)
+      const tapFor = (dest) => {
+        const pc = dest && dest.context;
+        if (!(dest instanceof AudioDestinationNode) || pc === ctx || !pc.createMediaStreamDestination) return null;
+        if (taps.has(pc)) return taps.get(pc);
+        let tap = null;
+        try {
+          tap = pc.createGain(); tap.channelCount = 2; tap.channelCountMode = 'explicit';
+          const out = pc.createMediaStreamDestination(), quiet = pc.createGain(); quiet.gain.value = 0;
+          connect.call(tap, out); connect.call(tap, quiet); connect.call(quiet, dest);
+          tap.__bmSource = ctx.createMediaStreamSource(out.stream);
+          connect.call(tap.__bmSource, proc);
+          window.__bmStats.hooked++;
+          ctx.resume();
+        } catch (e) { tap = null; window.__bmStats.err = String(e); }
+        taps.set(pc, tap);
+        return tap;
+      };
+      AudioNode.prototype.connect = function (to, ...rest) {
+        const tap = tapFor(to);
+        if (!tap) return connect.call(this, to, ...rest);
+        connect.call(this, tap, ...rest);
+        return to;
+      };
+      AudioNode.prototype.disconnect = function (...args) {
+        if (args[0] instanceof AudioDestinationNode) { const tap = taps.get(args[0].context); if (tap) args[0] = tap; }
+        return disconnect.apply(this, args);
+      };
+      const hooked = new WeakMap();   // element → its source in `ctx`
       const hook = (el) => {
-        if (!el || hooked.has(el)) return; hooked.add(el);
-        try { ctx.createMediaElementSource(el).connect(proc); window.__bmStats.hooked++; }
-        catch (e) { window.__bmStats.err = String(e); }
+        if (!el || hooked.has(el)) return; hooked.set(el, null);
+        try { const src = elementSource.call(ctx, el); connect.call(src, proc); hooked.set(el, src); window.__bmStats.hooked++; }
+        catch (e) { window.__bmStats.err = String(e); }   // the page took it first: its sound arrives through the tap
+      };
+      // An element has one source only. When the page asks for one we already took, it gets the same sound as a stream.
+      const elementSource = AC.prototype.createMediaElementSource;
+      AC.prototype.createMediaElementSource = function (el) {
+        const src = hooked.get(el);
+        if (!src || this === ctx) return elementSource.call(this, el);
+        const out = ctx.createMediaStreamDestination();
+        disconnect.call(src); connect.call(src, out);
+        return this.createMediaStreamSource(out.stream);
       };
       const scan = () => document.querySelectorAll('video,audio').forEach(hook);
       document.addEventListener('play', (e) => { hook(e.target); ctx.resume(); }, true);
       new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
       scan();
       setInterval(() => { if (ctx.state !== 'running') ctx.resume(); }, 1000);
+      // WebKit now and then leaves a looping element standing at its start after a repeat: it says it plays, and nothing comes
+      // any more (also in a page without this script). After 1 s without a step it is started again. Counted in sound blocks:
+      // timers of a page nobody sees run only once a second.
+      const still = new WeakMap(); let blocks = 0;
+      const unstick = () => {
+        if (++blocks % 6) return;                       // every quarter of a second
+        const now = ctx.currentTime;
+        document.querySelectorAll('video[loop],audio[loop]').forEach((el) => {
+          const t = el.currentTime, w = still.get(el);
+          if (el.paused || el.readyState < 3 || !(el.duration >= 1) || t > 0.3 || !(el.playbackRate > 0.2) || !w || w.t !== t) { still.set(el, { t, at: now }); return; }
+          if (now - w.at < 1) return;
+          w.at = now; window.__bmStats.restarts = (window.__bmStats.restarts || 0) + 1;
+          el.pause(); el.currentTime = 0; const p = el.play(); if (p) p.catch(() => {});
+        });
+      };
     })();
     """
 

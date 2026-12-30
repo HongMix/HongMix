@@ -357,18 +357,10 @@ final class MixerDock: ObservableObject {
 ///   [ Inputs ......................  | Audio mixer ]
 ///   [ Add Input | Record | External | Stream | Fullscreen ......... status ]
 struct ContentView: View {
-    @ObservedObject private var mixerDock = MixerDock.shared
-    @AppStorage(ModulesLayout.key) private var modulesOn = false
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @ViewState private var sheet: SheetRequest? = nil
     @ViewState private var outputsSheet: OutputKind? = nil
-    /// vMix: drag the dividing line to give the inputs more (or fewer) rows
-    @AppStorage("monitorFraction") private var monitorFraction = 0.58
-    @AppStorage("audioInputStripsCollapsed") private var audioInputStripsCollapsed = false
-    @AppStorage("inputDockLeft") private var inputDockLeft = false
-    @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.mono.rawValue
-    @ViewState private var dragStartFraction: Double? = nil
 
     /// API OpenWindow (HongMix extension): lets the control API open a window by id.
     static var apiShowProperties: ((InputSource, Int) -> Void)?
@@ -381,82 +373,7 @@ struct ContentView: View {
             SystemHealthBanner()
             RecoveryBanner()
             GeometryReader { geo in
-                let activeAudioInputs = engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }
-                let lay = SwitcherLayout(size: geo.size, mixerVisible: modulesOn ? engine.layoutMixerVisible : mixerDock.visible,
-                                       strips: 1 + engine.visibleBuses.count + (audioInputStripsCollapsed ? 0 : activeAudioInputs.count),
-                                       inputStripsCollapsed: audioInputStripsCollapsed,
-                                       topFraction: monitorFraction)
-                // 2.9.6 (R4): the input/mixer row gets exactly the height that is left. With maxHeight .infinity the
-                // mixer's own minimum height made the row taller than the window: the tile scroll view ran on under
-                // the bottom bar, so its last row could never scroll into view.
-                let bottomH = max(0, geo.size.height - (lay.topHeight + SwitcherLayout.gap * 2) - 7)
-                VStack(spacing: 0) {
-                    // Preview | transitions | Output — height follows the 16:9 monitors so nothing hangs below them
-                    HStack(alignment: .top, spacing: SwitcherLayout.gap) {
-                        let pvw = engine.input(withID: engine.previewID)
-                        let hasPvw = pvw != nil
-                        let pslot = engine.previewSlot
-                        let eng = engine
-                        // vMix Preview shows the input as it will appear (Position/crop applied)
-                        MonitorPane(title: "Preview", color: Theme.preview, input: pvw,
-                                    editLayers: { pvw.map { [EditableLayer(input: $0, label: $0.name)] } ?? [] }) {
-                            // read by the display thread: composed frame when repositioned, else the input itself
-                            hasPvw ? (eng.previewComposed ? pslot.latest() : pvw?.currentFrame()) : nil
-                        }
-                        .frame(width: lay.monitorWidth)
-                        TransitionColumn()
-                            .frame(width: SwitcherLayout.transitionWidth, height: lay.topHeight)
-                            .padding(.horizontal, SwitcherLayout.transitionInset)
-                        MonitorPane(title: "Output", color: Theme.program, input: engine.input(withID: engine.programID),
-                                    editLayers: { engine.outputEditLayers() }) {
-                            engine.programSlot.latest()
-                        }
-                        .frame(width: lay.monitorWidth)
-                    }
-                    .frame(width: geo.size.width, height: lay.topHeight + SwitcherLayout.gap * 2)
-
-                    // draggable divider (monitors ↕ inputs)
-                    ZStack {
-                        Rectangle().fill(Color.black).frame(height: 1)
-                        Capsule().fill(Color.white.opacity(0.18)).frame(width: 40, height: 3)
-                    }
-                    .frame(height: 7)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-                    .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
-                    .gesture(DragGesture(minimumDistance: 1)
-                        .onChanged { g in
-                            let start = dragStartFraction ?? min(monitorFraction, Double(lay.topHeight / max(1, geo.size.height)))
-                            if dragStartFraction == nil { dragStartFraction = start }
-                            monitorFraction = min(0.8, max(0.2, start + Double(g.translation.height / max(1, geo.size.height))))
-                        }
-                        .onEnded { _ in dragStartFraction = nil })
-                    .help(L("드래그해서 입력 영역 크기 조절"))
-
-                    if modulesOn {
-                    // Inputs | module columns | audio mixer, with draggable dividers (ModuleDock.swift)
-                    BottomRow(sheet: $sheet, audioInputStripsCollapsed: $audioInputStripsCollapsed,
-                              autoMixerWidth: lay.mixerWidth, inputDockLeft: inputDockLeft)
-                        .frame(width: geo.size.width, height: bottomH)
-                        .clipped()
-                    } else {
-                    // Inputs (fill the rest) | Audio mixer docked right, same height
-                    HStack(spacing: 0) {
-                        InputGrid(sheet: $sheet)
-                            .frame(maxWidth: inputDockLeft ? nil : .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        if inputDockLeft { Spacer(minLength: 0) }
-                        if mixerDock.visible {
-                            Rectangle().fill(Color.black).frame(width: 1)
-                            AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $audioInputStripsCollapsed,
-                                            onPopOut: { openWindow(id: "audiomixer") })
-                                .frame(width: lay.mixerWidth)
-                                .frame(maxHeight: .infinity)
-                        }
-                    }
-                    .frame(width: geo.size.width, height: bottomH)
-                    .clipped()
-                    }
-                }
+                HeldSize(size: geo.size) { MainArea(size: $0, sheet: $sheet).equatable() }
             }
 
             ME2Strip()
@@ -483,6 +400,139 @@ struct ContentView: View {
     }
 }
 
+/// Everything between the top bar and the bottom bar, for one size. A view of its own that is only made again for a new
+/// size: while the window is being resized the steps between (HeldSize) then cost nothing here.
+struct MainArea: View, Equatable {
+    static func == (a: MainArea, b: MainArea) -> Bool { a.size == b.size }
+    let size: CGSize
+    @Binding var sheet: SheetRequest?
+    @Environment(SwitcherEngine.self) var engine
+    @Environment(\.openWindow) private var openWindow
+    /// vMix: drag the dividing line to give the inputs more (or fewer) rows (monitorFraction)
+    @ObservedObject private var mixerDock = MixerDock.shared
+    @AppStorage(ModulesLayout.key) private var modulesOn = false
+    @AppStorage("monitorFraction") private var monitorFraction = 0.58
+    @AppStorage("audioInputStripsCollapsed") private var audioInputStripsCollapsed = false
+    @AppStorage("inputDockLeft") private var inputDockLeft = false
+    @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.mono.rawValue
+    @ViewState private var dragStartFraction: Double? = nil
+
+    var body: some View {
+        let activeAudioInputs = engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }
+        let lay = SwitcherLayout(size: size, mixerVisible: modulesOn ? engine.layoutMixerVisible : mixerDock.visible,
+                               strips: 1 + engine.visibleBuses.count + (audioInputStripsCollapsed ? 0 : activeAudioInputs.count),
+                               inputStripsCollapsed: audioInputStripsCollapsed,
+                               topFraction: monitorFraction)
+        // 2.9.6 (R4): the input/mixer row gets exactly the height that is left. With maxHeight .infinity the
+        // mixer's own minimum height made the row taller than the window: the tile scroll view ran on under
+        // the bottom bar, so its last row could never scroll into view.
+        let bottomH = max(0, size.height - (lay.topHeight + SwitcherLayout.gap * 2) - 7)
+        VStack(spacing: 0) {
+            // Preview | transitions | Output — height follows the 16:9 monitors so nothing hangs below them
+            HStack(alignment: .top, spacing: SwitcherLayout.gap) {
+                let pvw = engine.input(withID: engine.previewID)
+                let hasPvw = pvw != nil
+                let pslot = engine.previewSlot
+                let eng = engine
+                // vMix Preview shows the input as it will appear (Position/crop applied)
+                MonitorPane(title: "Preview", color: Theme.preview, input: pvw,
+                            editLayers: { pvw.map { [EditableLayer(input: $0, label: $0.name)] } ?? [] }) {
+                    // read by the display thread: composed frame when repositioned, else the input itself
+                    hasPvw ? (eng.previewComposed ? pslot.latest() : pvw?.currentFrame()) : nil
+                }
+                .frame(width: lay.monitorWidth)
+                TransitionColumn()
+                    .frame(width: SwitcherLayout.transitionWidth, height: lay.topHeight)
+                    .padding(.horizontal, SwitcherLayout.transitionInset)
+                MonitorPane(title: "Output", color: Theme.program, input: engine.input(withID: engine.programID),
+                            editLayers: { engine.outputEditLayers() }) {
+                    engine.programSlot.latest()
+                }
+                .frame(width: lay.monitorWidth)
+            }
+            .frame(width: size.width, height: lay.topHeight + SwitcherLayout.gap * 2)
+
+            // draggable divider (monitors ↕ inputs)
+            ZStack {
+                Rectangle().fill(Color.black).frame(height: 1)
+                Capsule().fill(Color.white.opacity(0.18)).frame(width: 40, height: 3)
+            }
+            .frame(height: 7)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    let start = dragStartFraction ?? min(monitorFraction, Double(lay.topHeight / max(1, size.height)))
+                    if dragStartFraction == nil { dragStartFraction = start }
+                    monitorFraction = min(0.8, max(0.2, start + Double(g.translation.height / max(1, size.height))))
+                }
+                .onEnded { _ in dragStartFraction = nil })
+            .help(L("드래그해서 입력 영역 크기 조절"))
+
+            if modulesOn {
+            // Inputs | module columns | audio mixer, with draggable dividers (ModuleDock.swift)
+            BottomRow(sheet: $sheet, audioInputStripsCollapsed: $audioInputStripsCollapsed,
+                      autoMixerWidth: lay.mixerWidth, inputDockLeft: inputDockLeft)
+                .frame(width: size.width, height: bottomH)
+                .clipped()
+            } else {
+            // Inputs (fill the rest) | Audio mixer docked right, same height
+            HStack(spacing: 0) {
+                InputGrid(sheet: $sheet)
+                    .frame(maxWidth: inputDockLeft ? nil : .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if inputDockLeft { Spacer(minLength: 0) }
+                if mixerDock.visible {
+                    Rectangle().fill(Color.black).frame(width: 1)
+                    AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $audioInputStripsCollapsed,
+                                    onPopOut: { openWindow(id: "audiomixer") })
+                        .frame(width: lay.mixerWidth)
+                        .frame(maxHeight: .infinity)
+                }
+            }
+            .frame(width: size.width, height: bottomH)
+            .clipped()
+            }
+        }
+    }
+}
+
+/// 3.0.7: while the window is being resized its edge and the two bars follow every step, what is between them about
+/// 20 times a second. One layout of it takes longer than a picture of the display lasts, so doing it on every step made the
+/// window itself move in jerks.
+private struct HeldSize<Content: View>: View {
+    let size: CGSize
+    @ViewBuilder let content: (CGSize) -> Content
+    @ViewState private var hold = HeldWindowSize()
+    @ViewState private var again = 0
+
+    var body: some View {
+        let _ = again
+        let s = hold.now(size) { again += 1 }
+        content(s).frame(width: s.width, height: s.height)
+            .frame(width: size.width, height: size.height, alignment: .topLeading).clipped()
+    }
+}
+/// Which size is laid out now. The last one is always applied: a held size leaves a timer behind.
+private final class HeldWindowSize {
+    var size = CGSize.zero, seen = CGSize.zero, applied = 0.0, changed = 0.0, timer: Timer?
+    static let every = 0.05
+    func now(_ s: CGSize, _ later: @escaping () -> Void) -> CGSize {
+        let t = CACurrentMediaTime(), resizing = t - changed < 0.2
+        if s != seen { seen = s; changed = t }
+        guard s != size else { return s }
+        guard resizing, t - applied < Self.every else {
+            timer?.invalidate(); timer = nil
+            size = s; applied = t
+            return s
+        }
+        if timer == nil {
+            let w = Timer(timeInterval: max(0.001, Self.every - (t - applied)), repeats: false) { [weak self] _ in self?.timer = nil; later() }
+            RunLoop.main.add(w, forMode: .common); timer = w
+        }
+        return size
+    }
+}
 /// Main-window geometry: monitors keep 16:9, the transition column matches their height,
 /// and the audio mixer gets just enough width for its strips (max ~45% of the window).
 struct SwitcherLayout {
@@ -593,6 +643,7 @@ struct TopBar: View {
                     .help(L("녹화 폴더 디스크에 남은 녹화 가능 시간 (현재 비트레이트 기준)"))
             }
             DelayStatusChips()
+            ShowSafetyTop().layoutPriority(-1)          // 3.0.7: status light and show lock
             RecordingStopChip().layoutPriority(-1)      // 3.0.2: nothing at all while everything records
             FrameLossChipSlot().layoutPriority(-1)      // 3.0.2: nothing at all until pictures are lost
             if StatsChipsHost.enabled { StatsChipsHost(engine: engine) } else { EngineStatsChips(stats: engine.stats) }
@@ -607,7 +658,7 @@ struct TopBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             }
             FocusChip()
-            SettingsLink {
+            LockedSettingsButton {
                 Image(systemName: "gearshape")
             }
             .buttonStyle(.plain)
@@ -1126,7 +1177,7 @@ struct BottomBar: View {
             .help(L("입력 추가 (⌘I)"))
 
             OutputBarButton(title: "Record", kind: .record, outputsSheet: $outputsSheet).overlay(FrameLossBorder(button: .record)).encodeWarning(at: .record)
-            OutputBarButton(title: "External", kind: .ndi, alsoKind: .decklink, outputsSheet: $outputsSheet)
+            OutputBarButton(title: "External", kind: .ndi, alsoKinds: [.omt, .decklink], outputsSheet: $outputsSheet)
             OutputBarButton(title: "Stream", kind: .stream, outputsSheet: $outputsSheet).overlay(FrameLossBorder(button: .stream)).encodeWarning(at: .stream)
             FullscreenBarButton()
             ToolBarWindowButton(title: "Replay", symbol: "gobackward", windowID: "replay",
@@ -1147,6 +1198,7 @@ struct BottomBar: View {
                     pinnedMenu(pinned)          // the narrowest window: one button with the list
                 }
             }
+            ShowSafetyBar()
             Spacer()
             // 2.9.6 (승훈): Audio Mixer toggle and ⋯ Tools sit at the right end of the bar
             Button {
@@ -1166,17 +1218,20 @@ struct BottomBar: View {
                 Button(engine.multiCorderOn ? L("MultiCorder 녹화 중지") : L("MultiCorder 시작")) {
                     if engine.multiCorderOn { OutputBarButton.confirmStopMultiCorder { engine.stopMultiCorder() } } else { engine.clickStartMultiCorder() }
                 }
-                Button(L("MultiCorder 설정…")) { utilitySheet = .multiCorder }
-                Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
+                Button(L("MultiCorder 설정…")) { ShowLock.run(L("설정 열기")) { utilitySheet = .multiCorder } }
+                Button(L("모든 출력 보기…")) { ShowLock.run(L("설정 열기")) { utilitySheet = .allOutputs } }
                 Divider()
                 Button("PTZ") { openTool("ptz") }
                 Button("Camera Control (CCU)") { openTool("ccu") }
                 Button("Talent Cue") { openTool("talentcue") }
+                Button(L("인터컴")) { openTool("intercom") }
                 Button("Video Cue") { openTool("videocue") }
                 Button(L("H 타이틀 데스크")) { openTool("titledesk") }
                 Button("MultiLayouts") { openTool("multilayouts") }
                 if remoteGuests { Button("Remote Guests") { openTool("videocall") } }
                 Toggle(L("사용한 도구를 아래 바에 표시"), isOn: $barToolsOn)
+                Divider()
+                ShowSafetyMenu()        // 3.0.7
                 Divider()
                 ToolWindowToggles()     // 2.9.4 v2: AUX / audio matrix / colour match / Stinger (✓ = open)
                 Divider()
@@ -1235,27 +1290,15 @@ struct OutputBarButton: View {
     @ObservedObject private var stop = RecordingStop.shared
     private var stopped: Bool { kind == .record && stop.rec }
     private let stopRed = Color(red: 1, green: 0.42, blue: 0.38)
-    /// "The recording is running — stop it?" Cancel is the default (Return / Esc).
-    /// 3.0.1: floating and non-modal (runModal held the main queue: API, Companion, tally); `stop` runs after [Stop].
-    static func confirmStopRecording(_ go: @escaping () -> Void) {
-        let a = NSAlert()
-        a.alertStyle = .warning
-        a.messageText = L("녹화가 진행 중입니다. 정말 멈출까요?")
-        a.informativeText = L("멈추면 지금까지 녹화한 파일이 닫힙니다.")
-        let stop = a.addButton(withTitle: L("녹화 멈추기"))
-        let cancel = a.addButton(withTitle: L("취소"))
-        stop.keyEquivalent = ""
-        cancel.keyEquivalent = "\r"
-        stop.hasDestructiveAction = true
-        NonModalAlert.show(a, id: "stopRecording", focus: true) { r in if r == .alertFirstButtonReturn { go() } }
-    }
 
     static func confirmStopMultiCorder(_ go: @escaping () -> Void) {
+        if ShowLock.shared.on { return ShowLock.shared.ask(L("MultiCorder 녹화 중지"), go) }
         LossConfirm.ask(L("MultiCorder가 녹화 중입니다. 정말 멈출까요?"), L("멈추면 입력별 녹화 파일이 모두 닫힙니다."), L("녹화 멈추기"), go: go)
     }
 
     /// "The stream is live — stop it?" Cancel is the default (Return / Esc).
     static func confirmStopStream(_ go: @escaping () -> Void) {
+        if ShowLock.shared.on { return ShowLock.shared.ask(L("스트림 멈추기"), go) }
         let a = NSAlert()
         a.alertStyle = .warning
         a.messageText = L("스트림이 방송 중입니다. 정말 멈출까요?")
@@ -1271,15 +1314,32 @@ struct OutputBarButton: View {
     @Environment(SwitcherEngine.self) var engine
     let title: String
     let kind: OutputKind
-    var alsoKind: OutputKind? = nil
+    var alsoKinds: [OutputKind] = []
     @Binding var outputsSheet: OutputKind?
 
-    private var kinds: [OutputKind] { [kind] + (alsoKind.map { [$0] } ?? []) }
+    private var kinds: [OutputKind] { [kind] + alsoKinds }
     @ViewState private var preflight = false
     @ViewState private var streamMonitor = false
+    @ViewState private var recordBox = false
+    @ViewState private var recordBoxClosed: TimeInterval = 0
+
+    /// The box closed while the mouse button of this very press was down. A press without a mouse (keyboard, VoiceOver) never did that.
+    private var pressClosedBox: Bool {
+        guard NSApp.currentEvent?.type == .leftMouseUp else { return false }
+        let down = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+        return ProcessInfo.processInfo.systemUptime - recordBoxClosed <= down + 0.05
+    }
+
+    private func startRecording() { engine.clickStart(kinds: kinds, at: .record) }
+    /// "6" while everything records, "4 · 2 paused"; "" = one recording.
+    private func recordCount(_ rows: [RecordRow]) -> String {
+        let resting = rows.filter { $0.pausedSince != nil }.count
+        guard rows.count > 1 else { return "" }
+        return resting == 0 ? Lf("%@개", "\(rows.count)") : Lf("%@개 · %@개 일시정지", "\(rows.count - resting)", "\(resting)")
+    }
 
     /// Monochrome: capsule with live status — "● REC 00:12:31 · 30.0 Mb/s".
-    @ViewBuilder private func monoLabel(on: Bool, error: Bool) -> some View {
+    @ViewBuilder private func monoLabel(on: Bool, error: Bool, rows: [RecordRow]) -> some View {
         let short: String = kind == .record ? "REC" : (kind == .stream ? "STREAM" : title.uppercased())
         let running = engine.outputs.filter { kinds.contains($0.config.kind) && $0.running }
         if !on {
@@ -1296,10 +1356,12 @@ struct OutputBarButton: View {
                 if stopped {
                     Text(L("⚠ REC 멈춤")).foregroundColor(stopRed)
                 } else if on {
-                    let diskWarn = kind == .record && engine.recordingSafety.diskWarning
-                    Text("● " + short).foregroundColor(error || diskWarn ? .orange : Color(red: 1, green: 0.42, blue: 0.38))
+                    let diskWarn = kind == .record && (engine.recordingSafety.diskWarning || rows.contains { $0.pausedSince != nil })
+                    let count = recordCount(rows)
+                    let name: String = count.isEmpty ? "● " + short : "● " + short + " " + count
+                    Text(name).foregroundColor(error || diskWarn ? .orange : Color(red: 1, green: 0.42, blue: 0.38))
                         .fixedSize().layoutPriority(2)      // 2.9.6: "● REC" always shows (R1)
-                    let since = running.compactMap { $0.liveSince }.min()
+                    let since = (kind == .record ? rows.filter { $0.pausedSince == nil }.compactMap(\.since) : running.compactMap { $0.liveSince }).min()
                     let t = since.map { Int(ctx.date.timeIntervalSince($0)) } ?? 0
                     let mbps = running.map { $0.lastKbps }.reduce(0, +) / 1000
                     // REC also shows the disk time left ("· 38 min left"), orange once below the warning threshold
@@ -1325,7 +1387,11 @@ struct OutputBarButton: View {
 
     var body: some View {
         let configured = engine.outputs.contains { kinds.contains($0.config.kind) }
-        let on = kinds.contains { engine.anyRunning(kind: $0) }
+        let rows = kind == .record ? engine.recordRows : []         // 3.0.7: MultiCorder's too
+        let on = kinds.contains { engine.anyRunning(kind: $0) } || !rows.isEmpty
+        let allPaused = !rows.isEmpty && rows.allSatisfy { $0.pausedSince != nil }, somePaused = rows.contains { $0.pausedSince != nil }
+        // nothing records any more, it only says so: a press ends that without a question, as before
+        let dead = on && stopped && !rows.contains(where: \.iso) && engine.outputs.allSatisfy({ $0.config.kind != .record || !$0.running || $0.config.returnFeed || $0.fault != nil })
         let error = engine.outputs.contains { kinds.contains($0.config.kind) && $0.running && $0.state == Int32(MC_STATE_ERROR) }
         // stream: running but not connected (failed / reconnecting) → blinking orange instead of red
         let disconnected = kind == .stream && engine.outputs.contains {
@@ -1334,42 +1400,63 @@ struct OutputBarButton: View {
         // 3.0.6: connected, but the internet is slower than the bitrate: the same orange, other words
         let wasLive = disconnected && engine.outputs.contains { $0.config.kind == .stream && $0.running && $0.state != Int32(MC_STATE_RUNNING) && $0.wasConnected }
         let slowLine = kind == .stream && !disconnected && engine.outputs.contains { $0.config.kind == .stream && $0.running && $0.lineSlow }
+        let warn: Bool = error || somePaused || (kind == .record && engine.recordingSafety.diskWarning)
+        let edge: Bool = disconnected || slowLine || somePaused
         HStack(spacing: 0) {
             Button {
-                if !configured {
+                if !configured && rows.isEmpty {
                     outputsSheet = kind
                 } else if !on && kind == .stream && engine.preflight().contains(where: { $0.level != .ok && !($0.group == "mac" && MacAppearance.shown) }) {
                     MacAppearance.shown = true
                     preflight = true          // something needs a look before going live
-                } else if on && stopped && engine.outputs.allSatisfy({ $0.config.kind != .record || !$0.running || $0.config.returnFeed || $0.fault != nil }) {
+                } else if dead {
                     for k in kinds { engine.setOutputs(kind: k, running: false) }      // 3.0.2: nothing records: nothing to ask about
                 } else if on && kind == .record {
-                    // a click on the running REC must not end the recording by accident
-                    Self.confirmStopRecording { for k in kinds { engine.setOutputs(kind: k, running: false) } }
+                    // 3.0.7: one that is paused goes on at once; else the box above the button asks (a click never ends a recording by accident)
+                    if recordBox { recordBox = false }
+                    else if pressClosedBox { }          // it closes itself as the mouse goes down: this press meant that
+                    else if rows.count == 1 && allPaused { engine.pauseRecordings(false, rows) }
+                    else { recordBox = true }
                 } else if on && kind == .stream {
                     // the same for a live stream: the audience would lose the broadcast
                     Self.confirmStopStream { for k in kinds { engine.setOutputs(kind: k, running: false) } }
                 } else {
-                    if on { for k in kinds { engine.setOutputs(kind: k, running: false) } }
+                    if on { ShowLock.run(L("External 출력 멈추기")) { for k in kinds { engine.setOutputs(kind: k, running: false) } } }
                     else { engine.clickStart(kinds: kinds, at: kind == .record ? .record : .stream) }
                 }
             } label: {
                 if disconnected || slowLine {
                     BlinkingLabel(text: AppSkin.isMono ? "● STREAM" : title, note: slowLine ? L("인터넷 느림") : wasLive ? L("끊김") : L("연결 안 됨"), mono: AppSkin.isMono)
+                } else if allPaused && !stopped {
+                    let since = rows.compactMap(\.pausedSince).min() ?? Date()
+                    if rows.count == 1 {
+                        BlinkingLabel(text: L("일시정지됨"), note: L("눌러서 녹화 재개"), mono: AppSkin.isMono, clock: { RecordRow.rest(since, $0) })
+                    } else {
+                        BlinkingLabel(text: Lf("%@개 모두 일시정지", "\(rows.count)"), note: "", mono: AppSkin.isMono, clock: { RecordRow.rest(since, $0) })
+                    }
                 } else if AppSkin.isMono {
-                    monoLabel(on: on, error: error)
+                    monoLabel(on: on, error: error, rows: rows)
                 } else {
-                    Text(on && stopped ? L("⚠ REC 멈춤") : title)
+                    let count = recordCount(rows)
+                    let name: String = on && stopped ? L("⚠ REC 멈춤") : count.isEmpty ? title : title + " " + count
+                    Text(name)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(on && stopped ? stopRed : .white)
                         .padding(.horizontal, 14)
                         .frame(height: 30)
-                        .background(on && stopped ? .clear : on ? (error || (kind == .record && engine.recordingSafety.diskWarning) ? Color.orange : Theme.live) : Theme.button)
+                        .background(on && stopped ? .clear : on ? (warn ? Color.orange : Theme.live) : Theme.button)
                 }
             }
             .buttonStyle(.plain)
+            .modifier(LockCover(active: kind == .record ? dead : on, what: kind == .record ? L("녹화 멈추기") : kind == .stream ? L("스트림 멈추기") : L("External 출력 멈추기")) {
+                for k in kinds { engine.setOutputs(kind: k, running: false) }
+            })
+            .popover(isPresented: $recordBox, arrowEdge: .top) {
+                RecordBox(start: startRecording, close: { recordBox = false }).environment(engine)
+            }
+            .onChange(of: recordBox) { _, open in if !open { recordBoxClosed = ProcessInfo.processInfo.systemUptime } }
             Button {
-                outputsSheet = kind
+                ShowLock.run(L("설정 열기")) { outputsSheet = kind }
             } label: {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 10))
@@ -1394,7 +1481,7 @@ struct OutputBarButton: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: AppSkin.isMono ? 15 : 3, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: AppSkin.isMono ? 15 : 3, style: .continuous)
-            .stroke(on && stopped ? stopRed : AppSkin.isMono ? (disconnected || slowLine ? BlinkingLabel.orange : on ? Theme.program.opacity(0.55) : Color.white.opacity(0.10)) : .clear, lineWidth: 1))
+            .stroke(on && stopped ? stopRed : AppSkin.isMono ? (edge ? BlinkingLabel.orange : on ? Theme.program.opacity(0.55) : Color.white.opacity(0.10)) : .clear, lineWidth: 1))
         .help(disconnected ? L("송출 연결 안 됨 — 다시 연결하는 중 (설정에서 상태 확인)") : slowLine ? L("인터넷이 이 스트림의 비트레이트보다 느립니다 — 받는 쪽 화면이 깨질 수 있습니다") : "")
         .sheet(isPresented: $preflight) {
             PreflightSheet(proceedTitle: L("그래도 송출 시작"), onProceed: {
@@ -1416,8 +1503,8 @@ struct FullscreenBarButton: View {
         let mono = AppSkin.isMono
         HStack(spacing: 0) {
             Button {
-                output.toggle(engine: engine)
-                displayOutput.objectWillChange.send()
+                let go = { output.toggle(engine: engine); displayOutput.objectWillChange.send() }
+                if on { ShowLock.run(L("디스플레이 출력 끄기")) { if output.isShowing { go() } } } else { go() }
             } label: {
                 HStack(spacing: 6) {
                     if mono && on { Text("●").foregroundColor(Color(red: 1, green: 0.42, blue: 0.38)) }
@@ -1440,7 +1527,7 @@ struct FullscreenBarButton: View {
             }
             .buttonStyle(.plain)
             .help(L("디스플레이 출력 켜기/끄기"))
-            Button { showSettings.toggle() } label: {
+            Button { ShowLock.run(L("설정 열기")) { showSettings.toggle() } } label: {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 10))
                     .foregroundColor(.white.opacity(0.8))
@@ -1697,14 +1784,17 @@ struct BlinkingLabel: View {
     let text: String
     let note: String
     let mono: Bool
+    var clock: ((Date) -> String)? = nil        // a running time after the text
 
     var body: some View {
         Ticker(every: 0.5) { ctx in
             let lit = Int(ctx.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
             HStack(spacing: 6) {
                 Text(text)
-                Text(note).font(.system(size: 10, weight: .semibold))
+                if let clock { Text(clock(ctx.date)).monospacedDigit() }
+                if !note.isEmpty { Text(note).font(.system(size: 10, weight: .semibold)) }
             }
+            .fixedSize(horizontal: clock != nil, vertical: false)
             .font(.system(size: 12, weight: .semibold))
             .foregroundColor(lit ? .white : Self.orange)
             .lineLimit(1)

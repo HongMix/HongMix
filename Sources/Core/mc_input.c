@@ -237,17 +237,6 @@ static int64_t play_clock_locked(mc_input *in, int64_t now) {
     return t;
 }
 
-/* The clock master (video presentation, or audio pacing for audio-only files) re-anchored:
-   media position pos_us is presented at monotonic time wall_us. */
-static void publish_media_clock(mc_input *in, int64_t pos_us, int64_t wall_us, int rate) {
-    pthread_mutex_lock(&in->audio_lock);
-    in->clk_play_us = play_clock_locked(in, wall_us);
-    in->clk_pos_us = pos_us;
-    in->clk_rate = rate > 0 ? rate : 1000;
-    in->clk_valid = 1;
-    pthread_mutex_unlock(&in->audio_lock);
-}
-
 static void invalidate_media_clock(mc_input *in) {
     pthread_mutex_lock(&in->audio_lock);
     in->clk_valid = 0;
@@ -572,6 +561,11 @@ struct session {
     int vout;                     // decode thread: pictures the decoder gave
     struct loop_ahead *ahead;     // loop from a Mark In: the decoder for the next round, on its way there (demux thread)
     int64_t ahead_not_us;         // ... not needed for this Mark In: a keyframe is there
+    int64_t ahead_key_pts;        // ... this one (AV_NOPTS_VALUE = not known)
+    int64_t fed_pts;              // as fed_dts, for a file whose packets have no DTS after a seek (MKV): up to the one with this PTS
+    int64_t fed_max;              // ... the latest PTS it has been given
+    int fed_key;                  // ... that one, a keyframe, has not been given to it
+    int64_t ts_sp, ts_key, ts_from;       // .ts: what ts_seek found for this Mark In (ts_sp = AV_NOPTS_VALUE: nothing looked for)
     AVFrame *ready[16];            // vdec_lock: pictures it has decoded already, before what s->vdec gives
     int ready_n;
     int64_t fed_dts;              // demux thread: packets up to here have been given to it, AV_NOPTS_VALUE = none
@@ -668,7 +662,7 @@ static void session_close(session *s) {
     pthread_mutex_unlock(&s->vpq_lock);
     session_sync_destroy(s);
     memset(s, 0, sizeof(*s));
-    s->fed_dts = s->ahead_not_us = s->dts_us[0] = s->dts_us[1] = AV_NOPTS_VALUE;
+    s->ts_sp = s->fed_dts = s->fed_pts = s->ahead_not_us = s->ahead_key_pts = s->dts_us[0] = s->dts_us[1] = AV_NOPTS_VALUE;
 }
 
 /* Close a session and its SRT transport (hidden from the stats reader first). */
@@ -798,7 +792,7 @@ static void read_shape(session *s, AVStream *vs) {
 static int64_t frame_pts_us(AVFrame *f, AVRational tb);
 static int session_open(mc_input *in, session *s, const char *url, int publish) {
     memset(s, 0, sizeof(*s));
-    s->fed_dts = s->ahead_not_us = s->dts_us[0] = s->dts_us[1] = AV_NOPTS_VALUE;
+    s->ts_sp = s->fed_dts = s->fed_pts = s->ahead_not_us = s->ahead_key_pts = s->dts_us[0] = s->dts_us[1] = AV_NOPTS_VALUE;
     session_sync_init(s);
     atomic_init(&s->video_generation, 1);
     s->vidx = s->aidx = -1;
@@ -1042,6 +1036,24 @@ static int64_t jump_us(session *s) {
     return d > 5000000 ? d : 5000000;
 }
 
+/* The clock master (video presentation, or audio pacing for audio-only files) re-anchored:
+   media position pos_us is presented at monotonic time wall_us. */
+static void publish_media_clock(mc_input *in, session *s, int64_t pos_us, int64_t wall_us, int rate) {
+    pthread_mutex_lock(&in->audio_lock);
+    /* 3.0.7: a picture from before a seek, on its way here while the seek was done, set the clock to the old place. Where only
+       sound is left no new picture puts that right, and the sound stayed silent for as long as the seek had jumped over.
+       (Asked under the lock: do_seek counts the generation up first and takes the clock away under this lock afterwards.) */
+    if (s->video_thread_running && s->pacing_gen != atomic_load(&s->video_generation)) {
+        pthread_mutex_unlock(&in->audio_lock);
+        return;
+    }
+    in->clk_play_us = play_clock_locked(in, wall_us);
+    in->clk_pos_us = pos_us;
+    in->clk_rate = rate > 0 ? rate : 1000;
+    in->clk_valid = 1;
+    pthread_mutex_unlock(&in->audio_lock);
+}
+
 static void set_shown(session *s, int64_t pos_us, unsigned gen) {
     pthread_mutex_lock(&s->video_lock);
     s->shown_us = pos_us;
@@ -1248,7 +1260,7 @@ static int pace(mc_input *in, session *s, int64_t pts_us) {
             s->base_wall_us += still * 1000 / rate;
         }
         s->cur_rate_milli = rate;
-        publish_media_clock(in, pts_us, s->base_wall_us, rate);
+        publish_media_clock(in, s, pts_us, s->base_wall_us, rate);
     }
     s->last_pts_us = pts_us;
     int64_t target = s->base_wall_us + (pts_us - s->base_pts_us) * 1000 / rate;
@@ -1292,14 +1304,14 @@ static int pace(mc_input *in, session *s, int64_t pts_us) {
                 s->base_pts_us = pts_us - left;
                 s->base_wall_us = now;
                 s->cur_rate_milli = rate;
-                publish_media_clock(in, s->base_pts_us, now, rate);
+                publish_media_clock(in, s, s->base_pts_us, now, rate);
                 target = now + left * 1000 / rate;
             }
             int64_t at = pts_us - (target - now) * rate / 1000, leap = quiet_leap(in, s, before, at, pts_us);
             if (leap > 1000) {
                 s->base_wall_us -= leap * 1000 / rate;
                 target -= leap * 1000 / rate;
-                publish_media_clock(in, pts_us, target, rate);
+                publish_media_clock(in, s, pts_us, target, rate);
                 continue;
             }
             long long mo = atomic_load(&in->mark_out_us);
@@ -1724,6 +1736,11 @@ static void release_realtime(int on) {
 #define FILE_PREROLL_PICTURES 6
 #endif
 #define FILE_PREROLL_US 200000
+#ifdef MC_PACE_GAP      // tests: a pause just before a picture is timed
+void MC_PACE_GAP(void);
+#else
+#define MC_PACE_GAP()
+#endif
 
 /* Before the clock of a big clip without frame threads starts (start, seek, next file): a few decoded pictures in reserve; frame threads
    hold some back themselves. The video hardware needs a while to get
@@ -1830,6 +1847,7 @@ static void *video_release_thread(void *opaque) {
             CVPixelBufferRef ready = ready_picture(in, s, c->frame);
             if ((ready != NULL) != realtime) { realtime = ready != NULL; release_realtime(realtime); }
 #endif
+            MC_PACE_GAP();
             s->pacing_gen = c->generation;
             s->pacing_off_us = c->loop_off_us;
             int given = 0;
@@ -1945,6 +1963,9 @@ static int64_t sound_out(mc_input *in, session *s) {
     return mo > 0 ? on_picture(s, mo) : 0;
 }
 
+/* MKV, FLV: the time stamps of the sound are whole milliseconds. */
+static int whole_ms(session *s) { return s->aidx >= 0 && av_q2d(s->fmt->streams[s->aidx]->time_base) > 0.0005; }
+
 static void deliver_audio(mc_input *in, session *s, AVFrame *f, int64_t pos_us) {
     if (!in->cb.on_audio) return;
     // Small rate offsets (59.94 ↔ 60 conform, ±1 %) keep audio: the resampler treats the source as
@@ -1991,6 +2012,8 @@ static void deliver_audio(mc_input *in, session *s, AVFrame *f, int64_t pos_us) 
     int n = swr_convert(s->swr, out, out_max, (const uint8_t **)f->extended_data, f->nb_samples);
     float *snd = s->abuf;
     if (n > 0 && in->is_file && pos_us != AV_NOPTS_VALUE) {
+        /* MKV and FLV write whole milliseconds: a block begins where the one before it ended, or every round is up to 1 ms short or long. */
+        if (whole_ms(s) && s->alast_us > 0 && llabs(pos_us - s->alast_us) < 2000) pos_us = s->alast_us;
         /* Exact to the sample at Mark In / the seek target and at Mark Out: whole blocks (21 ms) made every round of a loop between
            them longer than its pictures, and the sound was put right every few rounds with a skip. */
         int64_t from = s->skip_until_us > 0 ? s->skip_until_us + s->loop_off_us : pos_us, mo = sound_out(in, s);
@@ -2178,7 +2201,7 @@ static int decode_packet(mc_input *in, session *s, AVCodecContext *dec, AVPacket
         }
         if (in->is_file && pos != AV_NOPTS_VALUE) {
             long long mo = video ? atomic_load(&in->mark_out_us) : sound_out(in, s);
-            if (mo > 0 && pos >= mo) { av_frame_unref(fr); continue; }   // past Mark Out
+            if (mo > 0 && pos >= mo + (!video && whole_ms(s) ? 1000 : 0)) { av_frame_unref(fr); continue; }   // past Mark Out (deliver_audio cuts to the sample)
         }
         if (video && !in->is_file && pts != AV_NOPTS_VALUE) mc_pic_trace(2, pts, 0, 0);
         if (!video && s->srt && s->vidx >= 0 && !s->edge_ok) {       // no picture comes (camera off, a long GOP, damaged): sound does not wait for it
@@ -2439,7 +2462,7 @@ static int64_t seek_inside(session *s, int64_t t) {
 
 static void drop_ready(session *s) {
     while (s->ready_n > 0) av_frame_free(&s->ready[--s->ready_n]);
-    s->fed_dts = AV_NOPTS_VALUE;
+    s->fed_dts = s->fed_pts = AV_NOPTS_VALUE;
 }
 
 /* A loop from a Mark In between two keyframes: everything from the keyframe on has to be decoded before its first picture, 60 pictures and
@@ -2447,12 +2470,48 @@ static void drop_ready(session *s) {
    during the last 3 s of the round, without haste, and takes over at the wrap. It holds the pictures its last packet gave, 16 at most
    (and what its frame threads keep). Big clips do so without a Mark In too: starting again takes their decoder longer than the reserve lasts. */
 static int64_t start_point(mc_input *in);
+
+static int is_ts(AVFormatContext *f) { return f->iformat && !strncmp(f->iformat->name, "mpegts", 6); }
+
+/* .ts files have no table of keyframes: a seek lands on any picture, and nothing showed until the next keyframe, up to seconds too late. So look
+   for the last keyframe before t (time stamp in the file, us) and go there. Its PTS, AV_NOPTS_VALUE = none found (then it is where the seek landed).
+   where: from where on it was read. in: a new command ends it (NULL = the second reader, which has its own way to stop). */
+static int64_t ts_seek(mc_input *in, AVFormatContext *f, int vidx, int64_t t, int64_t start, int64_t *where) {
+    AVPacket *p = av_packet_alloc();
+    int64_t key = AV_NOPTS_VALUE, from = t, seen = INT64_MAX;       // seen: from there on it has been looked at
+    AVRational us = {1, 1000000};
+    for (int64_t back = 1000000; p && back <= 16000000 && key == AV_NOPTS_VALUE; back *= 2) {
+        from = t - back > start ? t - back : start;
+        if (av_seek_frame(f, -1, from, AVSEEK_FLAG_BACKWARD) < 0) break;
+        int64_t first = INT64_MAX;
+        while (!(in && wake_requested(in)) && av_read_frame(f, p) >= 0) {
+            AVRational tb = f->streams[p->stream_index]->time_base;
+            int video = p->stream_index == vidx;
+            int64_t dts = p->dts != AV_NOPTS_VALUE ? av_rescale_q(p->dts, tb, us) : AV_NOPTS_VALUE;
+            if (video && (p->flags & AV_PKT_FLAG_KEY) && p->pts != AV_NOPTS_VALUE && av_rescale_q(p->pts, tb, us) <= t + 2000) key = p->pts;
+            av_packet_unref(p);
+            if (dts == AV_NOPTS_VALUE) continue;
+            if (video && dts < first) first = dts;
+            if (dts > (video ? t : t + 1000000) || (video && dts >= seen)) break;       // (a picture track may end long before the sound)
+        }
+        if (first < seen) seen = first;
+        if (from == start || (in && wake_requested(in))) break;
+    }
+    av_packet_free(&p);
+    *where = key != AV_NOPTS_VALUE ? from : t;
+    av_seek_frame(f, -1, *where, AVSEEK_FLAG_BACKWARD);
+    return key;
+}
+
 struct loop_ahead {
     pthread_t thread;
     atomic_int stop;
     int joined, useless, big;
     int hw;                       // the decoder on air is the Mac's video hardware: this one has to be too
-    int64_t sp, start_us, fed_dts;
+    int64_t sp, start_us, fed_dts, fed_pts, key_pts;
+    int64_t fed_max, ts_key, ts_from;     // (ts_from = AV_NOPTS_VALUE: ts_seek has not come to an end)
+    int64_t at_pos[2], at_ts[2];  // the keyframe before Mark In and the one before that, from the table of the reader on air (-1 = not there)
+    int by_pts, fed;              // no DTS to go by (MKV); the decoder has got something
     int vidx;
     enum AVCodecID codec_id;
     char *url;
@@ -2471,26 +2530,52 @@ static int ahead_run(struct loop_ahead *a) {
     if (!a->fmt) return 1;
     a->fmt->interrupt_callback = (AVIOInterruptCB){ahead_stopped, a};
     if (avformat_open_input(&a->fmt, a->url, NULL, NULL) < 0) return 1;
+    AVPacket *look = av_packet_alloc();         // FLV: its streams are known when their first packet comes
+    for (int i = 0; look && i < 200 && (int)a->fmt->nb_streams <= a->vidx && av_read_frame(a->fmt, look) >= 0; i++) av_packet_unref(look);
+    av_packet_free(&look);
     if ((int)a->fmt->nb_streams <= a->vidx || a->fmt->streams[a->vidx]->codecpar->codec_id != a->codec_id) return 1;
     for (unsigned i = 0; i < a->fmt->nb_streams; i++) if ((int)i != a->vidx) a->fmt->streams[i]->discard = AVDISCARD_ALL;
     AVRational tb = a->fmt->streams[a->vidx]->time_base;
-    if (av_seek_frame(a->fmt, a->vidx, av_rescale_q(a->sp + a->start_us, (AVRational){1, 1000000}, tb), AVSEEK_FLAG_BACKWARD) < 0) return 1;
+    int known = avformat_index_get_entries_count(a->fmt->streams[a->vidx]);
+    for (int i = 1; i >= 0 && known < 2; i--) if (a->at_pos[i] >= 0) av_add_index_entry(a->fmt->streams[a->vidx], a->at_pos[i], a->at_ts[i], 0, 0, AVINDEX_KEYFRAME);
+    int64_t ts_key = AV_NOPTS_VALUE;
+    if (is_ts(a->fmt)) {
+        int64_t from;
+        ts_key = ts_seek(NULL, a->fmt, a->vidx, a->sp + a->start_us, a->start_us, &from);
+        if (atomic_load(&a->stop)) return 1;
+        if (ts_key == AV_NOPTS_VALUE) return 1;       // (the main reader looks for itself then)
+        a->ts_key = ts_key;
+        a->ts_from = from;
+    } else if (av_seek_frame(a->fmt, a->vidx, av_rescale_q(a->sp + a->start_us, (AVRational){1, 1000000}, tb), AVSEEK_FLAG_BACKWARD) < 0) return 1;
     AVPacket *pkt = av_packet_alloc();
     AVFrame *f = av_frame_alloc();
-    int there = 0, first = 1;
+    int there = 0, first = 1, again = 0;
     while (pkt && f && !there && !atomic_load(&a->stop) && av_read_frame(a->fmt, pkt) >= 0) {
         if (atomic_load(&a->stop) || (pkt->flags & AV_PKT_FLAG_CORRUPT)) break;      // a read that was cut off gives half a packet: the main reader has the whole one
-        if (pkt->stream_index != a->vidx) { av_packet_unref(pkt); continue; }
-        if (first && (pkt->dts == AV_NOPTS_VALUE || pkt->pts == AV_NOPTS_VALUE || !(pkt->flags & AV_PKT_FLAG_KEY) ||
-                      (!a->big && av_rescale_q(pkt->pts, tb, (AVRational){1, 1000000}) - a->start_us > a->sp - 100000))) break;       // near enough: as it was
+        if (pkt->stream_index != a->vidx || (ts_key != AV_NOPTS_VALUE && pkt->pts != ts_key)) { av_packet_unref(pkt); continue; }
+        ts_key = AV_NOPTS_VALUE;
+        if (first) {
+            if (pkt->pts == AV_NOPTS_VALUE || !(pkt->flags & AV_PKT_FLAG_KEY)) break;
+            if (av_rescale_q(pkt->pts, tb, (AVRational){1, 1000000}) - a->start_us > a->sp + 2000) {       // FLV finds by DTS: this one shows after Mark In
+                int64_t t = a->sp + a->start_us - 1000000;
+                if (again++ || av_seek_frame(a->fmt, a->vidx, av_rescale_q(t > a->start_us ? t : a->start_us, (AVRational){1, 1000000}, tb), AVSEEK_FLAG_BACKWARD) < 0) break;
+                av_packet_unref(pkt);
+                continue;
+            }
+            if (!a->big && av_rescale_q(pkt->pts, tb, (AVRational){1, 1000000}) - a->start_us > a->sp - 100000) { a->key_pts = pkt->pts; break; }       // near enough
+            a->by_pts = pkt->dts == AV_NOPTS_VALUE || strstr(a->fmt->iformat->name, "matroska");      // (MKV: made up, and not the same as the main reader's)
+        }
         first = 0;
-        if (pkt->dts == AV_NOPTS_VALUE) break;
+        if ((a->by_pts ? pkt->pts : pkt->dts) == AV_NOPTS_VALUE) break;
         int64_t t0 = mc_now_us();
         int r = avcodec_send_packet(a->dec, pkt);
         if (r == AVERROR(EAGAIN)) break;
+        a->fed = 1;
         a->fed_dts = pkt->dts;
+        a->fed_pts = pkt->pts;
+        if (pkt->pts != AV_NOPTS_VALUE && pkt->pts > a->fed_max) a->fed_max = pkt->pts;
         av_packet_unref(pkt);
-        if (a->hw && a->dec->sw_pix_fmt != AV_PIX_FMT_NONE && a->dec->pix_fmt != AV_PIX_FMT_VIDEOTOOLBOX) { a->fed_dts = AV_NOPTS_VALUE; break; }     // macOS gives no further one
+        if (a->hw && a->dec->sw_pix_fmt != AV_PIX_FMT_NONE && a->dec->pix_fmt != AV_PIX_FMT_VIDEOTOOLBOX) { a->fed = 0; break; }     // macOS gives no further one
         while (a->n < 16 && avcodec_receive_frame(a->dec, f) >= 0) {
             int64_t pts = frame_pts_us(f, tb), at = pts == AV_NOPTS_VALUE ? a->sp : pts - a->start_us;
             if (at < a->sp - 2000) while (a->n) av_frame_free(&a->pic[--a->n]);       // only the last one before it is needed (it may stand there)
@@ -2503,7 +2588,7 @@ static int ahead_run(struct loop_ahead *a) {
     }
     av_packet_free(&pkt);
     av_frame_free(&f);
-    return a->fed_dts == AV_NOPTS_VALUE;
+    return !a->fed;
 }
 
 static void *ahead_thread(void *arg) {
@@ -2539,7 +2624,7 @@ static void ahead_start(mc_input *in, session *s) {
     int64_t sp = start_point(in);
     int big = big_clip(s->fmt->streams[s->vidx]);
     if (sp > 0) sp = on_picture(s, sp);
-    int want = atomic_load(&in->loop) && !has_queued_next(in) && s->vdec_running && !s->ts_jumps && (big || sp > 100000) && sp != s->ahead_not_us && s->slice_file != 1 && atomic_load(&s->on_hw);
+    int want = atomic_load(&in->loop) && !has_queued_next(in) && s->vdec_running && (!s->ts_jumps || (is_ts(s->fmt) && !s->back_us)) && (big || sp > 100000) && sp != s->ahead_not_us && s->slice_file != 1 && atomic_load(&s->on_hw);
     if (want && s->ahead && s->ahead->sp == sp) return;
     ahead_free(s);
     if (!want) return;
@@ -2556,18 +2641,27 @@ static void ahead_start(mc_input *in, session *s) {
         free(t);
     }
     a->sp = sp; a->big = big; a->hw = atomic_load(&s->on_hw) == 1; a->start_us = s->start_us; a->vidx = s->vidx; a->codec_id = st->codecpar->codec_id;
-    a->fed_dts = AV_NOPTS_VALUE;
+    a->key_pts = a->fed_max = a->ts_key = a->ts_from = AV_NOPTS_VALUE;
+    int64_t before = av_rescale_q(sp + s->start_us, (AVRational){1, 1000000}, st->time_base);
+    for (int i = 0; i < 2; i++) {
+        int e = strstr(s->fmt->iformat->name, "mp4") ? -1 : av_index_search_timestamp(st, before, AVSEEK_FLAG_BACKWARD);       // (MP4 has its own table)
+        const AVIndexEntry *ie = e >= 0 ? avformat_index_get_entry(st, e) : NULL;
+        a->at_pos[i] = ie ? ie->pos : -1;
+        a->at_ts[i] = ie ? ie->timestamp : 0;
+        if (ie) before = ie->timestamp - 1;
+        else { while (++i < 2) a->at_pos[i] = -1; }
+    }
     a->url = strdup(in->url);
     s->ahead = a;
-    if (!a->dec || !a->url || pthread_create(&a->thread, NULL, ahead_thread, a) != 0) { a->joined = 1; ahead_free(s); s->ahead_not_us = sp; }
+    if (!a->dec || !a->url || pthread_create(&a->thread, NULL, ahead_thread, a) != 0) { a->joined = 1; ahead_free(s); s->ahead_not_us = sp; s->ahead_key_pts = AV_NOPTS_VALUE; }
 }
 
 /* At the wrap, both decoders idle: the one that is there already takes over, however far it has come. */
 static void ahead_take(session *s, int64_t sp) {
     struct loop_ahead *a = s->ahead;
     if (!a) return;
-    if (a->sp == sp && a->useless) s->ahead_not_us = sp;
-    else if (a->sp == sp && a->fed_dts != AV_NOPTS_VALUE && (!a->hw || a->dec->pix_fmt == AV_PIX_FMT_VIDEOTOOLBOX)) {
+    if (a->sp == sp && a->useless) { s->ahead_not_us = sp; s->ahead_key_pts = a->key_pts; }
+    else if (a->sp == sp && a->fed && (!a->hw || a->dec->pix_fmt == AV_PIX_FMT_VIDEOTOOLBOX)) {
         pthread_mutex_lock(&s->vdec_lock);
         drop_ready(s);
         AVCodecContext *old = s->vdec;
@@ -2576,7 +2670,8 @@ static void ahead_take(session *s, int64_t sp) {
         for (int i = 0; i < a->n; i++) { s->ready[i] = a->pic[i]; a->pic[i] = NULL; }
         s->ready_n = a->n;
         a->n = 0;
-        s->fed_dts = a->fed_dts;
+        if (a->by_pts) { s->fed_pts = a->fed_pts; s->fed_max = a->fed_max; s->fed_key = 0; }
+        else s->fed_dts = a->fed_dts;
         pthread_mutex_unlock(&s->vdec_lock);
     }
     ahead_free(s);
@@ -2596,13 +2691,17 @@ static void do_seek(mc_input *in, session *s, int64_t target_us) {
     pthread_mutex_unlock(&s->vpq_lock);
     clear_video_queue(s);
     target_us = target_us < 0 ? 0 : seek_inside(s, target_us);
-    av_seek_frame(s->fmt, -1, target_us + s->start_us, AVSEEK_FLAG_BACKWARD);
+    int64_t ts_key = AV_NOPTS_VALUE, ts_from;
+    if (target_us > 0 && s->vidx >= 0 && is_ts(s->fmt)) ts_key = ts_seek(in, s->fmt, s->vidx, target_us + s->start_us, s->start_us, &ts_from);
+    else av_seek_frame(s->fmt, -1, target_us + s->start_us, AVSEEK_FLAG_BACKWARD);
     s->back_us = s->back0_us = 0;
     s->dts_us[0] = s->dts_us[1] = AV_NOPTS_VALUE;
     if (s->vdec) avcodec_flush_buffers(s->vdec);
     if (s->adec) avcodec_flush_buffers(s->adec);
     drop_ready(s);
     drop_held(s);
+    s->fed_pts = ts_key;         // (from there on: what lies before it cannot be decoded)
+    s->fed_key = 1;
     s->base_pts_us = AV_NOPTS_VALUE;
     s->audio_base_pts_us = AV_NOPTS_VALUE;
     set_shown(s, AV_NOPTS_VALUE, atomic_load(&s->video_generation));
@@ -2645,13 +2744,28 @@ static void loop_wrap(mc_input *in, session *s) {
     }
     if (sp > 0) sp = on_picture(s, sp);      // whole pictures: the next round starts exactly one picture after the last one
     /* FLV, MKV…: reading goes on at the picture, and the sound that begins just before it lies before it in the file. MP4 finds both. */
-    int64_t early = sp > 0 && s->aidx >= 0 && s->vidx >= 0 && !strstr(s->fmt->iformat->name, "mp4") ? 50000 : 0;
-    av_seek_frame(s->fmt, -1, sp - early + s->start_us, AVSEEK_FLAG_BACKWARD);
+    int64_t early = sp > 0 && s->aidx >= 0 && s->vidx >= 0 && !strstr(s->fmt->iformat->name, "mp4") ? 300000 : 0;       // (FLV finds by DTS, a few pictures before the time they show)
+    int64_t ts_key = AV_NOPTS_VALUE, from = sp > early ? sp - early : 0;
+    struct loop_ahead *a = s->ahead;
+    if (sp > 0 && s->vidx >= 0 && is_ts(s->fmt) && !s->back_us) {      // looked for once for each Mark In, by the second reader if it can: this moment is short
+        if (a && a->sp == sp && a->ts_from != AV_NOPTS_VALUE) { s->ts_sp = sp; s->ts_key = a->ts_key; s->ts_from = a->ts_from; }
+        if (s->ts_sp == sp) av_seek_frame(s->fmt, -1, s->ts_from, AVSEEK_FLAG_BACKWARD);
+        else {
+            s->ts_sp = AV_NOPTS_VALUE;
+            s->ts_key = ts_seek(in, s->fmt, s->vidx, sp + s->start_us, s->start_us, &s->ts_from);
+            if (!wake_requested(in)) s->ts_sp = sp;
+        }
+        ts_key = s->ts_key;
+    } else av_seek_frame(s->fmt, -1, from + s->start_us, AVSEEK_FLAG_BACKWARD);
     s->back_us = s->back0_us = 0;
     s->dts_us[0] = s->dts_us[1] = AV_NOPTS_VALUE;
     if (s->adec) avcodec_flush_buffers(s->adec);
-    s->fed_dts = AV_NOPTS_VALUE;       // (a short round may have ended before a later packet came)
+    s->fed_dts = s->fed_pts = AV_NOPTS_VALUE;       // (a short round may have ended before a later packet came)
     ahead_take(s, sp);
+    /* MKV, FLV: for the sound the file is read from a little before Mark In, which can be a whole keyframe earlier. Decoding those 60 pictures
+       and more took longer than the reserve lasts, and none of them is needed: only from the keyframe at Mark In on. */
+    if (early && s->fed_dts == AV_NOPTS_VALUE && s->fed_pts == AV_NOPTS_VALUE && sp == s->ahead_not_us && s->ahead_key_pts != AV_NOPTS_VALUE) { s->fed_pts = s->ahead_key_pts; s->fed_key = 1; }
+    if (ts_key != AV_NOPTS_VALUE && s->fed_dts == AV_NOPTS_VALUE && s->fed_pts == AV_NOPTS_VALUE) { s->fed_pts = ts_key; s->fed_key = 1; }
     s->skip_until_us = sp;
     s->loop_off_us = end - sp;
     s->seek_end = 0;
@@ -2910,7 +3024,8 @@ static void *input_thread(void *arg) {
                     int64_t at = ts == AV_NOPTS_VALUE ? -1 : av_rescale_q(ts, s.fmt->streams[clock_idx]->time_base, (AVRational){1, 1000000}) - s.start_us;
                     if (at >= mo2) {
                         // the sound up to Mark Out may lie behind this picture in the file: only pictures are left out until it has come
-                        if (s.vidx >= 0 && s.aidx >= 0 && at < mo2 + 500000 && s.snd_end_us - s.loop_off_us < sound_out(in, &s) - 1000) {
+                        if (s.vidx >= 0 && s.aidx >= 0 && at < mo2 + 500000 && (s.snd_end_us - s.loop_off_us < sound_out(in, &s) - 1000 ||
+                            (whole_ms(&s) && s.aend_us - s.loop_off_us < sound_out(in, &s) - 100))) {
                             av_packet_unref(s.pkt);
                             continue;
                         }
@@ -2971,6 +3086,11 @@ static void *input_thread(void *arg) {
             if (in->is_file && s.pkt->stream_index == s.vidx && s.fed_dts != AV_NOPTS_VALUE) {
                 if (s.pkt->dts != AV_NOPTS_VALUE && s.pkt->dts <= s.fed_dts) { av_packet_unref(s.pkt); continue; }     // its decoder has it already
                 s.fed_dts = AV_NOPTS_VALUE;
+            }
+            if (in->is_file && s.pkt->stream_index == s.vidx && s.fed_pts != AV_NOPTS_VALUE) {
+                int it = s.pkt->pts == s.fed_pts, past = (s.pkt->flags & AV_PKT_FLAG_KEY) && s.pkt->pts != AV_NOPTS_VALUE && s.pkt->pts > (s.fed_key ? s.fed_pts : s.fed_max);
+                if (it || past) s.fed_pts = AV_NOPTS_VALUE;
+                if (!past && !(it && s.fed_key)) { av_packet_unref(s.pkt); continue; }
             }
             if (s.pkt->stream_index == s.vidx) {
                 if (s.vdec_running) vpq_push(in, &s, s.pkt);   // never blocks on decoded frames
