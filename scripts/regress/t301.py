@@ -1,5 +1,5 @@
 """3.0.1 checks against a running HongMix TEST build (API on 127.0.0.1:8088), same rules as run_all.py.
-  python3 scripts/regress/t301.py freeze|names|names-en|snapshot|demo-block|demo basic|demo interview|demo performance
+  python3 scripts/regress/t301.py freeze|names|names-en|snapshot|demo-block|demo basic|news|talk|sports|concert
 Results go to results.jsonl (tlib.rec). The demo cases download free Pexels clips once to ~/Movies/HongMix/Demo.
 """
 import os, re, sys, time, xml.etree.ElementTree as ET
@@ -113,13 +113,13 @@ def demo(scene):
     s, t = api("DemoStart", value=scene, timeout=10)
     rec("3.0.1 demo", f"{scene}: DemoStart accepted", s == 200 and "success" in t.lower(), t[:120])
     t0 = time.time()
-    want = {"basic": 4, "interview": 5, "performance": 7}[scene]
-    while time.time() - t0 < 180:
+    want = {"basic": 4, "news": 12, "talk": 12, "interview": 12, "sports": 11, "concert": 11, "performance": 11}[scene]   # (interview, performance: the names of 3.0.1)
+    while time.time() - t0 < 300:      # the news clips are 51 MB the first time
         cur = inputs()
         if len(cur) >= want and cur != before:
             break
         time.sleep(2)
-    time.sleep(6)   # face follow / AR follow run 2–2.5 s after the clips start
+    time.sleep(6)   # the clips start and the face follow finds the host
     cur = inputs()
     rec("3.0.1 demo", f"{scene}: inputs", len(cur) >= want, [c[1] for c in cur])
     o = outputs_running()

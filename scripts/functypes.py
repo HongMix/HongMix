@@ -143,6 +143,7 @@ STATE_RULES = [
     (r"(Start|Stop|StartStop)Captions", ["captions"]),
     (r"Replay(Start|Stop|StartStop)Recording", ["replayRecording"]),
     (r"HyperDeck.*", ["hyperdecks"]),
+    (r"Intercom.*", ["intercom"]),
     (r"PTZTrack.*", ["inputs.*.ptzTracking"]),
     (r"CCU(Set|Step|Bars|Detail|Knee|Scene)", ["ccu.cameras.*.values"]),
     (r"CCUAutoIris", ["ccu.cameras.*.autoIris"]),

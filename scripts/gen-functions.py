@@ -28,7 +28,7 @@ ROUTED_FILES = {
     "guestcall": "Engine/GuestCall.swift", "toolviewer": "UI/ToolViewer.swift", "script": "Engine/Scripts.swift",
     "videohub": "Engine/Videohub.swift", "hyperdeck": "Engine/HyperDeck.swift", "prompter": "Engine/Prompter.swift",
     "remotestudio": "Engine/RemoteLink.swift", "ptz": "Engine/PTZ.swift", "ccu": "Engine/CCUAPI.swift", "audioplayer": "Engine/AudioPlayer.swift",
-    "virtualptz": "Engine/VirtualPTZ.swift", "macro": "Engine/MacroPanel.swift",
+    "intercom": "Engine/Intercom.swift", "virtualptz": "Engine/VirtualPTZ.swift", "macro": "Engine/MacroPanel.swift",
 }
 
 SECTIONS = [  # (key, English heading, Korean heading)
@@ -167,6 +167,8 @@ def code_names():
     perform = func_body(lines, r"static func perform\(_ function")
     names = set(fn_case_labels(perform))
     names |= set(re.findall(r'\bfn == "([a-z0-9]+)"', "\n".join(perform)))
+    # answered before perform (this Mac's own requests only, never triggers or rundowns)
+    names |= set(re.findall(r'function\.lowercased\(\) == "([a-z0-9]+)"', "\n".join(func_body(lines, r"static func performRemote\("))))
     # numbered families: numberSuffix(fn, "transition") -> transition1…4 (setoutput: n >= 2)
     m = re.search(r"guard rest.count == 1, let n = (?:Int|apiInt)\(rest\), \((\d+)\.\.\.(\d+)\)\.contains\(n\)", src)
     lo, hi = int(m.group(1)), int(m.group(2))

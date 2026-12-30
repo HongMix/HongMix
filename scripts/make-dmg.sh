@@ -84,13 +84,13 @@ if ! nm "$APP/Contents/MacOS/HongMix" 2>/dev/null | grep -c 'CreateDeckLinkItera
 fi
 echo "  DeckLink 기능 확인"
 # 라이선스 안전장치: 배포 앱에 GPL/nonfree FFmpeg나 GPL 코덱이 들어가면 중단
-if strings "$APP/Contents/Frameworks/"libavcodec*.dylib 2>/dev/null | grep -qE -- "--enable-(gpl|nonfree)"; then
+if strings "$APP/Contents/Frameworks/"libavcodec*.dylib 2>/dev/null | grep -E -- "--enable-(gpl|nonfree)" >/dev/null; then
   echo "배포 중단: GPL/nonfree로 빌드된 FFmpeg입니다. scripts/build-ffmpeg-lgpl.sh 로 LGPL FFmpeg를 먼저 빌드하세요."; exit 1
 fi
-if ls "$APP/Contents/Frameworks/" | grep -qiE "x264|x265|xvid|fdk"; then
+if ls "$APP/Contents/Frameworks/" | grep -iE "x264|x265|xvid|fdk" >/dev/null; then
   echo "배포 중단: GPL/nonfree 코덱 라이브러리가 포함되어 있습니다."; exit 1
 fi
-if strings "$APP/Contents/Frameworks/"libav*.dylib "$APP/Contents/Frameworks/"libsw*.dylib 2>/dev/null | grep -q '/Users/'; then
+if strings "$APP/Contents/Frameworks/"libav*.dylib "$APP/Contents/Frameworks/"libsw*.dylib 2>/dev/null | grep '/Users/' >/dev/null; then
   echo "배포 중단: FFmpeg 라이브러리에 빌드 Mac의 사용자 경로가 남아 있습니다."; exit 1
 fi
 echo "  FFmpeg 라이선스 확인: LGPL (GPL/nonfree 부품 없음)"
@@ -116,6 +116,8 @@ fi
 echo "==> 코드 서명 ($SIGN_ID)"
 find "$APP/Contents/Frameworks" -name "*.dylib" -exec codesign --force --sign "$SIGN_ID" {} \;
 codesign --force --deep --sign "$SIGN_ID" "$APP"
+# --deep signs the intercom helper without its hardened runtime: once more, then the app around it
+bash scripts/cloudflared.sh sign "$APP" "$SIGN_ID"; codesign --force --sign "$SIGN_ID" "$APP"
 codesign --verify --deep --strict "$APP" && echo "  서명 확인 OK"
 
 PRODUCT="HongMix"
@@ -140,9 +142,12 @@ WHH="$SA/Contents/Helpers/HongMix Web Host.app/Contents/MacOS/HongMix Web Host"
 mkdir -p "$SA/Contents/Resources/licenses"
 cp build/ffmpeg-lgpl/COPYING.LGPLv3 build/ffmpeg-lgpl/COPYING.GPLv3 "$SA/Contents/Resources/licenses/" 2>/dev/null || true
 [ -f LICENSE ] && cp LICENSE "$SA/Contents/Resources/licenses/HongMix-LICENSE.txt"
+cp docs/licenses/*.txt "$SA/Contents/Resources/licenses/"
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $PRODUCT" "$SA/Contents/Info.plist"
 codesign --force --deep --sign "$SIGN_ID" "$SA"
+bash scripts/cloudflared.sh sign "$SA" "$SIGN_ID"; codesign --force --sign "$SIGN_ID" "$SA"
 codesign --verify --deep --strict "$SA" && echo "  배포 앱 서명 확인 OK"
+bash scripts/cloudflared.sh check "$SA" || { echo "배포 중단: 폰 인터컴의 주소 도우미(cloudflared)가 없거나 올바르지 않습니다."; exit 1; }
 
 # 설명서 (한국어 / English)
 [ -f docs/HongMix-설명서.txt ] && cp docs/HongMix-설명서.txt "$STAGE/HongMix 설명서 (한국어).txt"

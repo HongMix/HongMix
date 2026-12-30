@@ -174,6 +174,9 @@ done
 cp Resources/caption-terms-ko.txt Resources/caption-corrections-ko.csv "$APP/Contents/Resources/" 2>/dev/null
 cp "Resources/HongMix Focus.shortcut" "$APP/Contents/Resources/" 2>/dev/null
 cp "Resources/H Title Exporter.jsx" "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/demo"; cp Resources/demo/*.jpg "$APP/Contents/Resources/demo/"          # stills on the demo cards
+python3 -I tests/intercom/check_pages.py "$(mktemp -d)" >/dev/null || { echo "BUILD FAILED: intercom page and its security policy differ (tests/intercom/check_pages.py --csp)"; exit 1; }
+cp Resources/intercom-hub.html Resources/intercom-phone.html "$APP/Contents/Resources/"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 if [ "$HAVE_CEF" = 1 ]; then
   mkdir -p "$APP/Contents/Frameworks"
@@ -287,6 +290,8 @@ if [ "$HAVE_CEF" = 1 ]; then
   for H in "$APP/Contents/Frameworks/"HongMix\ Helper*.app; do codesign --force --sign "$SIGN_ID" "$H" >>"$LOG" 2>&1; done
   codesign --force --sign "$SIGN_ID" "$APP/Contents/Helpers/HongMix Web Host.app" >>"$LOG" 2>&1
 fi
+# Phone intercom: the helper for its temporary web address
+bash scripts/cloudflared.sh put "$APP" "$SIGN_ID" || { echo "BUILD FAILED — cloudflared"; exit 1; }
 codesign --force --sign "$SIGN_ID" "$APP" >>"$LOG" 2>&1 || echo "  (codesign 경고 — 로그 참고)"
 
 echo "BUILD SUCCEEDED → $APP"

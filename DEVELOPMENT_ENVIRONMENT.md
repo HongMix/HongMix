@@ -21,6 +21,7 @@ This workspace is prepared for source analysis, local development, and release b
 | LGPL FFmpeg source | `build/ffmpeg-src/` | Reproducible FFmpeg source used by HongMix |
 | LGPL FFmpeg build | `build/ffmpeg-lgpl/` | Shared FFmpeg libraries and headers |
 | Chromium Embedded Framework | `ThirdParty/cef/` | Browser input engine and compiled CEF wrapper |
+| cloudflared | `ThirdParty/cloudflared/` | Helper of the phone intercom, from `scripts/cloudflared.sh get` |
 | Built application | `build/cli/HongMix.app` | Local release build produced from this source |
 | Official installers | `installers/` | GitHub release DMG and PKG for version 1.3.39 |
 | DeckLink-enabled local installers | `installers/HongMix-1.3.39-DeckLink-enabled-local.*` | Locally built ad-hoc-signed DMG/PKG with DeckLink SDK 16.0 support compiled in |
