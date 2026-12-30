@@ -4819,6 +4819,20 @@ export default [
 		"args": []
 	},
 	{
+		"name": "ClipMarker",
+		"category": "Recording",
+		"en": "Puts a Clip Studio marker now on the running recording (the first record output): Value = a category's number in Clip Studio (1 = the first) or its name, optionally followed by a comma and a note (\"2,goal by 7\"). Empty = the first category. In a category set to begin / end, the first call begins the marker and the next one ends it. Saved next to the file as <file>.markers.json.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false
+			}
+		]
+	},
+	{
 		"name": "AudioPlayerStop",
 		"category": "Inputs",
 		"en": "Stops the Audio Player (0.3 s fade-out).",
@@ -5245,6 +5259,35 @@ export default [
 		"name": "VideoCueGroupGo",
 		"category": "Inputs",
 		"en": "Starts a group from its first cue.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Player",
+				"type": "number",
+				"optional": true,
+				"step": 1,
+				"format": "n",
+				"alt": [
+					"Input"
+				]
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "group name or number"
+			}
+		],
+		"state": [
+			"videoCue",
+			"videoCuePlayers"
+		]
+	},
+	{
+		"name": "VideoCueReady",
+		"category": "Inputs",
+		"en": "Puts a group next without starting it. While the input is off air it shows its first frame.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -9127,6 +9170,21 @@ export default [
 				"type": "text",
 				"optional": false,
 				"format": "targets[;chart|scene|face[;parade|vector|wave]]"
+			}
+		]
+	},
+	{
+		"name": "ClipStudioTest",
+		"category": "System",
+		"en": "Drives Clip Studio and answers with its state (test hook).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "state|live|play|seek:<s>|mark:<1-9>|playall|open:<file>|away:<item>|air[:<item>]|item[:play,restart,next,previous,<s>]|export|export916|fcpxml|xmeml"
 			}
 		]
 	},

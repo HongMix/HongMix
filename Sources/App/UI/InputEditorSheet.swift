@@ -378,7 +378,7 @@ struct InputEditorSheet: View {
                     if !nameEdited { cfg.name = k == 1 ? "Video Cue" : "Video Cue \(k)" }
                 })) {
                     ForEach(1...min(VideoCueEngine.players.count + 1, VideoCueEngine.maxPlayers), id: \.self) { k in
-                        Text(k > VideoCueEngine.players.count ? Lf("Video Cue %@ (새로)", "\(k)") : "Video Cue \(k)").tag(k)
+                        Text(k > VideoCueEngine.players.count ? Lf("Video Cue %@ (새로)", "\(k)") : VideoCueEngine.player(k).title).tag(k)
                     }
                 }
                 Text(L("큐 목록 재생 입력입니다. 큐 목록, GO/STOP, 페이드는 Video Cue 창(아래쪽 버튼)에서 다룹니다. 소리는 오디오 믹서의 채널로 나오니 버스로 보내 별도 출력에 연결할 수 있습니다."))

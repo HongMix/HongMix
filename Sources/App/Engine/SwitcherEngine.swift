@@ -264,10 +264,16 @@ final class SwitcherEngine {
         let was = (old.flatMap { input(withID: $0) } as? VideoCueInput)?.player
         let now = (programID.flatMap { input(withID: $0) } as? VideoCueInput)?.player
         if was !== now { was?.programChanged(onAir: false); now?.programChanged(onAir: true) }
+        // once the switch has settled: the next item waits on its first frame
+        if let was, was !== now { DispatchQueue.main.async { was.readyItem() } }
     }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
-    private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID); refreshTileTallies() } } }
+    private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID); refreshTileTallies(); videoCueOnPreview() } } }
+    private func videoCueOnPreview() {
+        guard let p = (previewID.flatMap { input(withID: $0) } as? VideoCueInput)?.player else { return }
+        DispatchQueue.main.async { p.readyItem() }
+    }
     /// Combine streams for non-view observers (MIDI tally, PTZ). Like @Published, they send the
     /// current value on subscribe.
     @ObservationIgnored let programIDSubject = CurrentValueSubject<UUID?, Never>(nil)
@@ -640,6 +646,10 @@ final class SwitcherEngine {
         GuestCallEngine.shared.inputs = { [weak self] in self?.inputs ?? [] }
         GuestCallEngine.shared.engine = self
         VideoCueEngine.inputs = { [weak self] in self?.inputs.compactMap { $0 as? VideoCueInput } ?? [] }
+        VideoCueEngine.offAir = { [weak self] p in
+            guard let self else { return false }
+            return !p.outputs.contains { self.isOnAir($0.id) } && !self.transitioning && self.stingerActive == nil && (self.tbar <= 0 || self.tbar >= 1)
+        }
         VideoCueInbox.outputsLive = { [weak self] in self?.outputs.contains { $0.running } ?? false }
         VideoCueEngine.cueStarted = { [weak self] p, cue in self?.videoCueStarted(cue, player: p) }
         VideoCueEngine.cueEnded = { [weak self] p, cue, next in self?.videoCueEnded(cue, next: next, player: p) }

@@ -134,8 +134,46 @@ struct VideoCue: Codable, Identifiable, Equatable {
     }
 }
 
+extension VideoCue {
+    /// Playing time in seconds; nil = not known yet, or no end (a still that holds, a loop). `file` = the file's length.
+    func length(file: Double?) -> Double? {
+        if endAction == .loop { return nil }
+        if kind == .still { return stillSeconds > 0 ? stillSeconds : nil }
+        guard let end = outPoint > 0 ? outPoint : file, end > inPoint else { return nil }
+        return end - max(0, inPoint)
+    }
+}
+
+/// Clips that play as one, seen as one video: where each begins, the whole length, the clip at a time.
+struct CueItem {
+    var name: String
+    var cues: [VideoCue]
+    var index: Int                  // the clip that plays or is next
+    var lengths: [Double?]
+
+    /// nil = a clip's length isn't known.
+    var total: Double? { starts.map { $0.last! + lengths.last!! } }
+    /// When each clip begins, in the item's time (nil = a length isn't known).
+    var starts: [Double]? {
+        guard !lengths.isEmpty, !lengths.contains(where: { $0 == nil }) else { return nil }
+        var t = 0.0
+        return lengths.map { l in defer { t += l! }; return t }
+    }
+    /// The clip at time `t` of the item, and the time inside it.
+    func place(at t: Double) -> (index: Int, offset: Double)? {
+        guard let s = starts, let k = s.lastIndex(where: { $0 <= max(0, t) }) else { return nil }
+        return (k, min(max(0, t) - s[k], lengths[k]!))
+    }
+}
+
 /// The project's cue list (saved in the project file).
 struct VideoCueList: Codable, Equatable {
+    /// What a player is called: its (first) input's name; without one, or with player 1's default name, its number.
+    static func playerTitle(_ number: Int, input: String?) -> String {
+        guard let input, !input.isEmpty, input != "Video Cue" else { return "Video Cue \(number)" }
+        return input
+    }
+
     var cues: [VideoCue] = []
     /// Playlist name (the tab); groups of cues inside it.
     var name: String? = nil
@@ -164,10 +202,13 @@ struct CueGroup: Codable, Equatable, Identifiable {
     var color = "#5B8DEF"
     var playThrough = true
     var collapsed = false
+    /// An item for the director (made by Clip Studio): while it is next it waits still on its first frame, and once
+    /// it has played to its end, taking the input off Program frees it for the next item.
+    var item = false
 
     init(name: String = "Group") { self.name = name }
 
-    private enum K: String, CodingKey { case id, name, color, playThrough, collapsed }
+    private enum K: String, CodingKey { case id, name, color, playThrough, collapsed, item }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
@@ -175,11 +216,13 @@ struct CueGroup: Codable, Equatable, Identifiable {
         color = (try? c.decode(String.self, forKey: .color)) ?? "#5B8DEF"
         playThrough = (try? c.decode(Bool.self, forKey: .playThrough)) ?? true
         collapsed = (try? c.decode(Bool.self, forKey: .collapsed)) ?? false
+        item = (try? c.decode(Bool.self, forKey: .item)) ?? false
     }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: K.self)
         try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(color, forKey: .color)
         try c.encode(playThrough, forKey: .playThrough); try c.encode(collapsed, forKey: .collapsed)
+        if item { try c.encode(item, forKey: .item) }
     }
 }
 
@@ -367,9 +410,11 @@ struct CueMachine {
         guard let c = deckCue[deck], let g = c.group, let src = deckSource[deck] else { return nil }
         let current = src.token == listToken
         let list = current ? cues : src.cues
-        guard (current ? playThrough : src.through).contains(g), let i = list.firstIndex(where: { $0.id == c.id }),
-              list.indices.contains(i + 1), list[i + 1].group == g else { return nil }
-        return (list[i + 1], current ? i + 1 : nil)
+        guard (current ? playThrough : src.through).contains(g), let i = list.firstIndex(where: { $0.id == c.id }) else { return nil }
+        var j = i + 1
+        while list.indices.contains(j), list[j].group == g, skip(list[j]) { j += 1 }   // unusable files are passed over
+        guard list.indices.contains(j), list[j].group == g else { return nil }
+        return (list[j], current ? j : nil)
     }
 
     /// Seconds before its out point at which the live cue on `deck` must start fading out (end action "black").
@@ -604,6 +649,61 @@ extension VideoCueList {
             return c
         }
         return (all, k)
+    }
+
+    /// Clips as an item for the director: at the end of the item `group`, or (nil, or that item is gone) as a new one
+    /// at the end of the playlist `list` (made when there is none). `startOnAir`: a new item plays when the input goes
+    /// on Program, else it waits there for GO. Leaving Program pauses it. Returns the playlists and the one used.
+    static func addingItem(_ clips: [VideoCue], named name: String, to group: UUID? = nil, startOnAir: Bool,
+                           toListNamed list: String, in lists: [VideoCueList]) -> ([VideoCueList], Int) {
+        if let group, let k = lists.firstIndex(where: { $0.groups?.contains { $0.id == group } == true }) {
+            var all = lists
+            all[k].cues.insertCues(clips, before: nil, group: group)
+            all[k].joinItems(clips.map(\.id), startOnAir: startOnAir)
+            return (all, k)
+        }
+        var g = CueGroup(name: name)
+        g.item = true
+        var (all, k) = adding(clips, toListNamed: list, in: lists)
+        for i in (all[k].cues.count - clips.count)..<all[k].cues.count {
+            all[k].cues[i].group = g.id
+            all[k].cues[i].goOnAir = startOnAir
+            all[k].cues[i].offAction = .pause
+        }
+        all[k].groups = (all[k].groups ?? []) + [g]
+        return (all, k)
+    }
+
+    func group(of c: VideoCue) -> CueGroup? { c.group.flatMap { id in groups?.first { $0.id == id } } }
+
+    /// Cues that came into an item take its switch settings (from a clip already in it), so any order starts alike.
+    mutating func joinItems(_ ids: [UUID], startOnAir: Bool = true) {
+        for i in cues.indices where ids.contains(cues[i].id) {
+            guard let g = group(of: cues[i]), g.item else { continue }
+            let old = cues.first { $0.group == g.id && !ids.contains($0.id) }
+            cues[i].goOnAir = old?.goOnAir ?? startOnAir
+            cues[i].offAction = old?.offAction ?? .pause
+        }
+    }
+
+    /// What one GO on cue `index` plays: its play-through group, else the cue alone. `seconds` = a file's length.
+    func item(at index: Int, seconds: (String) -> Double?) -> CueItem? {
+        guard cues.indices.contains(index) else { return nil }
+        let c = cues[index], g = group(of: c)
+        let run = g?.playThrough == true ? cues.filter { $0.group == g!.id } : [c]
+        return CueItem(name: g?.name ?? c.displayName, cues: run, index: run.firstIndex { $0.id == c.id } ?? 0,
+                       lengths: run.map { $0.length(file: seconds($0.path)) })
+    }
+
+    /// The list as the director picks from it: each group, and each cue outside a group, with its first cue.
+    var pickable: [(name: String, first: Int)] {
+        var out: [(name: String, first: Int)] = [], seen = Set<UUID>()
+        for (i, c) in cues.enumerated() {
+            if let g = group(of: c) {
+                if seen.insert(g.id).inserted { out.append((name: g.name, first: i)) }
+            } else { out.append((name: c.displayName, first: i)) }
+        }
+        return out
     }
 
     /// Cues whose media file is missing on this Mac.

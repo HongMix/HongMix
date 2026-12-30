@@ -1384,6 +1384,7 @@ struct InputBox: View {
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
                 if hyperdeckOn { TileHyperDeckSlot(inputID: input.id) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
+                if let c = input as? VideoCueInput { TileCueStrip(player: c.player) }
             }
             .padding(.bottom, 3)
             .onHover { h in if hovering != h { hovering = h } }
@@ -1396,6 +1397,7 @@ struct InputBox: View {
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
                 if hyperdeckOn { TileHyperDeckSlot(inputID: input.id) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
+                if let c = input as? VideoCueInput { TileCueStrip(player: c.player) }
                 if idle { staticControls } else { tileControls }
             }
         }

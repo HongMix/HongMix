@@ -224,6 +224,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 520, height: 600)
+        Window("Clip Studio", id: "clipstudio") {
+            ClipStudioWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1180, height: 760)
         Window("Macro Panel", id: "macros") {
             MacroPanelWindow()
                 .id(language + skin + look)
@@ -462,6 +469,7 @@ enum AfterLaunch {
         VideohubEngine.shared.start()
         ScrollBench.install()
         HyperDeckEngine.shared.start()
+        MainActor.assumeIsolated { ClipStudio.shared.startReceiving(engine) }
         RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
         UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch unless the pre-show check asked already, never while live
         FocusGuard.shared.launch {
@@ -1286,6 +1294,7 @@ private struct ToolsMenuItems: View {
         Button("Video Cue") { openWindow(id: "videocue") }
         Button("Macro Panel") { openWindow(id: "macros") }
         Button("Audio Player") { openWindow(id: "audioplayer") }
+        Button("Clip Studio") { openWindow(id: "clipstudio") }
         Button("Camera Control") { openWindow(id: "ccu") }
         Button(L("H 타이틀 데스크")) { openWindow(id: "titledesk") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }

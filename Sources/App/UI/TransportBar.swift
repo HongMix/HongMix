@@ -15,6 +15,8 @@ struct TransportBar: View {
             } else if let m = input as? MultiLayoutInput {
                 // MultiLayout: its scenes (a click takes one, animated)
                 IsolatedHost(id: m.id) { MLSceneControls(ml: m) }
+            } else if let c = input as? VideoCueInput {
+                IsolatedHost(id: c.id) { CueTransportBar(player: c.player) }
             } else if let i = input, i.supportsTransport {
                 // Own hosting view: the playhead/timecode change ~20×/s, and in the main window's
                 // SwiftUI graph every change re-ran layout for the whole switcher (main-thread stalls).

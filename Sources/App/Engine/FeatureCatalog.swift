@@ -93,6 +93,8 @@ final class FeatureCenter: ObservableObject {
                     caption: L("카메라끼리 색 맞추기")),
             Feature(id: "replay", title: "Replay", icon: "gobackward", group: .camera, kind: .tool, window: "replay", module: .replay,
                     caption: L("즉시 다시 보기·하이라이트")),
+            Feature(id: "clipstudio", title: "Clip Studio", icon: "film.stack", group: .camera, kind: .tool, window: "clipstudio",
+                    caption: L("녹화 중에 되감아 보고 마커·클립 내보내기")),
             // graphics & running the show
             Feature(id: "titledesk", title: L("H 타이틀 데스크"), icon: "textformat", group: .graphics, kind: .tool, window: "titledesk",
                     caption: L("자막·타이틀을 한곳에서")),

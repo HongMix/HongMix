@@ -25,6 +25,8 @@ struct CuePlayerPicker: View {
     @Environment(SwitcherEngine.self) var engine
     @Binding var player: Int
     var canAdd = false
+    @ViewState private var renaming: Int? = nil
+    @ViewState private var name = ""
 
     /// Players there are: every one made so far, and every one an input shows.
     static func count(_ e: SwitcherEngine) -> Int {
@@ -36,13 +38,32 @@ struct CuePlayerPicker: View {
         if n > 1 || canAdd {
             HStack(spacing: 4) {
                 ForEach(1...n, id: \.self) { k in
-                    Button { player = k } label: {
-                        Text("Video Cue \(k)").font(.system(size: 11, weight: .bold)).lineLimit(1)
+                    let input = engine.inputs.first { ($0 as? VideoCueInput)?.player.number == k }
+                    if renaming == k, let input {
+                        TextField("", text: $name).textFieldStyle(.roundedBorder).frame(width: 140)
+                            .onSubmit {
+                                let t = name.trimmingCharacters(in: .whitespaces)
+                                if !t.isEmpty { input.name = t }
+                                renaming = nil
+                            }
+                            .onExitCommand { renaming = nil }
+                    } else {
+                        Button { player = k } label: {
+                            Group {
+                                if let input { CuePlayerName(number: k, input: input) } else { Text(VideoCueList.playerTitle(k, input: nil)) }
+                            }
+                            .font(.system(size: 11, weight: .bold)).lineLimit(1)
                             .padding(.horizontal, 10).frame(height: 24)
                             .foregroundColor(k == min(player, n) ? .white : .secondary)
                             .replayKey(k == min(player, n) ? Theme.accent : ReplayKey.neutral, radius: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(L("이름 바꾸기…")) { name = VideoCueList.playerTitle(k, input: input?.name); renaming = k }
+                                .disabled(input == nil)
+                        }
+                        .help(Lf("Video Cue %@ — 우클릭: 이름 바꾸기 (스위처 입력 이름도 함께 바뀝니다)", "\(k)"))
                     }
-                    .buttonStyle(.plain)
                 }
                 if canAdd && n < VideoCueEngine.maxPlayers {
                     Button {
@@ -62,6 +83,13 @@ struct CuePlayerPicker: View {
             }
         }
     }
+}
+
+/// A player's name on its tab: follows its input's name, wherever that is changed.
+private struct CuePlayerName: View {
+    let number: Int
+    @ObservedObject var input: InputSource
+    var body: some View { Text(VideoCueList.playerTitle(number, input: input.name)) }
 }
 
 /// One cue player: the cue list (drop files), GO / STOP / PANIC, what plays and what's next, and the
@@ -1353,6 +1381,12 @@ private struct CueGroupHeader: View {
             }
             Text(Lf("%@개", "\(count)")).font(.caption).foregroundColor(.secondary)
             Spacer()
+            Toggle(isOn: Binding(get: { cue.list.cues.first { $0.group == group.id }?.goOnAir ?? false },
+                                 set: { cue.setGroupStart(group.id, onAir: $0) })) {
+                Text(L("Program에서 시작")).font(.system(size: 11))
+            }
+            .toggleStyle(.checkbox).disabled(count == 0)
+            .help(L("켜면 입력을 Program에 올릴 때 시작합니다. 끄면 GO를 기다립니다."))
             Toggle(isOn: Binding(get: { group.playThrough }, set: { v in cue.updateGroup(group.id) { $0.playThrough = v } })) {
                 Text(L("이어서 재생")).font(.system(size: 11))
             }

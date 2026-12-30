@@ -111,6 +111,14 @@ enum UISnapshots {
             if n != "replay" { d.set(n.hasPrefix("replaymonitor"), forKey: ReplayView.monitorTabKey) }
             let size = n.hasSuffix("min") ? ReplayView.delayMinSize : NSSize(width: 1640, height: 1100)
             return view(ReplayView().environment(engine).background(Color(white: 0.08)), size: size, to: path)
+        case "clipstudio":
+            return view(ClipStudioWindow().environment(engine), size: NSSize(width: 1180, height: 760), to: path)
+        case "clipstudio-edit":
+            return view(ClipStudioWindow(editKeys: true).environment(engine), size: NSSize(width: 1180, height: 760), to: path)
+        case "clipstudio-category":
+            return view(ClipStudioWindow().categoryEditor(new: false).environment(engine).background(Color(white: 0.16)), size: NSSize(width: 260, height: 220), to: path)
+        case "clipstudio:item":     // its "To Item…" popover
+            return view(ClipStudioWindow().itemPopover.environment(engine).background(Color(white: 0.16)), size: NSSize(width: 300, height: 320), to: path)
         case "datasources":     // Data window, first source selected
             return view(DataSourcesSheet(manager: engine.dataSources, select: engine.dataSources.sources.first?.id).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 820), to: path)

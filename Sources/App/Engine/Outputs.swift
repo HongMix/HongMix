@@ -940,7 +940,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var frameDivisor = 1
     private var startedAt = Date()
     /// When the current recording file began (splits start a new file but keep the output running).
-    private var fileStartedAt = Date()
+    private(set) var fileStartedAt = Date()     // read by Clip Studio (live marker time)
     /// "New file every N minutes" did not work: seconds until the next try (0 = it did), and when that is.
     private var splitWait: Double = 0
     private var splitAgainAt = Date.distantPast
