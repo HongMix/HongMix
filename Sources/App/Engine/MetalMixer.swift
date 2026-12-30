@@ -879,7 +879,8 @@ final class MetalMixer {
         let line = CTLineCreateWithAttributedString(m)
         guard maxWidth > fontSize, CTLineGetBoundsWithOptions(line, []).width > maxWidth else { return line }
         let dots = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attrs))
-        return CTLineCreateTruncatedLine(line, Double(maxWidth), .end, dots) ?? line
+        // LIVE: shorten the name in the middle, so "● LIVE" stays at the end
+        return CTLineCreateTruncatedLine(line, Double(maxWidth), live ? .middle : .end, dots) ?? line
     }
 
     /// CPU fallback (only if the label shader is missing): draws the labels into the finished frame.

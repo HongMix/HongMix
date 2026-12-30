@@ -297,7 +297,7 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
             ]
         case .scoreboard:
             return [
-                F(id: "Background.Fill", kind: .shape, color: "#101010E0", x: 0.03, y: 0.04, w: 0.46, h: 0.075,
+                F(id: "Background.Fill", kind: .shape, color: "#101010E0", x: 0.03, y: 0.04, w: 0.56, h: 0.075,
                   cornerRadius: 0.008),
                 F(id: "TeamA.Text", text: "HOME", x: 0.04, y: 0.05, w: 0.13, h: 0.055, fontSize: 0.04),
                 F(id: "ScoreA.Text", text: "0", color: gold, x: 0.17, y: 0.05, w: 0.05, h: 0.055,
@@ -307,6 +307,9 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
                   fontSize: 0.045, align: "center"),
                 F(id: "Period.Text", text: "1", color: "#BBBBBB", x: 0.42, y: 0.05, w: 0.06, h: 0.055,
                   fontSize: 0.035, bold: false, align: "center"),
+                // game clock (Scoreboard module / API ScoreboardClock)
+                F(id: "Clock.Text", text: "10:00", x: 0.48, y: 0.05, w: 0.1, h: 0.055,
+                  fontSize: 0.035, align: "center"),
             ]
         case .dataTable:
             // a whole data source as a table (Data › link the source to Table.Data as "Table")
