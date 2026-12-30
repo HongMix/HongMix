@@ -2,7 +2,8 @@ import { InstanceBase, InstanceStatus, Regex } from '@companion-module/base'
 import { actionDefinitions } from './actions.js'
 import { feedbackDefinitions } from './feedbacks.js'
 import { presetDefinitions } from './presets.js'
-import { shapeKey, variableDefinitions, variableValues } from './state.js'
+import { BLINK_MS, intercomCalls, shapeKey, variableDefinitions, variableValues } from './state.js'
+import { TalkHold } from './intercom-hold.js'
 import { onlyMeters, stateVariables, stateVariablesKey } from './functions.js'
 import { applyPatch } from './patch.js'
 import { parseAlerts } from './alerts.js'
@@ -36,6 +37,9 @@ export default class HongMixInstance extends InstanceBase {
 	alertTimer = null
 	alertMisses = 0
 	alertRun = 0
+
+	hold = new TalkHold((fn, value) => this.askHold(fn, value))
+	blinkTimer = null
 
 	async init(config) {
 		this.config = config
@@ -119,6 +123,29 @@ export default class HongMixInstance extends InstanceBase {
 		return ok
 	}
 
+	/** For held talk keys: true = done, false = HongMix said no, null = not reached. */
+	async askHold(fn, value) {
+		if (!this.config) return null
+		try {
+			await this.get('/api/?' + new URLSearchParams({ Function: fn, Value: value }))
+			return true
+		} catch (e) {
+			this.log('warn', `${fn}: ${e.message}`)
+			this.setVariableValues({ last_error: e.message })
+			return e.answered ? false : null
+		}
+	}
+
+	/** Keys of waiting intercom calls blink; the timer runs only while someone calls. */
+	blink() {
+		const on = !!this.state && intercomCalls(this.state)
+		if (on && !this.blinkTimer) this.blinkTimer = setInterval(() => this.checkFeedbacks('intercom_call_from'), BLINK_MS)
+		if (!on && this.blinkTimer) {
+			clearInterval(this.blinkTimer)
+			this.blinkTimer = null
+		}
+	}
+
 	/** Generated actions: parameters by their API names (Input, Value, Duration, Player…). */
 	call = (fn, params) => {
 		const { Input, Value, ...rest } = params
@@ -143,6 +170,9 @@ export default class HongMixInstance extends InstanceBase {
 	}
 
 	stop() {
+		this.hold.stop()
+		clearInterval(this.blinkTimer)
+		this.blinkTimer = null
 		clearTimeout(this.timer)
 		clearTimeout(this.retryTimer)
 		clearTimeout(this.alertTimer)
@@ -241,6 +271,7 @@ export default class HongMixInstance extends InstanceBase {
 				// three misses in a row before the keys go grey, so one slow answer doesn't flash the deck
 				this.updateStatus(InstanceStatus.ConnectionFailure, e.message)
 				this.state = null
+				this.blink()
 				this.alerts = null // HongMix may come back restarted: an old "recording stopped" must not
 				this.lastValues = {}
 				this.checkAllFeedbacks()
@@ -285,6 +316,7 @@ export default class HongMixInstance extends InstanceBase {
 		else delete state.alerts
 		this.state = state
 		if (wasDown) this.updateStatus(InstanceStatus.Ok)
+		this.blink()
 		const generated = stateVariables(state)
 		const key = shapeKey(state)
 		const vKey = stateVariablesKey(generated.defs)
@@ -305,7 +337,7 @@ export default class HongMixInstance extends InstanceBase {
 	}
 
 	rebuild(generatedDefs = stateVariables(this.state).defs) {
-		this.setActionDefinitions(actionDefinitions(this.state, this.send, this.call, (l, m) => this.log(l, m), () => this.state))
+		this.setActionDefinitions(actionDefinitions(this.state, this.send, this.call, (l, m) => this.log(l, m), () => this.state, this.hold))
 		this.setFeedbackDefinitions(feedbackDefinitions(this))
 		this.setVariableDefinitions({ ...generatedDefs, ...variableDefinitions(this.state) })
 		const { structure, presets } = presetDefinitions(this.state)

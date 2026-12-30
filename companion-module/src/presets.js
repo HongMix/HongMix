@@ -9,6 +9,7 @@ const RED = combineRgb(200, 0, 0)
 const GREEN = combineRgb(0, 160, 0)
 const YELLOW = combineRgb(230, 190, 0)
 const ORANGE = combineRgb(255, 140, 0)
+const BLUE = combineRgb(43, 134, 255)
 
 /** An option value Companion works out per button, e.g. from the template's local variable. */
 const expr = (value) => ({ isExpression: true, value })
@@ -92,6 +93,67 @@ export function presetDefinitions(state) {
 		})],
 	})
 
+	// Phone intercom (HongMix 3.0.7+). The big key per number: its tally, hold to talk (blue), blinks yellow for a call,
+	// dim while nobody is connected. The word on it says the same as the color.
+	const byN = expr('$(local:number)')
+	const seats = (state?.intercom?.seats ?? []).filter((s) => s.number > 0)
+	const perSeat = (seats.length ? seats : [1, 2, 3, 4].map((number) => ({ number })))
+		.map((s) => ({ name: `${s.number}. ${s.name || s.role || 'number ' + s.number}`, value: s.number }))
+	const n = '$(local:number)'
+	const seatKey = (name, text, actionId, options, feedbacks, size = 'auto') => simple(name, text, actionId, options, feedbacks, size, [local('number', 1)])
+	const on = (feedbackId, style, options = { number: byN }) => ({ feedbackId, options, style })
+	const offline = on('intercom_offline', { bgcolor: combineRgb(20, 20, 20), color: combineRgb(110, 110, 110) })
+	const calling = on('intercom_call_from', { bgcolor: YELLOW, color: BLACK }, { number: byN, blink: true })
+	const talking = on('intercom_talking', { bgcolor: BLUE, color: WHITE }), air = on('intercom_program', { bgcolor: RED, color: WHITE }), next = on('intercom_preview', { bgcolor: GREEN, color: WHITE })
+	const face = `${n} $(hongmix:intercom_${n}_name)\n$(hongmix:intercom_${n}_status)`
+	p.intercom_talk = seatKey('Intercom: hold to talk', face, 'intercom_hold', { number: byN }, [next, air, offline, talking, calling])
+	p.intercom_talk.steps[0].up = [{ actionId: 'intercom_release', options: { number: byN } }]
+	p.intercom_latch = seatKey('Intercom: talk on / off', `${face}\nON/OFF`, 'api_IntercomTalk', { value: byN }, [next, air, offline, talking, calling])
+	p.intercom_call = seatKey('Intercom: call', `CALL\n${n}`, 'api_IntercomCall', { value: byN }, [offline], '18')
+	p.intercom_answer = seatKey('Intercom: answer this number', `ANSWER\n${n}`, 'api_IntercomReply', { value: byN }, [calling], '14')
+	p.intercom_listen = seatKey('Intercom: listen on / off (orange = off)', `LISTEN\n${n}`, 'intercom_listen', { number: byN, mode: 'toggle' }, [
+		offline, on('intercom_not_heard', { bgcolor: ORANGE, color: BLACK }),
+	], '14')
+	for (const [id, step, word] of [['up', 5, 'VOL +'], ['down', -5, 'VOL -']]) {
+		p[`intercom_vol_${id}`] = seatKey(`Intercom: volume ${step > 0 ? 'up' : 'down'}`, `${word}\n${n}: $(hongmix:intercom_${n}_volume)`, 'intercom_volume_step',
+			{ number: byN, step }, [], '14')
+	}
+	p.intercom_tally = seatKey('Intercom: tally of this number', face, 'api_IntercomWindow', {}, [
+		on('intercom_preview', { bgcolor: GREEN }), on('intercom_program', { bgcolor: RED }),
+	])
+	for (const [who, word] of [['all', 'ALL'], ['directors', 'DIRECTORS']]) {
+		const blue = { feedbackId: 'intercom_talking', options: { number: who }, style: { bgcolor: BLUE } }
+		p[`intercom_talk_${who}`] = simple(`Intercom: hold to talk to ${who}`, `TALK\n${word}`, 'intercom_hold', { number: who }, [blue])
+		p[`intercom_talk_${who}`].steps[0].up = [{ actionId: 'intercom_release', options: { number: who } }]
+		p[`intercom_latch_${who}`] = simple(`Intercom: talk to ${who}, on / off`, `TALK\n${word}\nON/OFF`, 'api_IntercomTalk', { value: who }, [blue], '13')
+		p[`intercom_call_${who}`] = simple(`Intercom: call ${who}`, `CALL\n${word}`, 'api_IntercomCall', { value: who })
+	}
+	const orange = (feedbackId) => ({ feedbackId, options: {}, style: { bgcolor: ORANGE, color: BLACK } })
+	const waits = { feedbackId: 'intercom_calling', options: {}, style: { bgcolor: YELLOW, color: BLACK } }
+	p.intercom_reply = simple('Intercom: answer the newest call (yellow = someone calls)', 'ANSWER\n$(hongmix:intercom_calling_number) $(hongmix:intercom_calling_name)', 'api_IntercomReply', {}, [waits], 'auto')
+	p.intercom_clear = simple('Intercom: clear the calls without answering', 'CLEAR\nCALLS\n$(hongmix:intercom_calls)', 'api_IntercomCallClear', {}, [waits])
+	p.intercom_off = simple('Intercom: stop talking to everyone (shows who I talk to)', 'TALK OFF\n$(hongmix:intercom_talking_to)', 'api_IntercomTalkOff', {}, [], 'auto')
+	p.intercom_mic = simple('Intercom: my microphone off / on (orange = off)', 'MY MIC\nOFF', 'api_IntercomMicMute', { value: 'toggle' }, [orange('intercom_mic_muted')])
+	p.intercom_sound = simple('Intercom: all intercom sound off / on (orange = off)', 'SOUND\nOFF', 'api_IntercomSoundMute', { value: 'toggle' }, [orange('intercom_sound_muted')])
+	p.intercom_picture = simple('Intercom: the picture for phones off / on (orange = off)', 'PHONE\nPICTURE\nOFF', 'api_IntercomPicture', { value: 'toggle' }, [orange('intercom_picture_off')], '13')
+	p.intercom_window = simple('Intercom: open the window (lighter = running)', 'INTERCOM\n$(hongmix:intercom_connected) IN', 'api_IntercomWindow', {}, [
+		{ feedbackId: 'intercom_on', options: {}, style: { bgcolor: combineRgb(55, 55, 55) } },
+	], '13')
+	const seatGroup = (id, name) => ({ id: `${id}_t`, type: 'template', name, presetId: id, templateVariableName: 'number', templateValues: perSeat })
+	S.push({
+		id: 'intercom',
+		name: 'Intercom',
+		description: 'Phone intercom, one key per number: its tally, blue = I talk, blinking yellow = calling, dim = not connected',
+		definitions: [
+			seatGroup('intercom_talk', 'Hold to talk'),
+			{ id: 'intercom_everyone', type: 'simple', name: 'Everyone and directors', presets: ['all', 'directors'].flatMap((w) => [`intercom_talk_${w}`, `intercom_latch_${w}`, `intercom_call_${w}`]) },
+			{ id: 'intercom_mine', type: 'simple', name: 'Answer, mute, window', presets: ['reply', 'clear', 'off', 'mic', 'sound', 'picture', 'window'].map((k) => `intercom_${k}`) },
+			seatGroup('intercom_latch', 'Talk on / off'), seatGroup('intercom_call', 'Call'), seatGroup('intercom_answer', 'Answer'),
+			seatGroup('intercom_listen', 'Listen on / off'), seatGroup('intercom_vol_up', 'Volume up'), seatGroup('intercom_vol_down', 'Volume down'),
+			seatGroup('intercom_tally', 'Tally'),
+		],
+	})
+
 	// PTZ: follow the person nearest the middle; yellow while tracking
 	p.ptz_track = simple('PTZ Track (toggle)', `TRACK\n${inputName}`, 'ptz_track', { input: byInput, mode: 'Toggle', shot: '', zoom: '' }, [
 		{ feedbackId: 'ptz_tracking', options: { input: byInput }, style: { bgcolor: YELLOW, color: BLACK } },
@@ -160,6 +222,29 @@ export function presetDefinitions(state) {
 		{ feedbackId: 'stream_disconnected', options: {}, style: { bgcolor: ORANGE, color: BLACK } },
 	])
 	S.push({ id: 'outputs', name: 'Outputs', definitions: ['rec', 'stream'] })
+
+	// Recording pause (HongMix 3.0.7+): orange = all paused, yellow = some; the text says it with the time
+	const pauseKey = (name, word, what, mode, input) => {
+		const kind = what === 'Recording' ? 'recording' : 'multicorder'
+		return simple(name, `${word}\n$(hongmix:${kind}_paused)`, `${kind}_pause`, kind === 'recording' ? { mode } : { mode, input: input ?? '' }, [
+			{ feedbackId: `${kind}_part_paused`, options: {}, style: { bgcolor: YELLOW, color: BLACK } },
+			{ feedbackId: `${kind}_paused`, options: {}, style: { bgcolor: ORANGE, color: BLACK } },
+		], '13', input ? [local('input', 1)] : undefined)
+	}
+	p.rec_pause_toggle = pauseKey('Recording: pause / resume all', 'REC\nPAUSE', 'Recording', 'PauseResume')
+	p.rec_pause = pauseKey('Recording: pause all', 'PAUSE\nREC', 'Recording', 'Pause')
+	p.rec_resume = pauseKey('Recording: resume all', 'RESUME\nREC', 'Recording', 'Resume')
+	p.mc_pause_toggle = pauseKey('MultiCorder: pause / resume all', 'MULTI\nPAUSE', 'MultiCorder', 'PauseResume')
+	p.mc_pause_input = pauseKey("MultiCorder: pause / resume one input's recording", 'PAUSE\nCAM $(local:input)', 'MultiCorder', 'PauseResume', byInput)
+	S.push({
+		id: 'rec_pause',
+		name: 'Recording Pause',
+		description: 'Pause and resume recordings in the same file; orange = paused, with the time',
+		definitions: [
+			{ id: 'rec_pause_all', type: 'simple', name: 'All recordings', presets: ['rec_pause_toggle', 'rec_pause', 'rec_resume', 'mc_pause_toggle'] },
+			{ id: 'rec_pause_one', type: 'template', name: 'One MultiCorder recording', presetId: 'mc_pause_input', templateVariableName: 'input', templateValues: perInput },
+		],
+	})
 
 	// Video Cue: GO shows the next cue, with a bar that runs down while a cue plays. Player 1 keeps its ids and
 	// variable names (placed buttons stay linked); players 2, 3, … get their own group (vc2_go, $(hongmix:vc2_…)).

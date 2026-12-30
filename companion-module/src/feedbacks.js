@@ -8,6 +8,7 @@ const RED = { bgcolor: combineRgb(200, 0, 0), color: combineRgb(255, 255, 255) }
 const GREEN = { bgcolor: combineRgb(0, 160, 0), color: combineRgb(255, 255, 255) }
 const YELLOW = { bgcolor: combineRgb(230, 190, 0), color: combineRgb(0, 0, 0) }
 const ORANGE = { bgcolor: combineRgb(255, 140, 0), color: combineRgb(0, 0, 0) }
+const BLUE = { bgcolor: combineRgb(43, 134, 255), color: combineRgb(255, 255, 255) }
 const GREYED = { bgcolor: combineRgb(20, 20, 20), color: combineRgb(90, 90, 90) }
 
 export function feedbackDefinitions(self) {
@@ -20,6 +21,7 @@ export function feedbackDefinitions(self) {
 	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
 	const vcCue = { type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: '1', allowCustom: true }
 	const feature = { type: 'dropdown', id: 'feature', label: 'Feature', choices: FEATURES, default: 'hyperdeck', allowCustom: true }
+	const seat = { type: 'textinput', id: 'number', label: 'Intercom number, or all', default: '1' }
 	const dataSource = { type: 'textinput', id: 'source', label: 'Data source name (empty = any source)', default: '' }
 	const replayCh = { type: 'dropdown', id: 'channel', label: 'Channel', choices: REPLAY_CHANNELS, default: 'A' }
 	const defs = {
@@ -32,6 +34,25 @@ export function feedbackDefinitions(self) {
 		// Turn On Features (HongMix 3.0.1+)
 		feature_on: fb('Feature is on (Turn On Features)', GREEN, [feature]),
 		feature_locked: fb('Feature is locked: in use, can\'t be turned off', ORANGE, [feature]),
+		// Phone intercom (HongMix 3.0.7+)
+		intercom_talking: fb('Intercom: I am talking to this number (or all, directors)', BLUE, [seat]),
+		intercom_program: fb('Intercom: this number is on air', RED, [seat]),
+		intercom_preview: fb('Intercom: this number is next', GREEN, [seat]),
+		intercom_calling: fb('Intercom: a call is waiting (anyone)', YELLOW),
+		intercom_call_from: fb('Intercom: this number is calling', YELLOW, [seat, { type: 'checkbox', id: 'blink', label: 'Blink', default: true }]),
+		intercom_offline: fb('Intercom: this number is not connected', GREYED, [seat]),
+		intercom_speaking: fb('Intercom: this number is talking', BLUE, [seat]),
+		intercom_muted: fb('Intercom: this number has its microphone off', ORANGE, [seat]),
+		intercom_not_heard: fb('Intercom: I am not listening to this number', ORANGE, [seat]),
+		intercom_sound_muted: fb('Intercom: all intercom sound is off', ORANGE),
+		intercom_picture_off: fb('Intercom: the picture for phones is off', ORANGE),
+		intercom_on: fb('Intercom is running', { bgcolor: combineRgb(55, 55, 55), color: combineRgb(255, 255, 255) }),
+		// Recording pause (HongMix 3.0.7+)
+		recording_paused: fb('Recording: every recording is paused', ORANGE),
+		recording_part_paused: fb('Recording: some recordings are paused', YELLOW),
+		multicorder_paused: fb('MultiCorder: every recording is paused', ORANGE),
+		multicorder_part_paused: fb('MultiCorder: some recordings are paused', YELLOW),
+		intercom_mic_muted: fb('Intercom: my microphone is muted', ORANGE),
 		// Virtual PTZ (HongMix 3.0.0+)
 		vptz_following: fb('Virtual PTZ: auto-follow is on', YELLOW, [vptzIn]),
 		vptz_face: fb('Virtual PTZ: following this person', GREEN, [vptzIn,

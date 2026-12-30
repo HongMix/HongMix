@@ -5,7 +5,7 @@ export const FEATURES = [
 	['titledesk', 'H Title Desk'], ['rundown', 'Rundown'], ['datasources', 'Data Sources'], ['prompter', 'Teleprompter'],
 	['talentcue', 'Talent Cue'], ['videocue', 'Video Cue'], ['scripts', 'Scripts'], ['macros', 'Macro Panel'], ['stingers', 'Stinger Settings'],
 	['multilayouts', 'MultiLayouts'], ['me2', 'ME 2'], ['hyperdeck', 'HyperDeck'], ['videohub', 'Videohub'],
-	['remoteguests', 'Remote Guests'], ['remotestudio', 'Remote Studio'], ['auxmatrix', 'AUX Video Matrix'],
+	['remoteguests', 'Remote Guests'], ['intercom', 'Intercom'], ['remotestudio', 'Remote Studio'], ['auxmatrix', 'AUX Video Matrix'],
 	['toolsmenu', 'Tools menu and ToolViewer'], ['toolviewer', 'ToolViewer'], ['scopes', 'Scopes'], ['multiview', 'MultiView'],
 	['statistics', 'Statistics and Monitoring'], ['backstage', 'Backstage'], ['modules', 'Module columns (labs)'],
 	['auplugins', 'Audio Unit plug-ins (labs)'], ['dlscheduled', 'DeckLink scheduled playback (labs)'],

@@ -374,9 +374,33 @@ export default [
 		]
 	},
 	{
+		"name": "PauseRecording",
+		"category": "Recording",
+		"en": "Pauses every running recording. The pause is not in the file.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "ResumeRecording",
+		"category": "Recording",
+		"en": "Goes on with every paused recording in the same file.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "PauseResumeRecording",
+		"category": "Recording",
+		"en": "Pauses the recordings, or resumes them if all are paused.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
 		"name": "StartExternal",
 		"category": "Recording",
-		"en": "Starts the NDI and DeckLink outputs.",
+		"en": "Starts the NDI, OMT and DeckLink outputs.",
 		"scope": "all",
 		"safe": true,
 		"args": [],
@@ -388,7 +412,7 @@ export default [
 	{
 		"name": "StopExternal",
 		"category": "Recording",
-		"en": "Stops the NDI and DeckLink outputs.",
+		"en": "Stops the NDI, OMT and DeckLink outputs.",
 		"scope": "all",
 		"safe": true,
 		"args": [],
@@ -400,7 +424,7 @@ export default [
 	{
 		"name": "StartStopExternal",
 		"category": "Recording",
-		"en": "Toggles the NDI and DeckLink outputs together.",
+		"en": "Toggles the NDI, OMT and DeckLink outputs together.",
 		"scope": "all",
 		"safe": true,
 		"args": [],
@@ -440,6 +464,48 @@ export default [
 		"args": [],
 		"state": [
 			"multiCorder"
+		]
+	},
+	{
+		"name": "PauseMultiCorder",
+		"category": "Recording",
+		"en": "Pauses MultiCorder. With Input, only that input's recording.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true
+			}
+		]
+	},
+	{
+		"name": "ResumeMultiCorder",
+		"category": "Recording",
+		"en": "Resumes MultiCorder in the same files. With Input, only that input's recording.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true
+			}
+		]
+	},
+	{
+		"name": "PauseResumeMultiCorder",
+		"category": "Recording",
+		"en": "Pauses MultiCorder, or resumes it if all are paused. With Input, only that input's recording.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true
+			}
 		]
 	},
 	{
@@ -560,7 +626,7 @@ export default [
 	{
 		"name": "SetOutputExternal2",
 		"category": "Recording",
-		"en": "Sets which Output bus the second NDI/DeckLink output sends.",
+		"en": "Sets which Output bus the second NDI/OMT/DeckLink output sends.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -660,6 +726,28 @@ export default [
 				"optional": false,
 				"values": [
 					"10",
+					"30",
+					"60",
+					"0"
+				]
+			}
+		]
+	},
+	{
+		"name": "RecordPauseReminder",
+		"category": "Recording",
+		"en": "Reminds once when a recording has been paused for this many minutes (0 = never).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"5",
+					"10",
+					"20",
 					"30",
 					"60",
 					"0"
@@ -7354,6 +7442,298 @@ export default [
 		]
 	},
 	{
+		"name": "IntercomStart",
+		"category": "System",
+		"en": "Starts the phone intercom.",
+		"scope": "all",
+		"safe": true,
+		"args": [],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomStop",
+		"category": "System",
+		"en": "Ends the phone intercom and disconnects all phones.",
+		"scope": "all",
+		"safe": true,
+		"args": [],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomToggle",
+		"category": "System",
+		"en": "Starts or ends the phone intercom.",
+		"scope": "all",
+		"safe": true,
+		"args": [],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomWindow",
+		"category": "System",
+		"en": "Opens the Intercom window. It does not start the intercom.",
+		"scope": "all",
+		"safe": true,
+		"args": [],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomTalk",
+		"category": "System",
+		"en": "Turns talking to that number on or off (stays on until pressed again). Answers the call if that number is calling. From another computer only when the remote control has a password.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "number, role, all or directors"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomTalkOn",
+		"category": "System",
+		"en": "Starts talking to that number and stays on until IntercomTalkOff. For a held button use IntercomTalkHold.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "number, role, all or directors"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomTalkHold",
+		"category": "System",
+		"en": "Talks to that number while a button is held: send it again every second. Closes by itself 3 seconds after the last one, or at once with IntercomTalkOff.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "number, role, all or directors"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomTalkOff",
+		"category": "System",
+		"en": "Stops talking to that number (button up). Empty = all.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": true,
+				"format": "number, role, all or directors"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomListen",
+		"category": "System",
+		"en": "Turns listening to that number on or off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "number;on|off|toggle"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomVolume",
+		"category": "System",
+		"en": "Sets the volume of that number (0–100), or moves it up or down (+5, -5).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "number;0-100|+5|-5"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomCall",
+		"category": "System",
+		"en": "Calls that number (tone and vibration).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "number, role, all or directors"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomReply",
+		"category": "System",
+		"en": "Answers the newest waiting call, or the call of that number, and starts talking to that person.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": true,
+				"step": 1
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomCallClear",
+		"category": "System",
+		"en": "Clears that number's waiting call without answering. Empty = all calls.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": true,
+				"step": 1
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomMicMute",
+		"category": "System",
+		"en": "Mutes or unmutes my intercom microphone. Empty = toggle.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomSoundMute",
+		"category": "System",
+		"en": "Mutes or unmutes all intercom sound. Empty = toggle.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomTally",
+		"category": "System",
+		"en": "Sets the tally of a number whose tally source is “Number only”.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "number;program|preview|off|unknown"
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
+		"name": "IntercomPicture",
+		"category": "System",
+		"en": "Turns the picture sent to phones on or off, or sets who gets it: only directors, or everyone. Empty = toggle.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle",
+					"directors",
+					"everyone"
+				]
+			}
+		],
+		"state": [
+			"intercom"
+		]
+	},
+	{
 		"name": "RemoteStudioConnect",
 		"category": "System",
 		"en": "Connects a Remote Studio link.",
@@ -8611,7 +8991,7 @@ export default [
 	{
 		"name": "DemoStart",
 		"category": "System",
-		"en": "Opens a demo project (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. This Mac only.",
+		"en": "Opens a demo show (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. The older names interview (talk) and performance (concert) still work. This Mac only.",
 		"scope": "this Mac only",
 		"safe": true,
 		"args": [
@@ -8620,8 +9000,10 @@ export default [
 				"type": "enum",
 				"optional": false,
 				"values": [
-					"interview",
-					"performance",
+					"news",
+					"talk",
+					"sports",
+					"concert",
 					"basic"
 				]
 			}
@@ -10252,6 +10634,51 @@ export default [
 					"later",
 					"back"
 				]
+			}
+		]
+	},
+	{
+		"name": "HoldWindow",
+		"category": "System",
+		"en": "Presses the mouse button in that window and lets go after that many seconds (never moves the pointer).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "title,x,y[,seconds]"
+			}
+		]
+	},
+	{
+		"name": "TestIntercom",
+		"category": "System",
+		"en": "Intercom test hook (QC). Works only when HongMix was started with HONGMIX_INTERCOM_TEST=1 in its environment, and only as a direct call from this Mac: returns the state, forces relayed connections, sets the server and SDK file for offline tests, returns an invitation link, fills in a demo crew.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "state|relay:on|relay:off|lab:ws address|sdk:path|page:local|link:number|inputs|demo:on|demo:off"
+			}
+		]
+	},
+	{
+		"name": "TestShowSafety",
+		"category": "System",
+		"en": "Turns Show Lock on or off, answers its question, or shows an example on the Status Light; state reports both.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "on|off|state|finish|cancel|light:ok|light:watch|light:act|light:real"
 			}
 		]
 	}

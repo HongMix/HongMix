@@ -104,7 +104,7 @@ const vptzInput = (c, allowSelected = true) => ({
 
 /** `send(fn, { input, value, player })` calls the API; `call(fn, params)` is the same for generated actions.
  *  `getState()`: the state when a button is pressed (`state` is the one the definitions were made with). */
-export function actionDefinitions(state, send, call, log, getState = () => state) {
+export function actionDefinitions(state, send, call, log, getState = () => state, hold = null) {
 	const c = choices(state)
 	const simple = (name, fn, value) => ({ name, options: [], callback: () => send(fn, value ? { value } : {}) })
 	// Video Cue: which player (1 = the first; buttons made before players existed play player 1)
@@ -144,6 +144,9 @@ export function actionDefinitions(state, send, call, log, getState = () => state
 		options: [ccuCam, ccuMode],
 		callback: (a) => send(fn, { input: a.options.camera, value: a.options.mode }),
 	})
+	const intercomNumber = { type: 'textinput', id: 'number', label: 'Number, role, all or directors', default: '1' }
+	const pauseMode = { type: 'dropdown', id: 'mode', label: 'Do', default: 'PauseResume',
+		choices: [{ id: 'PauseResume', label: 'Pause / resume' }, { id: 'Pause', label: 'Pause' }, { id: 'Resume', label: 'Resume' }] }
 	const made = {
 		cut: simple('Cut (Preview → Program)', 'Cut'),
 		transition: {
@@ -294,6 +297,38 @@ export function actionDefinitions(state, send, call, log, getState = () => state
 			name: "Replay: Delay — Program sends only the Delay's sound while it shows one",
 			options: [{ type: 'dropdown', id: 'on', label: "Delay's sound only", choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }], default: 'Toggle' }],
 			callback: (a) => send('ReplayDelaySoundOnly', { value: a.options.on }),
+		},
+		// Phone intercom (HongMix 3.0.7+). By number: a person who is renamed keeps their button.
+		intercom_hold: {
+			name: 'Intercom: hold to talk, button down',
+			options: [intercomNumber],
+			callback: (a) => hold?.press(a.options.number),
+		},
+		intercom_release: {
+			name: 'Intercom: hold to talk, button up',
+			options: [intercomNumber],
+			callback: (a) => hold?.release(a.options.number),
+		},
+		intercom_listen: {
+			name: 'Intercom: listen to a number',
+			options: [intercomNumber, { type: 'dropdown', id: 'mode', label: 'Listen', default: 'toggle', choices: ['toggle', 'on', 'off'].map((id) => ({ id, label: id })) }],
+			callback: (a) => send('IntercomListen', { value: `${a.options.number};${a.options.mode}` }),
+		},
+		intercom_volume_step: {
+			name: 'Intercom: volume of a number up / down',
+			options: [intercomNumber, { type: 'number', id: 'step', label: 'Change (- = quieter)', default: 5, min: -100, max: 100 }],
+			callback: (a) => send('IntercomVolume', { value: `${a.options.number};${a.options.step < 0 ? '' : '+'}${a.options.step}` }),
+		},
+		// Recording pause (HongMix 3.0.7+): the pause is not in the file
+		recording_pause: {
+			name: 'Recording: pause / resume (all)',
+			options: [pauseMode],
+			callback: (a) => send(`${a.options.mode}Recording`),
+		},
+		multicorder_pause: {
+			name: 'MultiCorder: pause / resume (all, or the recording of one input)',
+			options: [pauseMode, { type: 'textinput', id: 'input', label: 'Input (empty = all)', default: '' }],
+			callback: (a) => send(`${a.options.mode}MultiCorder`, { input: a.options.input }),
 		},
 		vc_go: cue('Video Cue: GO (next cue)', 'VideoCueGo'),
 		vc_stop: cue('Video Cue: STOP (fade out)', 'VideoCueStop'),

@@ -180,6 +180,31 @@ export function variableDefinitions(state) {
 		defs[`ccu${n}_type`] = { name: `CCU CAM ${n}: protocol` }
 		for (const k of CCU_KEY_VARS) defs[`ccu${n}_${k}`] = { name: `CCU CAM ${n}: ${k}` }
 	}
+	// Phone intercom and recording pause (HongMix 3.0.7+)
+	Object.assign(defs, {
+		intercom_on: { name: 'Intercom running (true/false)' },
+		intercom_connected: { name: 'Intercom: people connected' },
+		intercom_talking_to: { name: 'Intercom: who I am talking to (numbers, all, directors)' },
+		intercom_calls: { name: 'Intercom: calls waiting' },
+		intercom_calling_number: { name: 'Intercom: number of the newest call' },
+		intercom_calling_name: { name: 'Intercom: name of the newest call' },
+		recording_paused: { name: 'Recording pause: "PAUSED 1:05", "2 PAUSED" or empty' },
+		multicorder_paused: { name: 'MultiCorder pause: "PAUSED 1:05", "2 PAUSED" or empty' },
+	})
+	for (const s of state?.intercom?.seats ?? []) {
+		if (!(s.number > 0)) continue
+		const id = `intercom_${s.number}`, who = `Intercom ${s.number}`
+		defs[`${id}_name`] = { name: `${who}: name (or role)` }
+		defs[`${id}_role`] = { name: `${who}: role` }
+		defs[`${id}_status`] = { name: `${who}: OFFLINE / CALLING / TALK / SPEAKS / ON AIR / NEXT / MIC OFF / READY` }
+		defs[`${id}_connected`] = { name: `${who}: connected (true/false)` }
+		defs[`${id}_talking`] = { name: `${who}: is talking (true/false)` }
+		defs[`${id}_calling`] = { name: `${who}: is calling (true/false)` }
+		defs[`${id}_muted`] = { name: `${who}: microphone off (true/false)` }
+		defs[`${id}_tally`] = { name: `${who}: tally (program / preview / off / unknown)` }
+		defs[`${id}_ping`] = { name: `${who}: ping in ms (empty = not known)` }
+		defs[`${id}_volume`] = { name: `${who}: volume I hear (0–100)` }
+	}
 	// Virtual PTZ (HongMix 3.0.0+): the selected one, and per Virtual PTZ input
 	defs.vptz_selected = { name: 'Virtual PTZ: selected input number (0 = none)' }
 	defs.vptz_selected_name = { name: 'Virtual PTZ: selected input name' }
@@ -312,6 +337,29 @@ export function variableValues(state) {
 		v[`ccu${n}_type`] = cam.type ?? ''
 		for (const k of CCU_KEY_VARS) v[`ccu${n}_${k}`] = cam.values?.[k] ?? ''
 	}
+	const ic = state.intercom
+	v.intercom_on = String(!!ic?.on)
+	v.intercom_connected = ic?.connected ?? 0
+	v.intercom_talking_to = ic?.talkingTo ?? ''
+	v.intercom_calls = ic?.calls ?? 0
+	v.intercom_calling_number = ic?.calling || ''
+	v.intercom_calling_name = ic?.callingName ?? ''
+	for (const s of ic?.seats ?? []) {
+		if (!(s.number > 0)) continue
+		const id = `intercom_${s.number}`
+		v[`${id}_name`] = s.name || s.role || ''
+		v[`${id}_role`] = s.role ?? ''
+		v[`${id}_status`] = intercomStatus(s, ic.on)
+		v[`${id}_connected`] = String(!!s.connected)
+		v[`${id}_talking`] = String(!!s.speaking)
+		v[`${id}_calling`] = String(!!s.calling)
+		v[`${id}_muted`] = String(!!s.muted)
+		v[`${id}_tally`] = s.tally ?? ''
+		v[`${id}_ping`] = s.ping >= 0 ? s.ping : ''
+		v[`${id}_volume`] = s.volume ?? ''
+	}
+	v.recording_paused = pausedText(state.recordingPaused, state.recordingPausedCount, state.recordingPausedSeconds)
+	v.multicorder_paused = pausedText(state.multiCorderPaused, state.multiCorderPausedCount, state.multiCorderPausedSeconds)
 	const vs = state.virtualPTZ ?? []
 	const vsel = vs.find((x) => x.selected)
 	v.vptz_selected = vsel?.input ?? 0
@@ -344,7 +392,7 @@ export function inputNumber(state, ref) {
 }
 
 /** Boolean feedback answers, by feedback id. `o` = the feedback's options. */
-export function feedbackState(state, id, o = {}) {
+export function feedbackState(state, id, o = {}, now = Date.now()) {
 	if (!state) return false
 	const input = () => inputNumber(state, o.input)
 	switch (id) {
@@ -486,6 +534,46 @@ export function feedbackState(state, id, o = {}) {
 			return !!(state.features ?? []).find((f) => f.id === String(o.feature ?? '').toLowerCase())?.on
 		case 'feature_locked':
 			return !!(state.features ?? []).find((f) => f.id === String(o.feature ?? '').toLowerCase())?.locked
+		// Phone intercom (HongMix 3.0.7+; older HongMix: no `intercom`, never on)
+		case 'intercom_talking': {
+			const who = String(o.number).trim().toLowerCase()
+			if (who === 'all') return !!state.intercom?.talkAll
+			if (who === 'directors') return !!state.intercom?.talkDirectors
+			return !!intercomSeat(state, o.number)?.talk
+		}
+		case 'intercom_program':
+			return !!state.intercom?.on && intercomSeat(state, o.number)?.tally === 'program'
+		case 'intercom_preview':
+			return !!state.intercom?.on && intercomSeat(state, o.number)?.tally === 'preview'
+		case 'intercom_calling':
+			return intercomCalls(state)
+		case 'intercom_call_from':
+			return !!intercomSeat(state, o.number)?.calling && (o.blink === false || Math.floor(now / BLINK_MS) % 2 === 0)
+		case 'intercom_offline':
+			return !intercomSeat(state, o.number)?.connected
+		case 'intercom_speaking':
+			return !!intercomSeat(state, o.number)?.speaking
+		case 'intercom_muted':
+			return !!intercomSeat(state, o.number)?.muted
+		case 'intercom_not_heard':
+			return !!state.intercom?.on && intercomSeat(state, o.number)?.listen === false
+		case 'intercom_mic_muted':
+			return !!state.intercom?.on && !!state.intercom.micMuted
+		case 'intercom_sound_muted':
+			return !!state.intercom?.on && !!state.intercom.soundMuted
+		case 'intercom_picture_off':
+			return !!state.intercom?.on && state.intercom.picture === false
+		case 'intercom_on':
+			return !!state.intercom?.on
+		// Recording pause (HongMix 3.0.7+; older HongMix: no such fields, never on)
+		case 'recording_paused':
+			return !!state.recordingPaused
+		case 'recording_part_paused':
+			return !state.recordingPaused && state.recordingPausedCount > 0
+		case 'multicorder_paused':
+			return !!state.multiCorderPaused
+		case 'multicorder_part_paused':
+			return !state.multiCorderPaused && state.multiCorderPausedCount > 0
 		// Virtual PTZ: input '' = the one selected in HongMix
 		case 'vptz_following':
 			return !!vptzOf(state, o.input)?.following
@@ -502,6 +590,34 @@ export function feedbackState(state, id, o = {}) {
 	}
 }
 
+/** One number of the phone intercom (HongMix 3.0.7+). */
+export function intercomSeat(state, number) {
+	const n = Number(number)
+	return n > 0 ? (state?.intercom?.seats ?? []).find((s) => s.number === n) : undefined
+}
+
+/** How long a blinking key is lit, and dark. */
+export const BLINK_MS = 500
+/** Someone calls the director. */
+export const intercomCalls = (state) => !!state.intercom?.on && (state.intercom.calls > 0 || !!state.intercom.callingName)
+
+/** One word for a key, the most urgent first (the color never stands alone). */
+export function intercomStatus(s, on = true) {
+	if (!on || !s?.connected) return 'OFFLINE'
+	if (s.calling) return 'CALLING'
+	if (s.talk) return 'TALK'
+	if (s.speaking) return 'SPEAKS'
+	if (s.tally === 'program') return 'ON AIR'
+	if (s.tally === 'preview') return 'NEXT'
+	return s.muted ? 'MIC OFF' : 'READY'
+}
+
+/** Paused recordings in words: "PAUSED 1:05", "2 PAUSED" or ''. The time needs `recordingPausedSeconds` from HongMix. */
+export function pausedText(all, count, seconds) {
+	if (!(count > 0) && !all) return ''
+	return (all ? 'PAUSED' : `${count} PAUSED`) + (typeof seconds === 'number' && seconds >= 0 ? ` ${hms(seconds)}` : '')
+}
+
 /** A Virtual PTZ entry by input number; '' / 0 = the one selected in HongMix. */
 export function vptzOf(state, input) {
 	const list = state?.virtualPTZ ?? []
@@ -515,6 +631,7 @@ export function shapeKey(state) {
 	if (!state) return ''
 	return JSON.stringify([
 		(state.inputs ?? []).map((i) => i.name),
+		(state.intercom?.seats ?? []).map((s) => s.number),
 		state.videoCue?.cues ?? [],
 		morePlayers(state).map((p) => [p.player, p.cues ?? []]),
 		(state.multiLayouts ?? []).map((m) => [m.input, m.scenes]),
