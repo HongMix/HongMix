@@ -327,6 +327,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isSecondCopy = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // restarted by Backstage: what was live. Not in …DidFinish…: the main window appears before that, and its
+        // RecoveryWriter then has already written this run's own (empty) state over it.
+        RecoveryModel.shared.loadPending()
         // 3.0.6: always dark, whatever the Mac does. Following a light/dark change redrew every window at once,
         // while the picture on air waited for the GPU.
         NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -356,7 +359,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        RecoveryModel.shared.loadPending()   // restarted by Backstage: what was live (before anything overwrites it)
         UpdateInstaller.shared.onLaunch()    // after an update: tell the updater this version is up
         CrashNotice.checkOnLaunch()          // a crash last time: offer the report for a bug report
         if !UpdateInstaller.shared.proving { BackstageLink.start() }     // crash safety net, from the very start (not after the launch screen)

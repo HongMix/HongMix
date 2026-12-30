@@ -165,7 +165,7 @@ final class RecoveryModel: ObservableObject {
 
     var restoring: Bool { phase == .restoring }
 
-    /// applicationDidFinishLaunching, before anything writes a new state.
+    /// applicationWillFinishLaunching, before the main window appears and a new state is written.
     func loadPending() {
         // the dead HongMix's heartbeat must not be judged as ours while we start
         try? FileManager.default.removeItem(at: RecoveryFiles.heartbeatURL)
