@@ -52,7 +52,7 @@ import os
     }
 
     /// A set of clips on its way to Program: exported one by one (in order), then handed to Video Cue as an item.
-    private struct AirSet { var name: String; var group: UUID?; var startOnAir: Bool; var away: Bool; var left: Int; var failed = 0; var clips: [(at: Int, cue: VideoCue)] = []
+    private struct AirSet { var name: String; var group: UUID?; var startOnAir: Bool; var away: Bool; var linked = false; var left: Int; var failed = 0; var clips: [(at: Int, cue: VideoCue)] = []
         var cues: [VideoCue] { clips.sorted { $0.at < $1.at }.map(\.cue) } }
     @Published private var airSets: [UUID: AirSet] = [:]
     var sending: Bool { !airSets.isEmpty }
@@ -92,7 +92,7 @@ import os
             poll = t
         }
         if minder == nil, let asset, duration > 0 { minder = AVFragmentedAssetMinder(asset: asset, mindingInterval: 1) }
-        if url == nil, let first = live.first { open(first.url) }
+        if url == nil, !viaMain, let first = live.first { open(first.url) }
     }
 
     /// The window closed: stop playing and polling (exports already queued go on).
@@ -133,6 +133,10 @@ import os
     }
 
     private func refreshLive() {
+        if viaMain {
+            ClipLink.mirror.look()
+            if url == nil, opening == nil, poll != nil, let u = ClipLink.mirror.first { open(u) }
+        }
         let now = runningRecordings().map { (name: $0.name, url: $0.url) }
         if now.map(\.url) != live.map(\.url) { live = now }
         sync()
@@ -146,6 +150,9 @@ import os
 
     // MARK: a recording on another Mac (shared folder)
 
+    /// Mac link: this window operates the main Mac.
+    var viaMain: Bool { MacLink.shared.isRemote(.clips) }
+
     private let io = DispatchQueue(label: "clipstudio.io", qos: .utility)      // never the main thread: a share can hang
     private var openedAt: Date?
     private var sizes: [URL: Int64] = [:]
@@ -156,7 +163,7 @@ import os
 
     /// shortcut: a running recording is one that grew in the last 10 s; a network that hangs longer looks like its end.
     private func isGrowing(_ u: URL) -> Bool {
-        live.contains { $0.url == u } || grewAt[u].map { Date().timeIntervalSince($0) < 10 } ?? false
+        live.contains { $0.url == u } || ClipLink.mirror.records(u) || grewAt[u].map { Date().timeIntervalSince($0) < 10 } ?? false
     }
 
     /// Opening the file again also makes the network volume ask for its size: else macOS keeps showing the old
@@ -243,7 +250,7 @@ import os
             let remote = (try? u.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false
             DispatchQueue.main.async {
                 guard let self, self.url == u else { return }
-                self.away = remote && !self.runningRecordings().contains { $0.url == u }
+                self.away = (remote || ClipLink.mirror.records(u)) && !self.runningRecordings().contains { $0.url == u }
             }
         }
         duration = 0; time = 0; message = ""
@@ -493,7 +500,7 @@ import os
         let ms = ms.filter { !$0.isOpen }
         guard url != nil, engine != nil, !ms.isEmpty else { return }
         let id = UUID()
-        airSets[id] = AirSet(name: name, group: group, startOnAir: startOnAir, away: away, left: ms.count)
+        airSets[id] = AirSet(name: name, group: group, startOnAir: startOnAir, away: away, linked: away && viaMain, left: ms.count)
         export(ms, pre: pre, post: post, vertical: false, cropX: 0.5, air: id)
     }
 
@@ -509,6 +516,7 @@ import os
         } else { set.failed += 1 }
         airSets[id] = set.left > 0 ? set : nil
         guard set.left <= 0, !set.clips.isEmpty, let engine else { return }
+        if set.linked { sendLinked(set); return }
         if set.away { sendAway(set, folder: Self.clips(of: j.source)); return }
         guard let p = Self.airPlayer(engine) else { message = L("Video Cue 플레이어가 모두 사용 중입니다."); return }
         p.addItem(set.cues, named: set.name, to: set.group, startOnAir: set.startOnAir, toList: Self.airList)
@@ -656,6 +664,7 @@ import os
     func startReceiving(_ engine: SwitcherEngine) {
         self.engine = engine
         guard receiver == nil else { return }
+        ClipLink.join()
         receiver = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.receive() } }
     }
 
@@ -667,10 +676,7 @@ import os
     private func receive() {
         // off: only look, and only for an open window
         guard UserDefaults.standard.bool(forKey: Self.receiveKey) || poll != nil, !receiving, let engine else { return }
-        let recs = engine.outputs.filter { $0.config.kind == .record }
-        let folders = Set(recs.map { ($0.config.recordFolder as NSString).expandingTildeInPath + "/Clips" }
-            + recs.filter { !$0.lastFile.isEmpty }.map { Self.clips(of: URL(fileURLWithPath: $0.lastFile)).path })
-        let skip = taken
+        let folders = clipFolders(engine), skip = taken
         receiving = true
         io.async { [weak self] in
             var found: [(URL, ClipItemFile?, Bool)] = []    // complete: all its clips are there
@@ -701,15 +707,16 @@ import os
         }
     }
 
-    /// Into Video Cue like an item made here; one with the same name gets the clips added.
-    private func take(_ item: ClipItemFile?, from u: URL) {
-        taken.insert(u.lastPathComponent)
-        guard let item, let engine, let p = Self.airPlayer(engine) else {
-            AppLog.error("Clip Studio: could not take in \(u.lastPathComponent)")
-            io.async { try? FileManager.default.moveItem(at: u, to: u.appendingPathExtension(ClipItemFile.failedExt)) }
-            return
-        }
-        let folder = u.deletingLastPathComponent()
+    /// Where clips of this Mac's recordings are.
+    private func clipFolders(_ engine: SwitcherEngine) -> Set<String> {
+        let recs = engine.outputs.filter { $0.config.kind == .record }
+        return Set(recs.map { ($0.config.recordFolder as NSString).expandingTildeInPath + "/Clips" }
+            + recs.filter { !$0.lastFile.isEmpty }.map { Self.clips(of: URL(fileURLWithPath: $0.lastFile)).path })
+    }
+
+    /// Into Video Cue like an item made here; one with the same name gets the clips added. false = every player is taken.
+    private func add(_ item: ClipItemFile, in folder: URL) -> Bool {
+        guard let engine, let p = Self.airPlayer(engine) else { return false }
         p.addItem(item.clips.map { c in
             var v = VideoCue(path: folder.appendingPathComponent(c.file).path)
             v.name = c.name; v.note = c.note
@@ -717,13 +724,58 @@ import os
         }, named: item.item, to: airItems().first { $0.name == item.item }?.id, startOnAir: item.startOnAir, toList: Self.airList)
         message = Lf("%@에 준비됨: %@", p.title, item.item)
         AppLog.info("Clip Studio: item \(item.item) (\(item.clips.count) clips) from another Mac")
+        return true
+    }
+
+    /// Mac link, main Mac: what a sub Mac's Clip Studio is told.
+    fileprivate func linkState() -> ClipLinkState {
+        ClipLinkState(recordings: runningRecordings().filter { ClipMath.readable($0.url) }.map { .init(name: $0.name, file: $0.url.lastPathComponent) },
+                      items: airItems().suffix(200).map(\.name))
+    }
+    /// Mac link, main Mac: an item whose clips a sub Mac left in the Clips folder of our recording.
+    fileprivate func takeLinked(_ item: ClipItemFile, _ done: @escaping (String?) -> Void) {
+        guard let engine else { return done(L("메인 맥이 요청을 읽지 못했습니다")) }
+        let folders = clipFolders(engine).sorted()
+        io.async { [weak self] in
+            var folder = ClipShare.folder(of: item, in: folders)
+            if folder == nil {          // on a server both Macs use, a new file can show up a moment later here
+                Thread.sleep(forTimeInterval: 2)
+                folder = ClipShare.folder(of: item, in: folders)
+            }
+            DispatchQueue.main.async { [folder] in
+                guard let folder else { return done(L("메인 맥의 녹화 폴더에서 클립을 찾을 수 없습니다. 메인 맥이 녹화하는 폴더를 함께 쓰고 있는지 확인하세요.")) }
+                done(self?.add(item, in: URL(fileURLWithPath: folder)) == true ? nil : L("Video Cue 플레이어가 모두 사용 중입니다."))
+            }
+        }
+    }
+    /// Mac link, sub Mac: the item straight to the main Mac, which answers.
+    private func sendLinked(_ set: AirSet) {
+        let failed = set.failed > 0 ? " · " + Lf("클립 %@개 실패", "\(set.failed)") : "", main = MacLink.shared.mainName
+        message = L("보내는 중…")
+        ClipLink.mirror.send(itemFile(set)) { [weak self] e in
+            self?.message = (e.map { Lf("보내지 못했습니다: %@", $0) + " · " + L("클립은 녹화 폴더의 Clips에 저장되어 있습니다.") }
+                             ?? Lf("%@에 준비됨: %@", main, set.name)) + failed
+        }
+    }
+    private func itemFile(_ set: AirSet) -> ClipItemFile {
+        ClipItemFile(item: set.name, startOnAir: set.startOnAir, clips: set.cues.map {
+            .init(file: ($0.path as NSString).lastPathComponent, name: $0.name, note: $0.note) })
+    }
+
+    /// An item file another Mac left: into Video Cue, or marked as failed.
+    private func take(_ item: ClipItemFile?, from u: URL) {
+        taken.insert(u.lastPathComponent)
+        guard let item, add(item, in: u.deletingLastPathComponent()) else {
+            AppLog.error("Clip Studio: could not take in \(u.lastPathComponent)")
+            io.async { try? FileManager.default.moveItem(at: u, to: u.appendingPathExtension(ClipItemFile.failedExt)) }
+            return
+        }
         io.async { try? FileManager.default.removeItem(at: u) }
     }
 
     /// The item file next to the clips; then see whether the other Mac takes it.
     private func sendAway(_ set: AirSet, folder: URL) {
-        let item = ClipItemFile(item: set.name, startOnAir: set.startOnAir, clips: set.cues.map {
-            .init(file: ($0.path as NSString).lastPathComponent, name: $0.name, note: $0.note) })
+        let item = itemFile(set)
         let u = folder.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000)).\(ClipItemFile.ext)")
         let bad = u.appendingPathExtension(ClipItemFile.failedExt)
         let failed = set.failed > 0 ? " · " + Lf("클립 %@개 실패", "\(set.failed)") : ""
@@ -866,5 +918,16 @@ import os
         return "categories=\(categories.map { "\($0.name)/\($0.color)\($0.range ? "/range" : "")" }.joined(separator: "|")) markers=\(markers.map { "\(labelled($0).label ?? "")@\(ClipMath.clock($0.time))" }.joined(separator: "|")) "
             + String(format: "time=%.2f dur=%.2f rate=%.1f growing=%@ part=%d/%d msg=%@ export=%@", time, duration, player.rate, "\(growing)",
                       sequence.isEmpty ? 0 : sequenceIndex + 1, sequence.count, message, st)
+            + (viaMain ? " link=" + ClipLink.mirror.state.recordings.map { "\($0.file):\(ClipLink.mirror.found[$0.file] == nil ? "missing" : "found")" }.joined(separator: "|") : "")
+    }
+}
+
+/// Mac link: signs Clip Studio up, both sides.
+@MainActor enum ClipLink {
+    static let mirror = ClipMirror(link: MacLink.shared)
+    private static let host = ClipHost(state: { ClipStudio.shared.linkState() }, take: { ClipStudio.shared.takeLinked($0, $1) })
+    static func join() {
+        MacLink.shared.add(host: host, for: .clips)
+        MacLink.shared.add(mirror: mirror, for: .clips)
     }
 }

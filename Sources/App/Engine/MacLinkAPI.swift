@@ -18,12 +18,12 @@ import Combine
 
 /// The tools a sub Mac can operate on the main Mac.
 enum MacTool: String, Codable, CaseIterable, Identifiable {
-    case replay, mixer, prompter, talent, videoCue
+    case replay, mixer, prompter, talent, videoCue, clips
     /// Not a window: pictures, returned replays and clip files between the Macs (MacMedia.swift). Always "remote" while
     /// connected, never shown in the list of tools.
     case media
     var id: String { rawValue }
-    static let windows: [MacTool] = [.replay, .mixer, .prompter, .talent, .videoCue]
+    static let windows: [MacTool] = [.replay, .mixer, .prompter, .talent, .videoCue, .clips]
 }
 
 /// Main Mac's side of one tool.

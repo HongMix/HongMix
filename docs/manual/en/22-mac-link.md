@@ -3,7 +3,7 @@
 Use it to split [Replay](10-replay-captions.md#instant-replay) or the [audio mixer](07-audio-mixer.md) and other tools between two Macs. Each Mac runs the full HongMix, and a PIN joins them.
 
 - **Main Mac**: the Mac that runs the show.
-- **Sub Mac**: the Mac that helps. It is still a complete HongMix with its own inputs, and for each of **Replay, Audio Mixer, Teleprompter, Talent Cue and Video Cue** you choose whether that window operates **This Mac** or the **Main Mac**. The default is **This Mac**.
+- **Sub Mac**: the Mac that helps. It is still a complete HongMix with its own inputs, and for each of **Replay, Audio Mixer, Teleprompter, Talent Cue, Video Cue and Clip Studio** you choose whether that window operates **This Mac** or the **Main Mac**. The default is **This Mac**.
 - **Cutting, streaming and recording are done on each Mac separately.** The sub Mac sends no cut, stream or stop-recording command. But when it operates the main Mac's Replay or Video Cue, buttons such as **TAKE clip** and **GO** can change what is on air on the main Mac. It can also start and stop Replay recording.
 - The link is encrypted. Mac Link is off by default, and while it is off nothing changes.
 
@@ -32,6 +32,7 @@ On the sub Mac, choose for each tool under **Operates** in the **Mac Link** wind
 | **Teleprompter** | The main Mac's script, speed, text and output profiles |
 | **Talent Cue** | The main Mac's messages on the talent screen |
 | **Video Cue** | The main Mac's playlists and GO |
+| **Clip Studio** | The main Mac's running recording, and its Video Cue for your items |
 
 - The strip shows **This Mac** or the main Mac's name. Look at it before you operate.
 - On the main Mac, clear a box under **Windows this sub Mac may operate** to block that window for that sub Mac. The window is then dimmed there and says why.
@@ -88,6 +89,19 @@ In the sub Mac's **Mac Link** window, check cameras under **Get Cameras from …
 - **Teleprompter**: while Mac Link is on, HongMix asks which text to keep if the same block was also changed somewhere else before you click **Apply**.
 - **Talent Cue**: a logo or background picture sent between the Macs can be up to **6 MB**.
 - **Audio Mixer**: plugin windows and plugin management are on the main Mac. Separate windows (the audio matrix and so on) opened on the sub Mac are for the sub Mac only.
+
+## Clip Studio on the sub Mac
+
+Clip the show on the sub Mac while the main Mac records it.
+
+1. On the main Mac, share the recording folder: **System Settings › General › Sharing › File Sharing**. The sub Mac needs to be allowed to write in it.
+2. On the sub Mac, choose the main Mac for **Clip Studio**.
+3. Open **Clip Studio**. The main Mac's running recording opens by itself. If the folder is not connected yet, a bar says so: click **Connect…**, or **Choose Folder…** when it is connected already.
+4. Mark and clip as usual. **To Item…** puts the clips into Video Cue on the main Mac, in the input **Clip Studio**, and says when they are there. Nothing goes on air by itself.
+
+- The video stays in the shared folder; only names go over the link. **Receive from Other Mac** is not needed for this.
+- Clips are written into the `Clips` folder next to the recording. When an item can't be sent they are still there.
+- A file on the sub Mac itself can be opened too. Items from it are made on the sub Mac.
 
 ## When the link drops
 

@@ -180,7 +180,7 @@ While a recording runs (or afterwards), scrub the recording file, mark moments a
 - **9:16** uses this Mac's video encoder. It asks first while a stream, recording or Replay runs.
 - **Markers for Editing**: Final Cut Pro (FCPXML), Premiere Pro / DaVinci Resolve (XML).
 - **To Item…**: makes the clips an item in the Video Cue input **Clip Studio**. Nothing goes on air by itself. Choose **When switched to Program** or **Operator presses GO**.
-- Another Mac can open the recording folder over the network. Turn on **Receive from Other Mac** on the Mac that records, and items sent to it go into its Video Cue.
+- Another Mac can open the recording folder over the network. Turn on **Receive from Other Mac** on the Mac that records, and items sent to it go into its Video Cue. With [Mac Link](22-mac-link.md#clip-studio-on-the-sub-mac) that key is not needed and the recording opens by itself.
 - Sound is heard only on the audio mixer's **Headphones** output.
 - Markers are saved in `<file>.markers.json`. For a Stream Deck button use the API function `ClipMarker`.
 

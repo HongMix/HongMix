@@ -9,6 +9,8 @@ import AppKit
 struct ClipStudioWindow: View {
     @Environment(SwitcherEngine.self) private var engine
     @ObservedObject private var cs = ClipStudio.shared
+    @ObservedObject private var link = MacLink.shared
+    @ObservedObject private var far = ClipLink.mirror
     @AppStorage("clipStudioPre") private var pre = 5.0
     @AppStorage("clipStudioPost") private var post = 5.0
     @AppStorage("clipStudioVertical") private var vertical = false
@@ -28,13 +30,18 @@ struct ClipStudioWindow: View {
     @AppStorage(ClipStudio.receiveKey) private var receive = false
 
     private var hw: Bool { AppLook.hardware }
+    /// The open recording is the main Mac's and this window operates that Mac: items go there over the Mac link.
+    private var linked: Bool { link.isRemote(.clips) && cs.away }
 
     init(editKeys: Bool = false) { _editKeys = ViewState(wrappedValue: editKeys) }      // true: for the snapshot
 
     var body: some View {
+        VStack(spacing: 0) {
+        MacLinkBar(tool: .clips, title: "Clip Studio")
         HStack(spacing: 0) {
             VStack(spacing: 8) {
                 header
+                if link.isRemote(.clips), far.missing { folderBar }
                 ZStack {
                     Color.black
                     ClipPlayerView(player: cs.player)
@@ -60,6 +67,7 @@ struct ClipStudioWindow: View {
             Divider()
             list.frame(width: 380).background(hw ? Color.black.opacity(0.22) : .clear)
         }
+        }
         .frame(minWidth: 960, minHeight: 620)
         .background(BrushedMetal(base: Theme.window))
         .background(ClipKeys(handle: key))
@@ -83,6 +91,13 @@ struct ClipStudioWindow: View {
                         ForEach(cs.live, id: \.url) { r in Button("● \(r.name) — \(r.url.lastPathComponent)") { open(r.url) } }
                     }
                 }
+                if link.isRemote(.clips), !far.state.recordings.isEmpty {
+                    Section(Lf("%@에서 녹화 중", link.mainName)) {
+                        ForEach(far.state.recordings, id: \.file) { r in
+                            Button("● \(r.name) — \(r.file)") { if let u = far.found[r.file] { open(u) } }.disabled(far.found[r.file] == nil)
+                        }
+                    }
+                }
                 Button(L("녹화 파일 열기…")) { cs.openFile() }
             } label: {
                 Text(cs.url?.lastPathComponent ?? L("파일 선택"))
@@ -101,7 +116,7 @@ struct ClipStudioWindow: View {
                 Text(L("녹화 끝남")).font(.system(size: 11)).foregroundColor(.secondary)
             }
             Spacer()
-            receiveKey
+            if !link.isRemote(.clips) { receiveKey }
             Group {
                 let icon = Image(systemName: cs.listen ? "headphones" : "speaker.slash")
                 if hw {
@@ -113,6 +128,29 @@ struct ClipStudioWindow: View {
             }
                 .help(L("헤드폰 출력으로 듣기 (Program이나 시스템 출력으로는 나가지 않습니다)"))
         }
+    }
+
+    /// The main Mac records in a folder this Mac can't see.
+    private var folderBar: some View {
+        HStack(spacing: 8) {
+            Label(L("메인 맥의 녹화 폴더가 이 맥에 연결되어 있지 않습니다. 메인 맥에서 그 폴더를 파일 공유로 여세요."), systemImage: "externaldrive.badge.questionmark")
+                .font(.system(size: 11, weight: .semibold)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(L("연결…")) { connectShare() }.cueKey().help(L("Finder로 메인 맥의 공유 폴더에 연결합니다"))
+            Button(L("폴더 선택…")) { pickFolder() }.cueKey()
+        }
+    }
+    private func connectShare() {
+        guard let m = link.client.main, let h = LinkAddress.parse(m.last.isEmpty ? m.typed : m.last)?.host,
+              let u = URL(string: "smb://" + (h.contains(":") ? "[\(h)]" : h)) else { return pickFolder() }
+        NSWorkspace.shared.open(u)
+    }
+    private func pickFolder() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false
+        p.directoryURL = URL(fileURLWithPath: "/Volumes")
+        p.message = L("메인 맥이 녹화하는 공유 폴더를 고르세요.")
+        p.begin { r in if r == .OK, let u = p.url { MainActor.assumeIsolated { far.use(folder: u) } } }
     }
 
     /// On for the Mac that records: items clipped on another Mac go into Video Cue here.
@@ -350,10 +388,10 @@ struct ClipStudioWindow: View {
 
     /// A new item with a name, or one more clip for an item made earlier.
     var itemPopover: some View {
-        let away = cs.away && itemAway
-        let items = away ? [] : cs.airItems()
+        let linked = linked, away = cs.away && itemAway && !linked
+        let items = away || linked ? [] : cs.airItems()
         return VStack(alignment: .leading, spacing: 10) {
-            if cs.away {
+            if cs.away && !linked {
                 Picker(L("보낼 곳"), selection: $itemAway) {
                     Text(L("녹화하는 맥")).tag(true)
                     Text(L("이 맥")).tag(false)
@@ -372,6 +410,25 @@ struct ClipStudioWindow: View {
             .pickerStyle(.radioGroup).font(.system(size: 11))
             if away {
                 Text(L("그 맥에 같은 이름의 항목이 있으면 거기에 추가됩니다. 그 맥의 Clip Studio에서 '다른 맥에서 받기'가 켜져 있어야 합니다."))
+                    .font(.system(size: 10)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if linked {
+                Text(link.trouble(.clips) ?? Lf("%@의 Video Cue로 보냅니다. 같은 이름의 항목이 있으면 거기에 추가됩니다.", link.mainName))
+                    .font(.system(size: 10)).foregroundColor(link.live(.clips) ? .secondary : .orange).fixedSize(horizontal: false, vertical: true)
+                if !far.state.items.isEmpty {
+                    Divider()
+                    Text(L("기존 항목에 추가")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(far.state.items.enumerated().reversed()), id: \.offset) { _, n in
+                                Button { send(nil, n) } label: { Label(n, systemImage: "plus").lineLimit(1) }.cueKey()
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 180)
+                }
+            } else if link.isRemote(.clips) {
+                Text(L("이 파일은 이 맥에 있어서 항목도 이 맥에 만들어집니다."))
                     .font(.system(size: 10)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if !items.isEmpty {
@@ -393,7 +450,7 @@ struct ClipStudioWindow: View {
     private func send(_ group: UUID?, _ name: String) {
         let n = name.trimmingCharacters(in: .whitespaces)
         cs.sendToItem(chosen, name: n.isEmpty ? chosenName : n, group: group, startOnAir: itemOnAir,
-                      away: cs.away && itemAway, pre: pre, post: post)
+                      away: linked || (cs.away && itemAway), pre: pre, post: post)
         itemOpen = false; selected = []
     }
 
