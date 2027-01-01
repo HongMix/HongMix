@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 import Combine
 
 /// Talent Cue (a simple stage timer): what the presenter's "Talent Display" shows — a message pushed by
@@ -43,16 +44,16 @@ final class TalentCue: ObservableObject {
         var flashOvertime = true
     }
 
-    @Published var settings = Settings() { didSet { save(); changed() } }
+    @Published var settings = Settings() { didSet { if isMirror { mirrorSettings(oldValue) } else { save(); changed() } } }
     /// Prepared messages; one of them can be on the display.
-    @Published var messages: [Message] = [] { didSet { save(); changed() } }
-    @Published var timer = TalentTimer() { didSet { save(); changed() } }
+    @Published var messages: [Message] = [] { didSet { if isMirror { mirrorMessages(oldValue) } else { save(); changed() } } }
+    @Published var timer = TalentTimer() { didSet { if isMirror { mirrorTimerSetup(oldValue) } else { save(); changed() } } }
     @Published var liveMessageID: UUID? = nil { didSet { changed() } }
     /// Make the live message stand out (it blinks)
-    @Published var flash = false { didSet { changed() } }
-    @Published var timerOnDisplay = false { didSet { changed() } }
+    @Published var flash = false { didSet { if isMirror { mirrorFlag("flash", \.flash, oldValue) } else { changed() } } }
+    @Published var timerOnDisplay = false { didSet { if isMirror { mirrorFlag("timerShown", \.timerOnDisplay, oldValue) } else { changed() } } }
     /// Everything off: a black screen
-    @Published var blackout = false { didSet { changed() } }
+    @Published var blackout = false { didSet { if isMirror { mirrorFlag("blackout", \.blackout, oldValue) } else { changed() } } }
     /// Secret part of the moderator link
     @Published private(set) var token: String
 
@@ -66,7 +67,34 @@ final class TalentCue: ObservableObject {
     private static let key = "talentCue"
     private struct Saved: Codable { var settings: Settings; var messages: [Message]; var timer: TalentTimer }
 
-    private init() {
+    /// app = `shared`. mirror = the copy of the main Mac's Talent Cue (3.0.8 Mac link): never reads or writes
+    /// anything here, every change is sent there. bench = tests (no disk).
+    enum Role { case app, mirror, bench }
+    private let role: Role
+    private let forward: ((String, TalentArgs) -> Bool)?
+    var isMirror: Bool { role == .mirror }
+    // mirror only: the main Mac's video strip and web link, an error, the frozen time of a lost link
+    @Published var showsVideo = false { didSet { if isMirror { mirrorFlag("showVideo", \.showsVideo, oldValue) } } }
+    @Published private(set) var web = TalentWeb()
+    @Published var linkError: String?
+    private(set) var frozenAt: Date?
+    private var video: TalentVideo?
+    private var last: TalentState?
+    private var offset: Double?                 // this Mac's clock minus the main Mac's
+    private var appliedOffset: Double?          // the one the shown timer uses
+    private var held: [String: Double] = [:]    // just changed here: older states don't put it back
+    private var localImages: [String: String] = [:]     // main Mac's path → copy on this Mac
+    private var askedImages: Set<String> = []
+    /// (which, the main Mac's path) → that picture's bytes.
+    var fetchImage: ((String, @escaping (_ name: String, _ data: Data) -> Void) -> Void)?
+
+    init(role: Role = .app, forward: ((String, TalentArgs) -> Bool)? = nil) {
+        self.role = role
+        self.forward = forward
+        if role != .app {
+            token = role == .bench ? TalentCue.newToken() : ""
+            return
+        }
         defer { startSync() }
         if TalentCue.inBackstage {
             // HongMix owns the key; Backstage only reads it (linkToken). Up to 2.8.4 Backstage wrote its own copy
@@ -97,7 +125,7 @@ final class TalentCue: ObservableObject {
     }
 
     private func save() {
-        if TalentCue.inBackstage { return }     // 2.9.3: HongMix owns the saved cues (see init)
+        if TalentCue.inBackstage || role != .app { return }     // 2.9.3: HongMix owns the saved cues (see init)
         if let d = try? JSONEncoder().encode(Saved(settings: settings, messages: messages, timer: timer)) {
             UserDefaults.standard.set(d, forKey: Self.key)
         }
@@ -125,7 +153,7 @@ final class TalentCue: ObservableObject {
     private var syncTimer: Timer?
 
     private func changed() {
-        guard !applying, !writePending else { return }
+        guard role == .app, !applying, !writePending else { return }
         writePending = true
         DispatchQueue.main.async { [weak self] in self?.writeLive() }      // one write for several changes
     }
@@ -230,42 +258,57 @@ final class TalentCue: ObservableObject {
 
     /// New moderator link; the old one stops working.
     func regenerateToken() {
+        if sent("newLink") { return }
         token = TalentCue.newToken()
-        UserDefaults.standard.set(token, forKey: "talentCueToken")
+        if role == .app { UserDefaults.standard.set(token, forKey: "talentCueToken") }
     }
 
     // MARK: Actions (window and web remote)
 
     func show(_ id: UUID) {
+        if sent("show", TalentArgs(id: id)) { return }
         guard messages.contains(where: { $0.id == id }) else { return }
         liveMessageID = id
         blackout = false
     }
 
     func hideMessage() {
+        if sent("hide") { return }
         liveMessageID = nil
         flash = false
     }
 
-    func addMessage(_ text: String, color: String = "#FFFFFF") -> Message? {
+    func addMessage(_ text: String, color: String = "#FFFFFF", id: UUID = UUID()) -> Message? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
-        let m = Message(text: String(t.prefix(500)), color: color)
+        let m = Message(id: id, text: String(t.prefix(500)), color: color)
+        if let forward { return forward("msgAdd", TalentArgs(id: id, text: m.text, color: color)) ? m : nil }
         messages.append(m)
         return m
     }
 
     func deleteMessage(_ id: UUID) {
+        if sent("msgDelete", TalentArgs(id: id)) { return }
         if liveMessageID == id { hideMessage() }
         messages.removeAll { $0.id == id }
     }
 
-    func startTimer() { timer.start(at: Date()); timerOnDisplay = true; blackout = false }
-    func pauseTimer() { timer.pause(at: Date()) }
-    func resetTimer() { timer.reset() }
+    func startTimer() { if !sent("start") { timer.start(at: Date()); timerOnDisplay = true; blackout = false } }
+    func pauseTimer() { if !sent("pause") { timer.pause(at: Date()) } }
+    func resetTimer() { if !sent("reset") { timer.reset() } }
+    func addTime(_ seconds: Double) { if !sent("add", TalentArgs(n: seconds)) { timer.add(seconds: seconds) } }
     func setTimer(seconds: Double) {
+        if sent("set", TalentArgs(n: seconds)) { return }
         timer.reset()
         timer.duration = max(0, min(24 * 3600, seconds))
+    }
+
+    func enableServer() { _ = sent("enableServer") }      // mirror only: this Mac's window does it itself
+
+    /// The video strip's content: this Mac's, or what the main Mac plays.
+    var videoNow: (name: String, remaining: Double)? {
+        guard isMirror else { return TalentCue.nowPlaying?() }
+        return video.map { ($0.name, max(0, $0.ends + (offset ?? 0) - (frozenAt ?? Date()).timeIntervalSince1970)) }
     }
 
     /// Moderator page commands (`/talent/cmd?key=…&a=…`). Returns an error text, nil = done.
@@ -306,5 +349,147 @@ final class TalentCue: ObservableObject {
                       "duration": Int(timer.duration)],
         ]
         return WebRemote.json(s)
+    }
+}
+
+// MARK: Mac link (3.0.8): the copy of the main Mac's Talent Cue
+
+extension TalentCue {
+    private static let hold = 1.0
+    private func sent(_ name: String, _ args: TalentArgs = TalentArgs()) -> Bool {
+        guard let forward else { return false }
+        _ = forward(name, args)
+        return true
+    }
+
+    /// A change made in this Mac's window: sent; not sent (link down) = taken back.
+    private func forwardChange(_ name: String, _ args: TalentArgs, hold key: String, undo: () -> Void) {
+        if forward?(name, args) == true {
+            held[key] = CACurrentMediaTime()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hold + 0.1) { [weak self] in
+                if let self, let s = self.last { self.mirrorApply(s) }
+            }
+        } else {
+            applying = true; undo(); applying = false
+        }
+    }
+
+    private func mirrorFlag(_ name: String, _ kp: ReferenceWritableKeyPath<TalentCue, Bool>, _ old: Bool) {
+        guard !applying, self[keyPath: kp] != old else { return }
+        forwardChange(name, TalentArgs(on: self[keyPath: kp]), hold: name) { self[keyPath: kp] = old }
+    }
+
+    private func mirrorSettings(_ old: Settings) {
+        guard !applying, settings != old else { return }
+        if settings.logoPath != old.logoPath { sendImage("logo", settings.logoPath) }
+        if settings.backgroundImage != old.backgroundImage { sendImage("background", settings.backgroundImage) }
+        var a = settings, b = old
+        a.logoPath = ""; a.backgroundImage = ""; b.logoPath = ""; b.backgroundImage = ""
+        if a != b { forwardChange("settings", TalentArgs(settings: a), hold: "settings") { self.settings = old } }
+    }
+
+    private func mirrorMessages(_ old: [Message]) {
+        guard !applying else { return }
+        for m in messages {
+            if let o = old.first(where: { $0.id == m.id }), o != m {
+                forwardChange("msgEdit", TalentArgs(id: m.id, text: m.text, color: m.color), hold: m.id.uuidString) { self.messages = old }
+            }
+        }
+    }
+
+    private func mirrorTimerSetup(_ old: TalentTimer) {
+        guard !applying, timer != old else { return }
+        forwardChange("timerSetup", TalentArgs(timer: TalentSetup(duration: timer.duration, warnAt: timer.warnAt,
+                                                                  criticalAt: timer.criticalAt, countUp: timer.countUp)),
+                      hold: "timer") { self.timer = old }
+    }
+
+    /// The file was chosen on this Mac: read it here, send its bytes.
+    private func sendImage(_ which: String, _ path: String) {
+        guard !path.isEmpty else { _ = sent("image", TalentArgs(text: which)); return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.intValue ?? 0
+            let data = size > 0 && size <= TalentArgs.maxImage ? try? Data(contentsOf: URL(fileURLWithPath: path)) : nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard let data else { self.linkError = TalentArgs.tooBig; return }
+                _ = self.sent("image", TalentArgs(text: which, name: (path as NSString).lastPathComponent, data: data))
+            }
+        }
+    }
+
+    /// The path this Mac can show for a picture of the main Mac (asked once).
+    private func localImage(_ which: String, _ path: String) -> String {
+        if path.isEmpty { return "" }
+        if let l = localImages[path] { return l }
+        if !askedImages.contains(path), let fetchImage {
+            askedImages.insert(path)
+            fetchImage(which) { [weak self] name, data in
+                let dir = FileManager.default.temporaryDirectory.appendingPathComponent("HongMix-maclink/\(which)-\(UUID().uuidString)")
+                let url = dir.appendingPathComponent((name as NSString).lastPathComponent)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                guard let self, (try? data.write(to: url)) != nil else { return }
+                self.localImages[path] = url.path
+                if let s = self.last { self.mirrorApply(s) }
+            }
+        }
+        return path     // its name shows; the picture follows
+    }
+
+    func mirrorApply(_ s: TalentState, at t: Double = CACurrentMediaTime()) {
+        guard isMirror else { return }
+        last = s
+        held = held.filter { t - $0.value < Self.hold }
+        var n = s.settings
+        if held["settings"] != nil {
+            n = settings
+        }
+        n.logoPath = localImage("logo", s.settings.logoPath)
+        n.backgroundImage = localImage("background", s.settings.backgroundImage)
+        let msgs = s.messages.map { m in held[m.id.uuidString] != nil ? messages.first { $0.id == m.id } ?? m : m }
+        var tm = s.timer
+        tm.shift(by: appliedOffset ?? 0)
+        if held["timer"] != nil {
+            tm.duration = timer.duration; tm.warnAt = timer.warnAt; tm.criticalAt = timer.criticalAt; tm.countUp = timer.countUp
+        }
+        applying = true
+        if settings != n { settings = n }
+        if messages != msgs { messages = msgs }
+        if timer != tm { timer = tm }
+        if liveMessageID != s.liveMessageID { liveMessageID = s.liveMessageID }
+        if held["flash"] == nil, flash != s.flash { flash = s.flash }
+        if held["timerShown"] == nil, timerOnDisplay != s.timerOnDisplay { timerOnDisplay = s.timerOnDisplay }
+        if held["blackout"] == nil, blackout != s.blackout { blackout = s.blackout }
+        if held["showVideo"] == nil, showsVideo != s.web.showVideo { showsVideo = s.web.showVideo }
+        applying = false
+        if web != s.web { web = s.web }
+    }
+
+    func mirrorClock(_ c: TalentClock, at t: Double = CACurrentMediaTime(), wall: Double = Date().timeIntervalSince1970) {
+        guard isMirror, c.now > 0 else { return }
+        let sample = wall - c.now
+        let new = offset.map { min($0 + 0.002, sample) } ?? sample
+        offset = new
+        let moved = abs(new - (appliedOffset ?? .infinity)) > 0.05     // a few ms of jitter: not a change
+        if moved { appliedOffset = new }
+        if video?.name != c.video?.name || video?.ends != c.video?.ends { video = c.video; objectWillChange.send() }
+        if moved, let s = last { mirrorApply(s, at: t) }
+    }
+
+    func mirrorLink(up: Bool) {
+        guard isMirror else { return }
+        if up { frozenAt = nil; offset = nil; appliedOffset = nil; askedImages = [] } else if frozenAt == nil { frozenAt = Date(); held = [:] }
+        objectWillChange.send()
+    }
+    /// Another main Mac, or none: as new.
+    func mirrorReset() {
+        guard isMirror else { return }
+        last = nil; video = nil; offset = nil; appliedOffset = nil; frozenAt = nil
+        held = [:]; localImages = [:]; askedImages = []
+        applying = true
+        settings = Settings(); messages = []; timer = TalentTimer(); liveMessageID = nil
+        flash = false; timerOnDisplay = false; blackout = false; showsVideo = false
+        applying = false
+        web = TalentWeb(); linkError = nil
     }
 }

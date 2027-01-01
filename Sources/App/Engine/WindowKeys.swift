@@ -25,6 +25,8 @@ enum WindowKeys {
         // 2.9.6 Title Desk: TAKE / OUT / arrows / page number + Return (F1–F3: see titleDeskFKeys)
         "titledesk": Set(digits + (0...9).map { "Num\($0)" }
                           + ["Space", "Esc", "Left", "Right", "Up", "Down", "Return", "Enter", "Backspace"]),
+        // Clip Studio: play / step / markers 1–9 / I / L / Esc while reviewing the recording
+        "clipstudio": Set((1...9).map(String.init) + ["Space", "Left", "Right", "Esc", "i", "l", ",", "."]),
         "replay": ["1", "2", "3", "4", "Space", "Left", "Right", "i", "o"],
         "ptz": Set((1...9).map(String.init) + ["w", "a", "s", "d", "q", "e", "z", "x", "f", "Tab",
                                                 "u", "i", "o", "j", "k", "l", "m", ",", "."]),
@@ -42,7 +44,7 @@ enum WindowKeys {
     static var toolKeysFirst: Bool { UserDefaults.standard.object(forKey: toolKeysFirstKey) as? Bool ?? toolKeysFirstDefault }
 
     /// These kept their keys in 3.0.4 too: not affected by the switch.
-    static let alwaysFirst: Set<String> = ["videocue", "multilayouts", "toolviewer", "titledesk"]
+    static let alwaysFirst: Set<String> = ["videocue", "multilayouts", "toolviewer", "titledesk", "clipstudio"]
     private static let named = Set(specialKeys.values.map { $0.lowercased() })
     static func windowFirst(_ key: String, window: String, first: Bool) -> Bool {
         first || alwaysFirst.contains(window) || named.contains(key.lowercased())
@@ -71,7 +73,7 @@ enum WindowKeys {
     /// Windows whose own key a shortcut also is (the editor says so next to it), whichever way the switch is.
     static func shared(_ key: String, command: Bool, shift: Bool, option: Bool, control: Bool, deskFKeys: Bool) -> [String] {
         guard !command, !option, !control, !key.isEmpty else { return [] }
-        return ["videocue", "multilayouts", "replay", "ptz", "ccu", "prompter", "audioplayer", "virtualptz", "titledesk"].filter { w in
+        return ["videocue", "multilayouts", "replay", "ptz", "ccu", "prompter", "audioplayer", "virtualptz", "titledesk", "clipstudio"].filter { w in
             if w == "replay" && shift { return false }
             if w == "titledesk" && deskFKeys && ["F1", "F2", "F3"].contains(where: { matches(key, $0) }) { return true }
             return (byWindow[w] ?? []).contains { matches(key, $0) }

@@ -5,9 +5,9 @@ import AppKit
 struct ReplayExportSheet: View {
     let events: [ReplayEvent]
     let fps: Double
-    @ObservedObject var replay = ReplayEngine.shared
+    @ReplayDesk var replay
     @Environment(\.dismiss) private var dismiss
-    @ViewState private var o = ReplayExportOptions.saved
+    @ViewState private var o = ReplaySide.now.desk.exportOptions
 
     private var seconds: Double {
         events.reduce(0) { $0 + Double($1.outFrame - $1.inFrame) / max(1, fps) }
@@ -65,16 +65,18 @@ struct ReplayExportSheet: View {
                 }
                 .pickerStyle(.segmented)
                 LabeledContent(L("저장 폴더")) {
-                    HStack {
-                        Text((o.folder as NSString).abbreviatingWithTildeInPath)
-                            .font(.system(size: 11).monospaced()).lineLimit(1).truncationMode(.middle)
-                        Button(L("선택…")) {
-                            let p = NSOpenPanel()
-                            p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
-                            if p.runModal() == .OK, let u = p.url { o.folder = u.path }
+                    if replay.remote { TextField("", text: $o.folder).labelsHidden().textFieldStyle(.roundedBorder).help(L("메인 맥의 폴더 경로")) } else {
+                        HStack {
+                            Text((o.folder as NSString).abbreviatingWithTildeInPath)
+                                .font(.system(size: 11).monospaced()).lineLimit(1).truncationMode(.middle)
+                            Button(L("선택…")) {
+                                let p = NSOpenPanel()
+                                p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+                                if p.runModal() == .OK, let u = p.url { o.folder = u.path }
+                            }
+                            Button { NSWorkspace.shared.open(URL(fileURLWithPath: o.folder)) } label: { Image(systemName: "folder") }
+                                .buttonStyle(.borderless).help(L("Finder에서 열기"))
                         }
-                        Button { NSWorkspace.shared.open(URL(fileURLWithPath: o.folder)) } label: { Image(systemName: "folder") }
-                            .buttonStyle(.borderless).help(L("Finder에서 열기"))
                     }
                 }
             }
@@ -85,10 +87,10 @@ struct ReplayExportSheet: View {
                 Spacer()
                 Button(L("취소")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(L("내보내기")) {
-                    ReplayExportOptions.saved = o
-                    replay.export(events, options: o)
+                    replay.pressExport(events, options: o)
                     dismiss()
                 }
+                .disabled(replay.remote && !ReplayCmd.isFolder(o.folder))
                 .keyboardShortcut(.defaultAction)
             }
         }

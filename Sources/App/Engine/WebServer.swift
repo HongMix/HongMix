@@ -4,7 +4,7 @@ import Network
 /// Link pages that can be switched off one by one (Settings › Web server) — 2.8.5. All on by default, as before.
 /// Read on every request; the Backstage helper reads them from HongMix's settings (suite), never writes them.
 enum WebFeature: String, CaseIterable {
-    case talent, videoCue, mixer, tally
+    case talent, videoCue, mixer, tally, telestrator
 
     var key: String { "web.\(rawValue)" }
     var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }

@@ -183,8 +183,7 @@ struct MultiViewEditor: View {
                     Spacer(minLength: 6)
                     Button(L("기본값으로")) {
                         var v = mv.wrappedValue
-                        v.slots = []
-                        v.specials = []; v.meterCells = []     // 2.8.7: scopes and edge meters go too
+                        v.resetCells()     // 2.8.7: scopes and edge meters go too
                         mv.wrappedValue = v
                     }
                     .cueKey()
@@ -315,6 +314,7 @@ private struct CellCanvas: View {
     }
 
     private func specialName(_ sp: MultiViewSpecial) -> String {
+        if sp.kind == .replay { return MultiViewSpecial.replayName(sp.target) }
         guard sp.kind == .scope else { return L("오디오 미터") }
         return scopeTitle(sp.scope) + " · " + targetTitle(sp.target)
     }
@@ -417,7 +417,7 @@ private struct CellCanvas: View {
                 Text(L("스코프 · 오디오")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
                 ForEach(MultiViewSpecial.Scope.allCases, id: \.self) { sc in
                     specialChoice(scopeTitle(sc), i, MultiViewSpecial(kind: .scope, scope: sc,
-                                                                      target: config.special(i)?.target ?? "program"))
+                                                                      target: sp?.kind == .scope ? sp!.target : "program"))
                 }
                 if let cur = config.special(i), cur.kind == .scope {
                     Picker(L("볼 화면"), selection: Binding(get: { cur.target }, set: { t in
@@ -431,6 +431,9 @@ private struct CellCanvas: View {
                     .help(L("스코프가 볼 화면"))
                 }
                 specialChoice(L("오디오 미터 (Master·버스·입력)"), i, MultiViewSpecial(kind: .audio))
+                Divider().padding(.vertical, 3)
+                Text(L("리플레이")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                ForEach(MultiViewSpecial.replayTargets, id: \.self) { t in specialChoice(MultiViewSpecial.replayName(t), i, MultiViewSpecial(kind: .replay, target: t)) }
                 if sp == nil, s != .empty, s != .talent {
                     Toggle(L("칸 오른쪽에 오디오 미터"), isOn: Binding(get: { config.meterShown(i) }, set: { _ in
                         var v = config; v.toggleMeter(i); config = v
@@ -458,10 +461,10 @@ private struct CellCanvas: View {
 
     private func specialChoice(_ title: String, _ i: Int, _ sp: MultiViewSpecial) -> some View {
         let cur = config.special(i)
-        let on = cur?.kind == sp.kind && (sp.kind == .audio || cur?.scope == sp.scope)
+        let on = cur?.kind == sp.kind && (sp.kind == .audio || (sp.kind == .replay ? cur?.target == sp.target : cur?.scope == sp.scope))
         return Button {
             set(i, .empty, special: sp)
-            if sp.kind == .audio { editing = nil }   // a scope keeps the popover open to pick what it looks at
+            if sp.kind != .scope { editing = nil }   // a scope keeps the popover open to pick what it looks at
         } label: {
             HStack {
                 Image(systemName: "checkmark").opacity(on ? 1 : 0)

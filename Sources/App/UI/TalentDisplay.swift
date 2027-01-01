@@ -87,7 +87,7 @@ struct TalentDisplayView: View {
     var body: some View {
         Ticker(every: 0.25) { ctx in   // Ticker, not TimelineView: see Ticker
             GeometryReader { g in
-                content(now: ctx.date, u: g.size.height / 100)
+                content(now: cue.frozenAt ?? ctx.date, u: g.size.height / 100)
                     .frame(width: g.size.width, height: g.size.height)
             }
         }
@@ -109,7 +109,7 @@ struct TalentDisplayView: View {
                     Spacer(minLength: 0)
                     middle(now: now, u: u, s: s)
                     Spacer(minLength: 0)
-                    if showVideo, let v = TalentCue.nowPlaying?() { videoStrip(v, u: u, s: s) }
+                    if cue.isMirror ? cue.showsVideo : showVideo, let v = cue.videoNow { videoStrip(v, u: u, s: s) }
                 }
                 .padding(.horizontal, 4 * u)
             }

@@ -181,8 +181,8 @@ enum ReplayTake: String, Codable, CaseIterable, Identifiable {
         }
     }
 }
-struct ReplayEvent: Identifiable, Equatable {
-    let id = UUID()
+struct ReplayEvent: Identifiable, Equatable, Codable {
+    var id = UUID()
     var number: Int
     var inFrame: Int64
     var outFrame: Int64
@@ -191,7 +191,7 @@ struct ReplayEvent: Identifiable, Equatable {
 }
 
 /// Background AI slow-motion render of one clip.
-struct ReplayAIClipState: Equatable {
+struct ReplayAIClipState: Equatable, Codable {
     var camera: Int
     var progress: Double = 0
     var ready = false
@@ -201,7 +201,7 @@ struct ReplayAIClipState: Equatable {
 }
 
 /// What the UI shows for one channel (published ~10×/s).
-struct ReplayChannelUI: Equatable {
+struct ReplayChannelUI: Equatable, Codable {
     var live = true
     var camera = 0
     var playing = false
@@ -221,16 +221,17 @@ struct ReplayChannelUI: Equatable {
     var locked = false
     var head: Int64 = -1            // newest recorded frame (the incoming picture's TC)
     var late = ReplayLate()         // a Delay's pictures and sound that came late, since HongMix started
+    var clip: ReplayDeckClip?       // 3.0.8: a clip file of the other Mac is on the deck; `position` counts its pictures
 }
 
 /// A running Delay that could not go on in time: pictures that stayed on air for another tick, the longest such stay (ticks),
 /// frames without their sound.
-struct ReplayLate: Equatable {
+struct ReplayLate: Equatable, Codable {
     var pictures = 0, longest = 0, sound = 0
     var any: Bool { pictures > 0 || sound > 0 }
 }
 
-struct ReplayStatus: Equatable {
+struct ReplayStatus: Equatable, Codable {
     var cameras = 0
     var bufferedSeconds: Double = 0
     var bytes: Int64 = 0
@@ -437,7 +438,7 @@ final class ReplayFeed {
 }
 
 /// 3.0.2 Simple Delay: what a channel asks the operator (in the window, never a modal dialog).
-enum ReplayDelayPending: Equatable {
+enum ReplayDelayPending: Equatable, Codable {
     case change(seconds: Double)                                     // the channel is on air
     case live                                                        // LIVE on air
     case tooBig(seconds: Double, needed: Int64, usable: Int64, max: Double)
@@ -577,6 +578,9 @@ enum ReplayTrace {
 final class ReplayLiveState: ObservableObject {
     @Published var channels = [ReplayChannelUI(), ReplayChannelUI()]
     @Published var status = ReplayStatus()
+    /// ReplayMirror only: the main Mac's oldest and newest recorded frame.
+    struct Reach: Equatable { var first: Int64 = -1, head: Int64 = -1 }
+    @Published var reach = Reach()
 }
 
 final class ReplayEngine: ObservableObject {
@@ -645,6 +649,9 @@ final class ReplayEngine: ObservableObject {
         var held = false
         var building = false
         var locked = false
+        // 3.0.8: a clip file of the other Mac instead of the recording (pos counts its pictures); one that is being opened
+        var file: ReplayClipFile?, coming: ReplayClipFile?
+        mutating func noFile() { file?.stop(); coming?.stop(); file = nil; coming = nil }
     }
     private struct AIClipRef {
         let id: UUID
@@ -704,6 +711,7 @@ final class ReplayEngine: ObservableObject {
         let queue: DispatchQueue
         let kick: DispatchSourceUserDataAdd
         var due = 0                             // ReplayEngine.lock: frames to move on
+        var ticks = 0                           // ReplayEngine.lock: the same in Program ticks (a clip file has a rate of its own)
         // the rest: `queue`
         var recording: [Bool] = []              // CAMs being recorded, as of this tick
         var decoder: OpaquePointer?, decoderKind = -1, aiDecoder: OpaquePointer?
@@ -716,6 +724,7 @@ final class ReplayEngine: ObservableObject {
         var was: Int64 = -1                     // Delay: the frame of the last tick
         var head: Int64 = -1, leapt: Int64 = 0  // the newest frame at the last tick; how far recording again after a pause moved every delay on
         var qcTicks = 0
+        var file: ReplayClipFile?, fileWaits = 0        // the clip file it plays; ticks its next picture has been missing
         init(_ c: Int) {
             self.c = c
             queue = DispatchQueue(label: c == 0 ? "replay.deck.A" : "replay.deck.B", qos: .userInteractive)
@@ -862,7 +871,8 @@ final class ReplayEngine: ObservableObject {
         lock.lock(); defer { lock.unlock() }
         guard store != nil else { return false }
         if outs.contains(where: { $0 != nil }) { return true }
-        let liveDeck = ch.indices.contains { ch[$0].live && (windowVisible || !(inputsByChannel[$0] ?? []).isEmpty) }
+        let seen = windowVisible || macWatches || CACurrentMediaTime() - picturesAskedAt < 1
+        let liveDeck = ch.indices.contains { ch[$0].live && (seen || !(inputsByChannel[$0] ?? []).isEmpty) }
         return liveDeck
     }
 
@@ -881,6 +891,10 @@ final class ReplayEngine: ObservableObject {
     var recordingNumber: Int { lock.lock(); defer { lock.unlock() }; return aiEpoch }
 
     private var windowVisible = false
+    private var macWatches = false                  // lock: a sub Mac's window shows this Replay
+    private var picturesAskedAt = -1.0e9            // lock: a MultiView shows Replay cells
+    private var slotIDs = [UUID?](repeating: nil, count: ReplayEngine.cams)     // lock: settings.slots
+    private var sendsCode = false                   // lock
     /// The replay window reports whether its deck monitors are on screen.
     func setWindowVisible(_ on: Bool) {
         lock.lock(); windowVisible = on; lock.unlock()
@@ -956,6 +970,7 @@ final class ReplayEngine: ObservableObject {
         playerSmooth = settings.smoothSlow
         playerAI = settings.aiSlow
         playerAudioFollow = settings.audioFollowsCamera
+        slotIDs = settings.slots
         lock.unlock()
         if settings.slots != old.slots && !loadingProject { applySlots() }
         else if settings.cameraAudio != old.cameraAudio { updateSounds() }
@@ -1342,6 +1357,7 @@ final class ReplayEngine: ObservableObject {
         aiEpoch += 1
         for i in 0..<2 {
             let old = ch[i]
+            if old.file != nil || old.coming != nil, !settings.delayMode[i] { continue }        // not this recording's: it plays on
             ch[i] = ChannelState()
             ch[i].gen = old.gen + 1        // never one a running tick, a cue or the late count still knows
             ch[i].camera = old.camera      // 3.0.2: the camera chosen for A / B stays (startRecording checks it still has a source)
@@ -1413,12 +1429,12 @@ final class ReplayEngine: ObservableObject {
     func renderHook(tick: Int64, air: (Int) -> Bool, audio: UnsafePointer<Float>, frames n: Int,
                     sourceAudio: (UUID) -> UnsafePointer<Float>?, render: (UUID) -> CVPixelBuffer?) {
         lock.lock()
-        let cams = recCameras, o = outs, st = store, scale = feeds, sound = tickSounds, was = soundWas, watched = windowVisible
+        let cams = recCameras, o = outs, st = store, scale = feeds, sound = tickSounds, was = soundWas, watched = windowVisible || macWatches
         // What a Simple Delay shows now was recorded its delay ago: its camera counts as on air as soon as the delay is on, not
         // only when it is cut to Program. An ordinary replay shows new pictures only within about two seconds of the newest.
         var important = [Bool](repeating: false, count: Self.cams), edge = important
         for c in 0..<2 where ch[c].camera < Self.cams {
-            let near = !ch[c].live && Double(head) - ch[c].pos < 2 * fps
+            let near = !ch[c].live && ch[c].file == nil && Double(head) - ch[c].pos < 2 * fps
             if ch[c].delay ? ch[c].target > 0 : near && air(c) { important[ch[c].camera] = true }
             if near, ch[c].delay || air(c) { edge[ch[c].camera] = true }
         }
@@ -1510,6 +1526,14 @@ final class ReplayEngine: ObservableObject {
         lock.unlock()
         ReplayTrace.note(.hook, tick)
         if !Self.qcTimerOnly { wake?.add(data: 1) }     // the player gets nearly the whole frame period (calls coalesce)
+    }
+
+    nonisolated(unsafe) private var filesOn = false     // a deck has a clip file (publishUI)
+    /// Render thread, where renderHook is not needed (nothing recorded): a clip file on a deck keeps the render clock.
+    func fileHook() {
+        guard filesOn else { return }
+        lock.lock(); lastHook = CACurrentMediaTime(); hookTickID = VideoSlot.renderTickID; let wake = kick; lock.unlock()
+        if !Self.qcTimerOnly { wake?.add(data: 1) }
     }
 
     /// Hooks started so far (taken right after encoders leave `outs`).
@@ -1610,13 +1634,8 @@ final class ReplayEngine: ObservableObject {
         engine?.lastMessage = t
     }
 
-    /// How the disk is shared (Replay settings): all numbers from the settings as they are now.
-    struct StoragePlan: Equatable {
-        var replay: Int64, other: Int64, keep: Int64       // bytes: Replay's share, unused, left free
-        var rewind: Double                                  // seconds Replay can go back once it is full
-        var record: Double?                                 // seconds the recordings go on after that; nil = none on this disk
-        var short: Bool, total: Int64                       // the chosen reserve does not fit; free + what Replay holds
-    }
+    /// How the disk is shared: all numbers from the settings as they are now.
+    typealias StoragePlan = ReplayStoragePlan
     /// nil = free space not measured yet.
     func storagePlan() -> StoragePlan? {
         guard let free = cachedFreeSpace() else { return nil }
@@ -1834,7 +1853,7 @@ final class ReplayEngine: ObservableObject {
         timer = t
         let k = DispatchSource.makeUserDataAddSource(queue: queue)
         // render ticks that came while the player was busy arrive as one call: ordinary replay moves on by all of them
-        k.setEventHandler { [weak self, weak k] in self.map { $0.playerTick(steps: $0.deckSteps(max(1, min(10, Int(k?.data ?? 1))))) } }
+        k.setEventHandler { [weak self, weak k] in self.map { let n = max(1, min(10, Int(k?.data ?? 1))); $0.playerTick(steps: $0.deckSteps(n), ticks: n) } }
         k.resume()
         for d in decks {
             d.kick.setEventHandler { [weak self, unowned d] in self?.deckTick(d) }
@@ -1980,14 +1999,14 @@ final class ReplayEngine: ObservableObject {
 
     /// Player queue, each tick: what both decks share, then each deck goes to work on its own queue. `steps`: frames to move on (0 = none
     /// this time, footage of a slower rate).
-    private func playerTick(steps: Int = 1) {
+    private func playerTick(steps: Int = 1, ticks: Int = 1) {
         lock.lock()
         let h = head
         recCams = outs.map { $0 != nil }
         headStill = h == lastHead ? min(headStill + 1, 1000) : 0
         lastHead = h
         if let st = store, h >= 0 { noteLag(st, h); setBehind(st, h, ch, ReplaySettings.codecKind(recCodec)) }
-        for d in decks { d.due = max(steps, min(10, d.due + steps)) }
+        for d in decks { d.due = max(steps, min(10, d.due + steps)); d.ticks = min(10, d.ticks + ticks) }
         lock.unlock()
         for d in decks { d.kick.add(data: 1) }
         uiCounter += 1
@@ -2005,8 +2024,8 @@ final class ReplayEngine: ObservableObject {
         defer { if tickStart > 0 { mc_replay_slow_note(9, tickStart) } }
         if Self.qcLateMs > 0 { d.qcTicks += 1; if d.qcTicks % 97 == 0 { usleep(min(200, Self.qcLateMs) * 1000) } }
         lock.lock()
-        let steps = d.due
-        d.due = 0
+        let steps = d.due, ticks = d.ticks
+        d.due = 0; d.ticks = 0
         let store = self.store, h = head, live = liveFrames
         let kind = ReplaySettings.codecKind(recCodec)
         let first = store.map { firstFrame($0) } ?? -1
@@ -2024,8 +2043,14 @@ final class ReplayEngine: ObservableObject {
         d.gen = s.gen
         let clips = aiIndex
         let smooth = playerSmooth, useAI = playerAI, audioFollow = playerAudioFollow
+        let program = programFps
         let sameRate = abs(fps / max(1, programFps) - 1) < 0.0005     // else a picture is not one render tick: none goes out ahead of its time
         lock.unlock()
+        if let x = s.file { fileTick(d, s, x, ticks: ticks, program: program, tickID: tickID, smooth: smooth, ai: useAI, store: store, to: ins); return }
+        if d.file != nil {              // back to the recording: the clip's sound fades like any other
+            d.file = nil
+            if store == nil { sound(d, nil, nil, camera: 0, follow: audioFollow, upTo: nil, to: ins) }
+        }
         var finished = false
         var edge: (pos: Double, cam: Int)?
         let cam = min(s.camera, Self.cams - 1)
@@ -2219,7 +2244,7 @@ final class ReplayEngine: ObservableObject {
     /// nil, a jump or another angle: what is left of the old sound fades out over 5 ms while the new one fades in.
     /// `delay`: only what the read-ahead has in memory. A jump then starts when its first block is there; while the Delay runs a block
     /// that is not there when it has to play is silence, and counted.
-    private func sound(_ d: Deck, _ st: OpaquePointer, _ f: Int64?, camera: Int, follow: Bool, upTo: Int64?, delay: Bool = false, gen: Int = 0, to ins: [ReplayInput]) {
+    private func sound(_ d: Deck, _ st: OpaquePointer?, _ f: Int64?, camera: Int, follow: Bool, upTo: Int64?, delay: Bool = false, gen: Int = 0, to ins: [ReplayInput]) {
         var o = d.sound
         defer { d.sound = o }
         guard let first = ins.first else { o = SoundOut(); return }
@@ -2244,7 +2269,7 @@ final class ReplayEngine: ObservableObject {
             }
             o = SoundOut()
         }
-        guard let f = f else { stop(); return }
+        guard let f = f, let st else { stop(); return }
         let last = mc_replay_store_last(st, Self.audioStream)
         let lead = Self.ahead
         let end = min(f + lead, upTo.map { max(f, $0) } ?? .max, last)
@@ -2316,6 +2341,143 @@ final class ReplayEngine: ObservableObject {
         }
         return silentBlock
     }
+
+    // MARK: A clip file of the other Mac on a deck (3.0.8)
+
+    /// deckTick for a deck that plays a file. Everything comes out of memory (ReplayClipFile): what is not there yet is waited for with
+    /// the picture that is on, and the clip goes on from there; nothing of it is skipped.
+    private func fileTick(_ d: Deck, _ was: ChannelState, _ x: ReplayClipFile, ticks: Int, program: Double, tickID: UInt64, smooth: Bool, ai: Bool,
+                          store: OpaquePointer?, to ins: [ReplayInput]) {
+        let c = d.c
+        var s = was, finished = false
+        if d.file !== x {
+            d.file = x; d.fileWaits = 0
+            d.began = nil; d.was = -1
+            if d.sound.next >= 0 { d.sound.camera = -2 }        // what plays now fades into the clip
+            if let st = store { for lane in [Int32(0), 1] { _ = mc_replay_store_ahead_lane(st, Int32(c), lane, 0, -1, -1, 0) } }
+        }
+        let end = Double(x.count - 1), step = ReplayClipFile.step(clip: x.rate, program: program), normal = abs(s.speed - 1) < 0.001
+        var to = s.pos
+        if s.playing, s.shown >= 0 { to += (s.reverse ? -1 : 1) * s.speed * step * Double(ticks) }      // its first picture is shown first
+        let ends = s.playing && (s.reverse ? to <= 0 && s.shown >= 0 : to >= end)
+        to = min(end, max(0, to))
+        let f = Int64((to + 1e-6).rounded(.down)), phase = max(0, to - Double(f))
+        let still = !s.playing && s.shownSmooth && s.shownPos == to
+        let between = (smooth || ai) && s.speed < 0.99 && phase > 0.02 && phase < 0.98 && !still
+        x.ask(f, back: s.reverse, runs: s.playing, sound: normal && !s.reverse)
+        func show(_ pb: CVPixelBuffer, plain: Bool = false) {
+            deckSlots[c].ingest(pixelBuffer: pb)
+            for i in ins { i.show(pb, due: tickID &+ 1, running: plain) }
+        }
+        let a = x.picture(f), b = between ? x.picture(f + 1) : nil
+        var heard: Int64?, up: [ReplayInput.Upcoming] = []
+        if let a, !between || b != nil {
+            var mixed: CVPixelBuffer?, mode = still ? s.smoothing : ""
+            if let b {
+                let size = (CVPixelBufferGetWidth(a), CVPixelBufferGetHeight(a))
+                slowLock.lock()
+                if ai, !(engine?.programStressed(within: 30) ?? false), let rt = rtAI, rt.width == size.0, rt.height == size.1, let p = pool,
+                   let out = rt.interpolate(a, b, phases: [Float(phase)], bgraPool: p)?.first {
+                    mixed = out; mode = "AI RT"
+                } else if smooth, let dst = filePicture(size), blender.blend(a, b, phase: phase, into: dst) {
+                    mixed = dst; mode = "BLEND"
+                }
+                slowLock.unlock()
+            }
+            if let mixed { show(mixed) }
+            else if !still, f != s.shown || s.shownSmooth { show(a, plain: s.playing && !s.reverse && normal && s.shown >= 0 && f > s.shown && !s.shownSmooth) }
+            s.shown = f; s.shownSmooth = mixed != nil || still; s.shownPos = to
+            s.smoothing = mode
+            s.pos = to
+            if ends { s.playing = false; finished = !s.reverse }
+            if s.playing, !s.reverse, normal {
+                heard = Int64((to / x.rate * ReplayClipFile.soundRate).rounded())
+                // as for the recording: the next pictures go out with their tick numbers
+                var now = f
+                for k in 1...Self.ahead where !Self.qcTimerOnly {
+                    let g = Int64((to + step * Double(k) + 1e-6).rounded(.down))
+                    if g == now { continue }
+                    guard Double(g) <= end, let pb = x.picture(g) else { break }
+                    up.append((pb, tickID &+ 1 &+ UInt64(k), g)); now = g
+                }
+            }
+            d.fileWaits = 0
+            if x.lost { x.lost = false }
+        } else {
+            d.fileWaits += ticks
+            if d.fileWaits >= Int(program), !x.lost {           // a second
+                x.lost = true
+                AppLog.info("Replay \(c == 0 ? "A" : "B"): no picture \(f) from \((x.path as NSString).lastPathComponent)")
+                DispatchQueue.main.async { self.engine?.lastMessage = Lf("덱 %@: 클립 파일을 읽을 수 없어 마지막 화면에 멈춰 있습니다. 파일이 다시 열리면 이어서 재생합니다", c == 0 ? "A" : "B") }
+            }
+        }
+        for i in ins { i.setUpcoming(up); i.countHolds(false) }
+        fileSound(d, x, heard, tick: Self.soundTick(program), to: ins)
+        lock.lock()
+        if ch[c].gen == s.gen, ch[c].file === x {
+            ch[c].smoothing = s.smoothing
+            ch[c].pos = s.pos; ch[c].playing = s.playing
+            ch[c].shown = s.shown; ch[c].shownSmooth = s.shownSmooth; ch[c].shownPos = s.shownPos
+        } else { finished = false }
+        lock.unlock()
+        if finished { DispatchQueue.main.async { self.eventFinished(channels: [c]) } }
+    }
+    private static func soundTick(_ program: Double) -> Double { ReplayClipFile.soundRate / max(1, program) }
+
+    /// slowLock held. In-between pictures have the size of the clip.
+    private func filePicture(_ size: (Int, Int)) -> CVPixelBuffer? {
+        if filePool == nil || filePoolSize != size { filePool = PixelBufferFactory.makePool(width: size.0, height: size.1, minimumCount: 6); filePoolSize = size }
+        return filePool.flatMap { PixelBufferFactory.makeBuffer(pool: $0) }
+    }
+    private var filePool: CVPixelBufferPool?, filePoolSize = (0, 0)     // slowLock
+
+    /// sound() for a clip file, counted in samples: sample `at` belongs to the picture just shown, so the mixer has to read it next.
+    /// nil = none: what is left fades out over 5 ms.
+    private func fileSound(_ d: Deck, _ x: ReplayClipFile, _ at: Int64?, tick: Double, to ins: [ReplayInput]) {
+        var o = d.sound
+        defer { d.sound = o }
+        guard let first = ins.first else { o = SoundOut(); return }
+        func write(_ pcm: [Float]) {
+            pcm.withUnsafeBufferPointer { p in for i in ins { i.noteAudioFrame(); i.audio.write(p.baseAddress!, frames: pcm.count / 2) } }
+        }
+        let fade = 240
+        /// The rest of the old sound, 5 ms of it, going down.
+        func tail() -> [Float] {
+            var left = first.audio.available
+            guard o.next >= 0, let b = o.blocks.reversed().first(where: { left -= $0.pcm.count / 2; return left <= 0 }) else { return [] }
+            let from = -left
+            guard from >= 0, from < b.pcm.count / 2 else { return [] }
+            var t = Array(b.pcm[(from * 2)...].prefix(fade * 2))
+            for k in 0..<(t.count / 2) { let g = 1 - Float(k) / Float(fade); t[k * 2] *= g; t[k * 2 + 1] *= g }
+            return t
+        }
+        guard let at, x.hasSound else {
+            if o.next >= 0 {
+                let t = tail()
+                for i in ins { i.audio.clear() }
+                if !t.isEmpty { write(t + [Float](repeating: 0, count: Int(tick.rounded(.up)) * 2 + 32)) }       // more than one tick reads: it starts for sure
+            }
+            o = SoundOut()
+            return
+        }
+        let off = Double(o.next - Int64(first.audio.available) - at) / tick         // what plays next against the picture, in ticks
+        o.off = abs(off) >= 1.5 ? o.off + 1 : 0
+        let jump = o.next < 0 || o.camera != -3 || abs(off) > 4 || o.off >= 15
+        let n = Int((at + Int64((tick * Double(Self.ahead + 1)).rounded(.up))) - (jump ? at : o.next))
+        guard n > 0, var pcm = x.sound(jump ? at : o.next, n) else { return }       // not read yet: the next tick asks again
+        if jump {
+            let t = tail()
+            for k in 0..<min(fade, n) { let g = Float(k) / Float(fade); pcm[k * 2] *= g; pcm[k * 2 + 1] *= g }
+            for k in 0..<min(t.count, pcm.count) { pcm[k] += t[k] }
+            for i in ins { i.audio.clear() }
+            o = SoundOut(); o.camera = -3; o.next = at
+        }
+        write(pcm)
+        o.next += Int64(n)
+        o.blocks.append((o.next, pcm))
+        if o.blocks.count > Int(Self.ahead) + 3 { o.blocks.removeFirst() }
+    }
+
     private var silentBlock: [Float] { [Float](repeating: 0, count: Int((48_000 / max(1, fps)).rounded()) * 2) }
 
     private func publishUI() {
@@ -2331,7 +2493,13 @@ final class ReplayEngine: ObservableObject {
                                     smoothing: s.smoothing, delay: s.delay, target: s.target,
                                     distance: s.delay && h >= 0 ? max(0, h - Int64(s.pos)) : 0,
                                     held: s.held, building: s.building, locked: s.locked, head: h, late: lateReads[c])
+            if let x = s.file {
+                ui[c].clip = x.clip
+                ui[c].clip?.count = x.count; ui[c].clip?.rate = x.rate; ui[c].clip?.lost = x.lost
+                ui[c].behindLive = 0
+            }
         }
+        filesOn = ch.contains { $0.file != nil }
         lock.unlock()
         if ui != channelsUI { live.channels = ui }
     }
@@ -2561,7 +2729,9 @@ final class ReplayEngine: ObservableObject {
     // MARK: Transport (selected channels)
 
     func goLive(_ channels: Set<Int>? = nil) {
-        modify(channels) { s, _ in s.live = true; s.playing = false; s.stopFrame = nil; s.eventNumber = nil }
+        let files = decksWithFile.intersection(channels ?? selected)
+        modify(channels) { s, _ in s.live = true; s.playing = false; s.stopFrame = nil; s.eventNumber = nil; s.noFile() }
+        if !files.isEmpty { fileLeft(files) }
     }
 
     /// Leaves live mode at the current moment (frozen on "now").
@@ -2569,30 +2739,37 @@ final class ReplayEngine: ObservableObject {
         if s.live { s.live = false; s.pos = Double(max(0, h)); s.shown = -1 }
     }
 
-    func playPause() {
-        modify { s, h in
+    // `on`: these decks instead of the selected ones (a sub Mac has its own selection)
+    func playPause(on c: Set<Int>? = nil) {
+        modify(c) { s, h in
             self.enterReplay(&s, h)
-            if !s.playing, let stop = s.stopFrame, s.pos >= Double(stop) { s.stopFrame = nil }
+            if s.file != nil { Self.fromTheStart(&s) }
+            else if !s.playing, let stop = s.stopFrame, s.pos >= Double(stop) { s.stopFrame = nil }
             s.playing.toggle()
         }
     }
 
-    func play() { modify { s, h in self.enterReplay(&s, h); s.playing = true } }
+    func play() { modify { s, h in self.enterReplay(&s, h); Self.fromTheStart(&s); s.playing = true } }
     func pause() { modify { s, h in self.enterReplay(&s, h); s.playing = false } }
 
-    func jump(frames: Int) {
-        modify { s, h in
+    func jump(frames: Int, on c: Set<Int>? = nil) { jump(frames: frames, seconds: nil, on: c) }
+    private func jump(frames: Int, seconds: Double?, on c: Set<Int>?) {
+        modify(c) { s, h in
+            if let x = s.file {
+                s.pos = min(Double(x.count - 1), max(0, (s.pos + 1e-6).rounded(.down) + (seconds.map { ($0 * x.rate).rounded() } ?? Double(frames))))
+                return
+            }
             self.enterReplay(&s, h)
             s.pos = min(Double(max(h, 0)), max(0, s.pos.rounded(.down) + Double(frames)))
             s.stopFrame = nil
         }
     }
 
-    func jump(seconds: Double) { jump(frames: Int((seconds * fps).rounded())) }
+    func jump(seconds: Double, on c: Set<Int>? = nil) { jump(frames: Int((seconds * fps).rounded()), seconds: seconds, on: c) }
 
-    func setSpeed(_ v: Double) { modify { s, _ in s.speed = max(0.05, min(4, v)) } }
+    func setSpeed(_ v: Double, on c: Set<Int>? = nil) { modify(c) { s, _ in s.speed = max(0.05, min(4, v)) } }
     func changeSpeed(by d: Double) { modify { s, _ in s.speed = max(0.05, min(4, s.speed + d)) } }
-    func setReverse(_ on: Bool) { modify { s, _ in s.reverse = on } }
+    func setReverse(_ on: Bool, on c: Set<Int>? = nil) { modify(c) { s, _ in s.reverse = on } }
 
     /// Main thread: CAM slot `k` has something to show on the selected decks: a source, or (not on LIVE) footage from before.
     func canShow(_ k: Int) -> Bool {
@@ -2611,7 +2788,8 @@ final class ReplayEngine: ObservableObject {
         var kept: [Int] = [], ended = false
         var start: Int64 = -1                   // its oldest picture
         lock.lock()
-        let to = (channels ?? selected).filter { $0 >= 0 && $0 < 2 }
+        let clips = (channels ?? selected).filter { $0 >= 0 && $0 < 2 && ch[$0].file != nil }      // the file has one camera
+        let to = (channels ?? selected).filter { $0 >= 0 && $0 < 2 && !clips.contains($0) }
         if let st = store, head >= 0 {
             let first = Double(firstFrame(st)), last = mc_replay_store_last(st, Int32(k)), on = recCams.indices.contains(k) && recCams[k]
             start = mc_replay_store_first(st, Int32(k))
@@ -2639,7 +2817,11 @@ final class ReplayEngine: ObservableObject {
             let say: () -> Void = { [weak self] in self?.engine?.lastMessage = text }
             if Thread.isMainThread { say() } else { DispatchQueue.main.async(execute: say) }
         }
-        return kept
+        if !clips.isEmpty {
+            let text = Lf("덱 %@: 다른 맥에서 받은 클립이라 카메라가 하나뿐입니다", clips.sorted().map { $0 == 0 ? "A" : "B" }.joined(separator: ", "))
+            DispatchQueue.main.async { [weak self] in self?.engine?.lastMessage = text }
+        }
+        return kept + clips.sorted()
     }
 
     /// Main thread: a Delay channel's camera is saved with the project.
@@ -2686,6 +2868,7 @@ final class ReplayEngine: ObservableObject {
             wentOn[c] = on
             if on {
                 ch[c].delay = true
+                ch[c].noFile()
                 ch[c].live = false; ch[c].playing = false; ch[c].stopFrame = nil; ch[c].eventNumber = nil
                 ch[c].speed = 1; ch[c].reverse = false; ch[c].held = false
                 ch[c].target = Int64((settings.delaySeconds[c] * fps).rounded())
@@ -2958,7 +3141,7 @@ final class ReplayEngine: ObservableObject {
         let tight = store.map { mc_replay_store_pressure($0) > 1 } ?? false
         let first = store.map { firstFrame($0) } ?? -1
         if tight != deckTight { deckTight = tight; AppLog.info("Replay buffer: \(tight ? "no more room to hold back footage for a deck" : "room again")") }
-        for c in 0..<2 where !ch[c].delay && !ch[c].live && (ch[c].playing || onAirDeck[c]) {
+        for c in 0..<2 where !ch[c].delay && !ch[c].live && ch[c].file == nil && (ch[c].playing || onAirDeck[c]) {
             // No more room: only a deck playing forward is worth holding back for (it keeps up from now on). A still picture stays
             // on air without its footage; footage that is gone already needs nothing.
             if tight && (!ch[c].playing || ch[c].reverse) { continue }
@@ -3017,43 +3200,45 @@ final class ReplayEngine: ObservableObject {
 
     /// Mark In at the replay position (when replaying) or at "now" (live). 3.0.2: `channel` = that channel's
     /// picture (a Simple Delay channel marks the delayed picture), else the selected one.
-    func markIn(channel: Int? = nil) {
-        let at = markPoint(channel)
+    /// 3.0.8, a sub Mac: `deck` = its selected one, `at` = the frame it meant for a channel (nil = now).
+    func markIn(channel: Int? = nil, deck: Int? = nil, at: ((Int) -> Int64?)? = nil) {
+        let at = markPoint(channel ?? deck, at)
         pendingIn = at
         pendingChannel = channel
-        lock.lock(); pendingFrom = channel ?? selected.min() ?? 0; lock.unlock()
+        lock.lock(); pendingFrom = channel ?? deck ?? selected.min() ?? 0; lock.unlock()
     }
     /// The channel whose timeline the pending IN was taken from (an OUT on another channel can't pair with it).
     private var pendingFrom = 0
 
     @discardableResult
-    func markOut(channel: Int? = nil) -> String? {
+    func markOut(channel: Int? = nil, deck: Int? = nil, at: ((Int) -> Int64?)? = nil) -> String? {
         let c = channel ?? pendingChannel          // OUT on the channel the IN was marked on
         if let channel, pendingIn != nil, channel != pendingFrom {
-            markIn(channel: channel)               // 3.0.2 review: another channel's timeline — this is a fresh IN
+            markIn(channel: channel, at: at)       // 3.0.2 review: another channel's timeline — this is a fresh IN
             return nil
         }
-        let out = markPoint(c)
-        guard let i = pendingIn else { return markInOut(seconds: 5, channel: c) }
+        let out = markPoint(c ?? deck, at)
+        guard let i = pendingIn else { return markInOut(seconds: 5, channel: c ?? deck, at: at) }
         pendingIn = nil
         pendingChannel = nil
-        return addEvent(inFrame: min(i, out), outFrame: max(i, out), channel: c)
+        return addEvent(inFrame: min(i, out), outFrame: max(i, out), channel: c ?? deck)
     }
-    private var pendingChannel: Int?
+    private(set) var pendingChannel: Int?
 
     /// Event of the last N seconds (one button, like "-5 s / -10 s / -20 s").
     @discardableResult
-    func markInOut(seconds: Double, channel: Int? = nil) -> String? {
-        let out = markPoint(channel)
+    func markInOut(seconds: Double, channel: Int? = nil, at: ((Int) -> Int64?)? = nil) -> String? {
+        let out = markPoint(channel, at)
         pendingIn = nil
         pendingChannel = nil
         return addEvent(inFrame: max(0, out - Int64(seconds * fps)), outFrame: out, channel: channel)
     }
 
-    private func markPoint(_ channel: Int? = nil) -> Int64 {
+    private func markPoint(_ channel: Int? = nil, _ at: ((Int) -> Int64?)? = nil) -> Int64 {
+        if let f = at?(channel ?? selected.min() ?? 0) { return f }
         lock.lock(); defer { lock.unlock() }
         let c = channel ?? selected.min() ?? 0
-        return ch[c].live ? head : Int64(ch[c].pos)
+        return ch[c].live || ch[c].file != nil ? head : Int64(ch[c].pos)       // on another Mac's clip: now
     }
 
     /// 2.9.6: no clip without pictures (right after Start Recording the marks were before the first frame:
@@ -3070,6 +3255,7 @@ final class ReplayEngine: ObservableObject {
         let e = ReplayEvent(number: n, inFrame: inFrame, outFrame: outFrame, camera: cam)
         events.append(e)
         scheduleAI(e)
+        ReplayMacHooks.clipMade?(e)
         // after the export's run-out after OUT has been recorded, so the clip ends like a manual export
         if settings.toVideoCue {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(ReplayExportOptions.saved.pad) + 0.5) { [weak self] in
@@ -3205,6 +3391,7 @@ final class ReplayEngine: ObservableObject {
         if let why = clipGone(e) { engine?.lastMessage = why; return why }
         let from = gapsNow.reduce(max(0, e.inFrame - Int64(settings.preRoll * fps))) { ReplayDeck.afterGap($0, $1) }
         modify(to) { s, _ in
+            s.noFile()
             s.live = false
             s.camera = e.camera
             s.pos = Double(from)
@@ -3215,6 +3402,67 @@ final class ReplayEngine: ObservableObject {
             s.eventNumber = e.number
         }
         return nil
+    }
+
+    // MARK: Loading a clip file of the other Mac (3.0.8)
+
+    /// Plays the file from its IN on deck `c` like playEvent. The deck goes on with what it shows until the clip's first pictures are in
+    /// memory; a file that does not open in 3 s changes nothing. LIVE, another clip or Delay meanwhile: it does not come any more.
+    /// nil = on its way, else why not (also in the message line).
+    @discardableResult
+    func playFile(_ clip: ReplayDeckClip, path: String, on c: Int) -> String? {
+        guard c == 0 || c == 1 else { return nil }
+        if isDelay(c) { let t = L("이 채널은 딜레이 중이라 클립을 재생할 수 없습니다"); engine?.lastMessage = t; return t }
+        startPlayer()
+        let x = ReplayClipFile(path: path, clip: clip)
+        lock.lock(); ch[c].coming?.stop(); ch[c].coming = x; lock.unlock()
+        x.open { [weak self, weak x] ok in DispatchQueue.main.async { if let self, let x { self.fileOpened(x, on: c, ok) } } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak x] in if let self, let x { self.fileOpened(x, on: c, nil) } }
+        return nil
+    }
+    /// `ok` nil: it has not answered.
+    private func fileOpened(_ x: ReplayClipFile, on c: Int, _ ok: Bool?) {
+        lock.lock()
+        let wanted = ch[c].coming === x
+        if wanted { ch[c].coming = nil }
+        lock.unlock()
+        guard wanted else { return }
+        guard ok == true else {
+            x.stop()
+            engine?.lastMessage = ok == nil ? Lf("클립 파일이 응답하지 않아 덱을 바꾸지 않았습니다: %@", x.clip.title)
+                : Lf("클립 파일을 열 수 없어 덱을 바꾸지 않았습니다: %@", x.clip.title)
+            return
+        }
+        modify([c]) { s, _ in
+            s.noFile()
+            s.file = x
+            s.live = false
+            s.pos = 0
+            s.stopFrame = nil
+            s.playing = true
+            s.reverse = false
+            s.shown = -1; s.shownSmooth = false
+            s.eventNumber = nil
+        }
+    }
+    /// Decks a clip file plays on.
+    private var decksWithFile: Set<Int> { lock.lock(); defer { lock.unlock() }; return Set((0..<2).filter { ch[$0].file != nil }) }
+    /// The decks this clip is on or on its way to.
+    func decks(playing clip: UUID) -> [Int] { lock.lock(); defer { lock.unlock() }; return (0..<2).filter { ch[$0].file?.clip.id == clip || ch[$0].coming?.clip.id == clip } }
+
+    /// Play at the end of a clip file: from its IN again.
+    private static func fromTheStart(_ s: inout ChannelState) {
+        if let x = s.file, !s.playing, !s.reverse, s.pos >= Double(x.count - 1) { s.pos = 0; s.shown = -1 }
+    }
+    /// From a clip file to LIVE while Replay has no pictures (nothing recorded): a deck that goes out keeps the last one and says why.
+    private func fileLeft(_ files: Set<Int>) {
+        lock.lock(); let empty = store == nil; lock.unlock()
+        guard empty else { return }
+        for c in files {
+            if delayOnAir(c) { engine?.lastMessage = L("리플레이 녹화가 꺼져 있어 라이브 화면이 없습니다. 덱은 클립의 마지막 화면을 유지합니다"); continue }
+            let ins = (engine?.inputs ?? []).compactMap { $0 as? ReplayInput }.filter { $0.channel == c }
+            decks[c].queue.async { [self] in deckSlots[c].clear(); ins.forEach { $0.dropPictures() } }
+        }
     }
 
     @discardableResult
@@ -3298,21 +3546,19 @@ final class ReplayEngine: ObservableObject {
 
     func selectedTimecode() -> String {
         let c = selected.min() ?? 0
+        if let x = channelsUI[c].clip { return x.timecode(channelsUI[c].position) }
         return timecode(channelsUI[c].position)
     }
 
     /// Recording time (system clock) of the selected deck's position.
     func selectedClock() -> String {
         let c = selected.min() ?? 0
+        if let x = channelsUI[c].clip { return x.dayTime(channelsUI[c].position) }
         return recordedClockTimecode(channelsUI[c].position)
     }
 
     func systemTimecode(_ date: Date = Date()) -> String {
-        let cal = Calendar.current
-        let c = cal.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
-        let rate = max(1, Int(fps.rounded()))
-        let frame = min(rate - 1, Int((Double(c.nanosecond ?? 0) / 1_000_000_000.0) * Double(rate)))
-        return String(format: "%02d:%02d:%02d:%02d", c.hour ?? 0, c.minute ?? 0, c.second ?? 0, frame)
+        ReplayClock.day(date, fps: fps)
     }
 
     /// Wall-clock time (HH:MM:SS:FF) at which a replay frame was recorded.
@@ -3323,7 +3569,7 @@ final class ReplayEngine: ObservableObject {
 
     func recordingStartText() -> String {
         guard let date = recordingStartedAt else { return "--:--:--" }
-        return date.formatted(date: .omitted, time: .standard)
+        return date.appTime
     }
 
     func timelineBounds() -> ClosedRange<Double> {
@@ -3336,6 +3582,7 @@ final class ReplayEngine: ObservableObject {
 
     func seekTimeline(_ frame: Double, channel: Int) {
         modify([channel]) { s, h in      // not a Simple Delay channel (modify skips it)
+            if let x = s.file { s.pos = min(Double(x.count - 1), max(0, frame.isFinite ? frame.rounded(.down) : 0)); s.playing = false; return }
             s.live = frame >= Double(h - 1)
             s.pos = max(0, min(Double(h), frame.rounded(.down)))
             s.playing = false
@@ -3352,11 +3599,7 @@ final class ReplayEngine: ObservableObject {
     }
 
     func elapsedTimecode(frames: Int64) -> String {
-        let rate = max(1, Int(fps.rounded()))
-        let seconds = Int(Double(frames) / fps)
-        let base = Int64((Double(seconds) * fps).rounded(.down))
-        let ff = max(0, min(rate - 1, Int(frames - base)))
-        return String(format: "%02d:%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60, ff)
+        ReplayClock.elapsed(frames, fps: fps)
     }
 
     func duration(_ e: ReplayEvent) -> String { String(format: "%.1fs", Double(e.outFrame - e.inFrame) / fps) }
@@ -3535,6 +3778,71 @@ final class ReplayEngine: ObservableObject {
         default: return "Not supported in HongMix: \(fn)"
         }
         return nil
+    }
+}
+
+// MARK: - 3.0.8 Mac link: what a sub Mac's window and the combined picture need
+
+/// One look at both decks and the recording.
+struct ReplayPictureMarks {
+    struct Deck {
+        var camera = 0, live = true, delay = false, playing = false, reverse = false, held = false
+        var speed = 1.0
+        var frame: Int64 = -1           // the picture it shows
+        var pos = 0.0, moves = 0.0      // its place, and frames a tick it moves on now (LIVE, a running Delay: 1)
+        var clip: String?               // a clip file of the other Mac (its name): no recorded frame, a mark means now
+    }
+    var decks = [Deck(), Deck()]
+    var recording = false
+    var first: Int64 = -1, head: Int64 = -1
+    var number = 0
+    var cams = [UUID?](repeating: nil, count: ReplaySettings.maxCameras)
+    var code = false
+}
+
+extension ReplayEngine {
+    /// Any thread. `drawn`: a MultiView cell shows them (a live deck keeps getting pictures).
+    func pictureMarks(drawn: Bool = false) -> ReplayPictureMarks {
+        var m = ReplayPictureMarks()
+        lock.lock(); defer { lock.unlock() }
+        if drawn { picturesAskedAt = CACurrentMediaTime() }
+        m.recording = outs.contains { $0 != nil }
+        m.first = store.map { firstFrame($0) } ?? -1
+        m.head = head
+        m.number = aiEpoch
+        m.cams = slotIDs
+        m.code = sendsCode
+        for c in 0..<2 {
+            let s = ch[c]
+            let live = s.live || s.delay && s.target <= 0 && !s.held
+            m.decks[c] = .init(camera: s.camera, live: live, delay: s.delay, playing: s.playing, reverse: s.reverse, held: s.held, speed: s.speed,
+                               frame: head < 0 ? -1 : live ? head : s.shown >= 0 ? s.shown : Int64(s.pos), pos: live ? Double(max(0, head)) : s.pos,
+                               moves: live ? (m.recording ? 1 : 0) : s.delay ? (s.held || s.building || !m.recording ? 0 : 1) : s.playing ? (s.reverse ? -s.speed : s.speed) : 0)
+            if let x = s.file { m.decks[c].clip = x.clip.title; m.decks[c].frame = -1; m.decks[c].pos = Double(max(0, head)); m.decks[c].moves = m.recording ? 1 : 0 }
+        }
+        return m
+    }
+
+    /// The combined picture carries its frame numbers (ReplayFrameCode): only while a sub Mac gets it.
+    func setPictureCode(_ on: Bool) { lock.lock(); sendsCode = on; lock.unlock() }
+
+    /// A sub Mac's window shows this Replay: its sound meters and live decks run as for the own window.
+    func setMacWatches(_ on: Bool) {
+        lock.lock(); let was = macWatches; macWatches = on; lock.unlock()
+        if on, !was { startPlayer(); refreshStatus() }
+    }
+
+    /// The recording's clock marks after frame `f`.
+    func clockMarks(after f: Int64) -> [ReplayClock.Mark] {
+        lock.lock(); defer { lock.unlock() }
+        guard let k = clockAnchors.lastIndex(where: { $0.tick <= f }) else { return clockAnchors.map { .init(frame: $0.tick, time: $0.time) } }
+        return clockAnchors[(k + 1)...].map { .init(frame: $0.tick, time: $0.time) }
+    }
+
+    /// CAM 1–4 have recorded pictures.
+    func footage() -> [Bool] {
+        lock.lock(); defer { lock.unlock() }
+        return (0..<Self.cams).map { k in store.map { mc_replay_store_last($0, Int32(k)) >= 0 } ?? false }
     }
 }
 
@@ -3847,6 +4155,72 @@ extension ReplayEngine {
             return nil
         }
         return url.path
+    }
+
+    /// 3.0.8 Mac link: IN to OUT as a movie named `name` in `folder`, the recorded pictures copied as they are; footage that can't be
+    /// copied goes through the export above. Waits while Program is busy. `done` (main thread): the file, or nil and why.
+    func exportCopy(_ id: UUID, folder: String, name: String, done: @escaping (_ path: String?, _ why: String) -> Void) {
+        guard let e = events.first(where: { $0.id == id }) else { return done(nil, "gone") }
+        lock.lock()
+        let st = store, kind = ReplaySettings.codecKind(recCodec), fmt = format, epoch = aiEpoch
+        lock.unlock()
+        let follow = settings.audioFollowsCamera
+        guard let st else { return done(nil, "gone") }
+        exportQueue.async { [weak self] in
+            guard let self else { return }
+            func over() -> Bool { self.lock.lock(); defer { self.lock.unlock() }; return self.aiEpoch != epoch }
+            func answer(_ p: String?, _ why: String = "") { DispatchQueue.main.async { done(p, why) } }
+            guard !over() else { return answer(nil, "gone") }
+            do { try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) } catch { return answer(nil, "folder") }
+            let url = URL(fileURLWithPath: folder).appendingPathComponent(name)
+            try? FileManager.default.removeItem(at: url)
+            let movie = ReplayCopyMovie(url: url, kind: .init(kind), width: fmt.width, height: fmt.height, fpsNum: fmt.fpsNum, fpsDen: fmt.fpsDen)
+            let first = max(mc_replay_store_first(st, Int32(e.camera)), e.inFrame), last = min(mc_replay_store_last(st, Int32(e.camera)), e.outFrame)
+            guard first >= 0, last > first else { return answer(nil, "gone") }
+            let old = getiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD)
+            setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE)
+            defer { setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, old < 0 ? IOPOL_DEFAULT : old) }
+            func read(_ stream: Int32, _ f: Int64) -> (UnsafeMutablePointer<UInt8>, Int)? {
+                var data: UnsafeMutablePointer<UInt8>?, got: Int64 = 0
+                let n = mc_replay_store_read(st, stream, f, &data, &got)
+                guard n > 0, let d = data else { return nil }
+                if got != f { free(d); return nil }
+                return (d, Int(n))
+            }
+            var start: Int64 = -1, heard: Int64 = 0, samples: Int64 = 0, ok = true
+            for f in first...last {
+                if (f - first) % 15 == 0 {
+                    for _ in 0..<25 where !over() && self.engine?.programStressed(within: 2) == true { usleep(200_000) }
+                    if over() { movie.cancel(); return answer(nil, "gone") }
+                }
+                guard let (d, n) = read(Int32(e.camera), f) else { continue }       // a missing picture: the one before stays
+                defer { free(d) }
+                if start < 0 { start = f }
+                // the sound of every frame up to this one, also of the missing pictures
+                var floats: [Float] = []
+                for g in max(start, heard)...f {
+                    if let (a, m) = (follow ? read(Self.camAudioStream(e.camera), g) : nil) ?? read(Self.audioStream, g) {
+                        floats += UnsafeBufferPointer(start: UnsafeRawPointer(a).assumingMemoryBound(to: Float.self), count: m / 4)
+                        free(a)
+                    } else { floats += [Float](repeating: 0, count: Int((fmt.frameDuration * Double(AudioMixer.rate)).rounded()) * 2) }
+                }
+                heard = f + 1
+                let sb = Self.audioSample(floats, at: samples)
+                samples += Int64(floats.count / 2)
+                ok = movie.add(UnsafeBufferPointer(start: d, count: n), index: f - start, sound: sb)
+                if !ok { break }
+            }
+            if ok, start >= 0, movie.finish(length: last - start + 1) { return answer(url.path) }
+            movie.cancel()
+            if over() || start < 0 { return answer(nil, "gone") }
+            AppLog.info("Replay clip \(e.number): not copied (\(movie.problem)), exported instead")
+            var o = ReplayExportOptions()
+            o.pad = 0; o.codec = kind == 1 || kind == 3 ? "prores" : "hevc"; o.folder = folder
+            self.lastExportError = ""
+            guard let p = self.exportOne(e, cam: e.camera, options: o, store: st, kind: kind, fmt: fmt, fps: Double(fmt.fpsNum) / Double(fmt.fpsDen), follow: follow, epoch: epoch, progress: { _ in })
+            else { return answer(nil, self.lastExportError.isEmpty ? "make" : self.lastExportError) }
+            answer(p)
+        }
     }
 
     /// Interleaved stereo Float32 → CMSampleBuffer at sample position `pos` (48 kHz).

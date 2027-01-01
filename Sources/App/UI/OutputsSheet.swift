@@ -462,6 +462,10 @@ struct OutputEditor: View {
             case .omt:
                 Section("OMT") {
                     TextField(L("다른 PC에 보이는 이름"), text: $output.config.omtName)
+                    if MacMediaNames.omt(output.config.omtName) != output.config.omtName {
+                        Text(Lf("이름이 길어서 다른 PC에는 \"%@\"(으)로 보입니다.", MacMediaNames.omt(output.config.omtName)))
+                            .font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                    }
                     Picker(L("화질"), selection: $output.config.omtQuality) {
                         Text(L("높음")).tag(100)
                         Text(L("보통")).tag(50)
@@ -1138,7 +1142,8 @@ struct CanvasPicker: View {
 
     private func apply(_ w: Int, _ h: Int, _ num: Int, _ den: Int) {
         let f = VideoFormat.make(width: w, height: h, fpsNum: num, fpsDen: den)
-        formatMessage = engine.setFormat(f) ? "" : L("출력을 모두 중지한 뒤 포맷을 바꿀 수 있습니다.")
+        // the decks that go to the main Mac start again with another format
+        MacMedia.shared.sub.careful({ formatMessage = engine.setFormat(f) ? "" : L("출력을 모두 중지한 뒤 포맷을 바꿀 수 있습니다.") })
     }
 
     var body: some View {

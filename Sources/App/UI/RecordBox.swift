@@ -17,7 +17,7 @@ struct RecordBox: View {
         Ticker(every: 1) { ctx in
             let rows = engine.recordRows
             Group {
-                if rows.isEmpty { Text(L("녹화가 끝났습니다")).foregroundColor(Color(white: 0.72)) }
+                if rows.isEmpty { Text(L("녹화가 끝났습니다")).foregroundColor(Color(white: 0.72)).frame(width: 290, alignment: .leading) }     // as wide as one recording: the box doesn't shrink while it closes
                 else if rows.count > 1 { list(rows, ctx.date) }
                 else { single(rows[0], ctx.date) }
             }

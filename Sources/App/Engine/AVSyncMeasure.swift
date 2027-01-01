@@ -286,7 +286,7 @@ final class AVSyncFlashRun {
         let recOrStream = e.anyRunning(kind: .record) || e.anyRunning(kind: .stream)
         switch dest {
         case .program:
-            if (e.outputs + e.remoteOutputs).contains(where: { $0.running }) || e.multiCorderOn || ReplayEngine.shared.recording {
+            if e.outputs.contains(where: { $0.running }) || e.remoteSends || e.multiCorderOn || ReplayEngine.shared.recording {
                 return L("송출 중(녹화·스트리밍·외부 출력·리턴·MultiCorder·리플레이)에는 PGM으로 측정할 수 없습니다. 쓰지 않는 DeckLink·NDI·OMT 출력을 고르세요.")
             }
             if GuestReturnServer.shared.port != 0 {

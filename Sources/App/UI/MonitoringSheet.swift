@@ -78,7 +78,7 @@ struct MonitoringSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(box.kindLabel(i.kind)).font(.headline).foregroundColor(.red)
                         Text(i.detail).font(.system(size: 12))
-                        Text(i.time.formatted(date: .omitted, time: .standard)).font(.caption.monospacedDigit()).foregroundColor(.secondary)
+                        Text(i.time.appTime).font(.caption.monospacedDigit()).foregroundColor(.secondary)
                     }
                     Spacer()
                     Button(L("화면 보기")) { NSWorkspace.shared.open(URL(fileURLWithPath: i.folder)) }

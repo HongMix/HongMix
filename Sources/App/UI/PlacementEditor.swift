@@ -19,6 +19,7 @@ enum PlacementHistory {
     private static var lastPush: [UUID: CFTimeInterval] = [:]
 
     static func push(_ i: InputSource, coalesce: Bool = false) {
+        if i is MixerMirrorInput { return }      // the main Mac's: with the same project open on both, it has the id of an input here
         let now = CACurrentMediaTime()
         if coalesce, let t = lastPush[i.id], now - t < 0.8 { lastPush[i.id] = now; return }
         var s = stacks[i.id] ?? []

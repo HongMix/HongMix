@@ -187,8 +187,7 @@ struct SchedulerSheet: View {
 
     static func whenText(_ t: Date) -> String {
         let s = Int(t.timeIntervalSinceNow)
-        let f = DateFormatter(); f.dateFormat = Calendar.current.isDateInToday(t) ? "HH:mm:ss" : "M/d (E) HH:mm"
-        f.locale = Locale(identifier: "ko_KR")
+        let f = DateFormatter(); f.locale = Locale(identifier: AppLanguage.current == .en ? "en_US" : "ko_KR"); f.dateFormat = Calendar.current.isDateInToday(t) ? "HH:mm:ss" : "M/d (E) HH:mm"
         let rel = s < 3600 ? String(format: L("%d분 %02d초 후"), s / 60, s % 60) : String(format: L("%d시간 %d분 후"), s / 3600, s / 60 % 60)
         return "\(f.string(from: t)) (\(rel))"
     }

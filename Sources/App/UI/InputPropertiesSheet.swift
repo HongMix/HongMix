@@ -11,6 +11,8 @@ struct InputPropertiesSheet: View {
     @ObservedObject private var transport: InputTransportState
     var initialTab: Int = 0
     var onChangeSource: (() -> Void)? = nil
+    /// Set: an input of the main Mac (Mac link, Audio Mixer), only its sound can be changed here.
+    @Environment(\.mixerMirror) private var mirror
     @ViewState private var tab = 0
     @ViewState private var zoomUnlinked = false
     /// Key tab: preview shows the alpha; a click in the preview picks the key colour.
@@ -25,6 +27,30 @@ struct InputPropertiesSheet: View {
     }
 
     var body: some View {
+        if let mirror { audioOnly(mirror) } else { full }
+    }
+
+    private func audioOnly(_ mirror: MixerMirror) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: input.kind.symbol)
+                Text(Lf("%@. %@ — 속성", "\(mirror.number(of: input))", "\(input.name)")).font(.headline)
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer()
+            }
+            .padding()
+            audioTab
+            HStack {
+                Spacer()
+                Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding()
+        }
+        .frame(width: 760, height: 700)
+        .disabled(!mirror.up)
+    }
+
+    private var full: some View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: input.kind.symbol)
@@ -560,7 +586,7 @@ struct InputPropertiesSheet: View {
                     if !simple { Text(L("상세 EQ에서 편집 중")).font(.caption).foregroundColor(.secondary) }
                     Spacer()
                     Button(L("상세 EQ…")) {
-                        DetailedEQ.select(DetailedEQ.ref(input: input.id))
+                        DetailedEQ.select(DetailedEQ.ref(input: input.id), main: mirror)
                         openWindow(id: DetailedEQ.windowID)
                     }
                     .help(L("이 채널의 EQ를 그래프와 실시간 스펙트럼으로 편집"))

@@ -92,7 +92,8 @@ struct ShortcutsEditor: View {
     private func names(_ windows: [String]) -> String {
         let n = ["videocue": "Video Cue", "multilayouts": "MultiLayouts", "replay": "Replay", "ptz": "PTZ",
                  "ccu": "Camera Control", "prompter": "Teleprompter",
-                 "audioplayer": "Audio Player", "virtualptz": "Virtual PTZ", "titledesk": L("H 타이틀 데스크")]
+                 "audioplayer": "Audio Player", "virtualptz": "Virtual PTZ", "titledesk": L("H 타이틀 데스크"),
+                 "clipstudio": "Clip Studio"]
         return windows.compactMap { n[$0] }.joined(separator: ", ")
     }
 

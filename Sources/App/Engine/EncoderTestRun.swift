@@ -45,7 +45,7 @@ final class EncoderTestRun: ObservableObject {
     var olderSystem: Bool { speeds != nil && saved?.system != Self.system }
     var outdated: Bool { saved != nil && speeds == nil }
 
-    func busy(_ e: SwitcherEngine) -> Bool { e.anyOutputRuns || e.remoteOutputs.contains { $0.running } || ReplayEngine.shared.recording }
+    func busy(_ e: SwitcherEngine) -> Bool { e.anyOutputRuns || e.remoteSends || ReplayEngine.shared.recording }
 
     func start(_ e: SwitcherEngine) {
         guard !running else { return }

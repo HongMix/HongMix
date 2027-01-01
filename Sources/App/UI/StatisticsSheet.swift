@@ -472,6 +472,7 @@ struct StatisticsSheet: View {
                 ForEach(engine.outputs) { o in
                     OutputStatRow(output: o)
                 }
+                ForEach(engine.remoteOutputs.filter(\.macLink)) { o in OutputStatRow(output: o) }      // to the other Mac
                 if engine.outputs.isEmpty {
                     Text(L("설정된 출력 없음")).foregroundColor(.secondary)
                 }
@@ -825,7 +826,7 @@ private struct PreflightSafetyDashboard: View {
                 .font(.system(size: 11)).padding(4)
             }
             if let date = lastCheck {
-                Text(Lf("마지막 전체 점검: %@", date.formatted(date: .omitted, time: .standard)))
+                Text(Lf("마지막 전체 점검: %@", date.appTime))
                     .font(.caption2).foregroundColor(.secondary)
             }
         }
@@ -836,7 +837,7 @@ private struct PreflightSafetyDashboard: View {
             VStack(spacing: 5) {
                 ForEach(engine.blackbox.incidents.prefix(5)) { incident in
                     HStack(spacing: 8) {
-                        Text(incident.time.formatted(date: .omitted, time: .standard)).monospacedDigit().foregroundColor(.secondary)
+                        Text(incident.time.appTime).monospacedDigit().foregroundColor(.secondary)
                         Text(engine.blackbox.kindLabel(incident.kind)).foregroundColor(.orange).frame(width: 80, alignment: .leading)
                         // 2.9.6: wraps (two lines) instead of cutting the reason; full text on hover (U5)
                         Text(incident.detail).lineLimit(2).fixedSize(horizontal: false, vertical: true)

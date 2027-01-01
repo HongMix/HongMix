@@ -10,7 +10,12 @@ enum DetailedEQ {
     static func ref(input id: UUID) -> String { "in:" + id.uuidString }
     static func ref(bus b: Int) -> String { "bus:\(b)" }
     /// Shows this strip in the window (set before opening it).
-    static func select(_ ref: String) { UserDefaults.standard.set(ref, forKey: stripKey) }
+    /// `mirror`: it is a strip of the main Mac (kept in memory only; this Mac's own choice stays).
+    static func select(_ ref: String, main mirror: MixerMirror? = nil) {
+        let main = mirror == nil ? nil : ref
+        if MixerMirror.shared.eqStrip != main { MixerMirror.shared.eqStrip = main }
+        if mirror == nil { UserDefaults.standard.set(ref, forKey: stripKey) }
+    }
     static let partCount = 6          // bands 1–4, high-pass (4), low-pass (5)
 
     static func bandColor(_ part: Int) -> Color {
@@ -52,6 +57,7 @@ final class EQSpectrumFeed {
     private var timer: DispatchSourceTimer?          // main
     private var opened = 0                           // main: windows shown (a rebuild can appear before the old one goes)
     private var wanted = (tap: 0, pre: false)        // main: the strip the editor shows (its onAppear can come first)
+    private var away: (tap: Int, pre: Bool)?         // main: the strip a sub Mac's EQ window shows
     private let analyzer = SpectrumAnalyzer()       // queue
     private let chunkFrames = 2048
     private let scratch: UnsafeMutablePointer<Float> // queue
@@ -74,10 +80,26 @@ final class EQSpectrumFeed {
     /// Main: a window appeared.
     func open() {
         opened += 1
-        guard timer == nil else { return }
+        if timer != nil { if opened == 1 { tap(wanted.tap, wanted.pre) }; return }      // it ran for a sub Mac: this window goes first
+        start(wanted.tap, wanted.pre)
+    }
+
+    /// Main: a sub Mac looks at this strip (nil = no longer). A window open on this Mac goes first.
+    func remote(_ w: (tap: Int, pre: Bool)?) {
+        away = w
+        guard opened == 0 else { return }
+        if let w { if timer == nil { start(w.tap, w.pre) } else { tap(w.tap, w.pre) } } else { stop() }
+    }
+    /// Main: what the sub Mac may show; nil = this Mac's own window looks at another strip.
+    func remoteSnapshot() -> [Float]? {
+        guard let away, opened == 0 || away == wanted else { return nil }
+        return snapshot()
+    }
+
+    private func start(_ tapID: Int, _ pre: Bool) {
         _ = EQSpectrumTap.ring                     // created here, never on the render thread
-        EQSpectrumTap.preEQ = wanted.pre
-        EQSpectrumTap.watched = wanted.tap
+        EQSpectrumTap.preEQ = pre
+        EQSpectrumTap.watched = tapID
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .milliseconds(33), leeway: .milliseconds(5))
         t.setEventHandler { [weak self] in self?.tick() }
@@ -89,6 +111,11 @@ final class EQSpectrumFeed {
     func close() {
         opened = max(0, opened - 1)
         guard opened == 0 else { return }
+        if let away { tap(away.tap, away.pre) } else { stop() }
+    }
+
+    private func stop() {
+        guard timer != nil else { return }
         EQSpectrumTap.watched = 0
         timer?.cancel()
         timer = nil
@@ -102,6 +129,10 @@ final class EQSpectrumFeed {
     func watch(_ tapID: Int, preEQ: Bool) {
         wanted = (tapID, preEQ)
         guard opened > 0 else { return }
+        tap(tapID, preEQ)
+    }
+
+    private func tap(_ tapID: Int, _ preEQ: Bool) {
         _ = EQSpectrumTap.ring
         EQSpectrumTap.preEQ = preEQ
         EQSpectrumTap.watched = tapID
@@ -127,9 +158,33 @@ final class EQSpectrumFeed {
 
 // MARK: Window
 
+/// This Mac's strips, or the main Mac's when it was opened from an Audio Mixer window that operates it.
 struct DetailedEQWindow: View {
-    @Environment(SwitcherEngine.self) var engine
-    @AppStorage(DetailedEQ.stripKey) private var stripRef = "bus:0"
+    @ObservedObject private var link = MacLink.shared
+    var body: some View {
+        if MixerMirror.shared.eqStrip != nil, link.isRemote(.mixer) {
+            let why = link.trouble(.mixer), up = why == nil
+            VStack(spacing: 0) {
+                Text(why ?? link.mainName).font(.system(size: 12, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8).padding(.vertical, 4).frame(maxWidth: .infinity, minHeight: 26)
+                    .background(up ? Color(red: 0.08, green: 0.24, blue: 0.14) : Color(red: 0.32, green: 0.2, blue: 0.05))
+                DetailedEQStrips().disabled(!up).opacity(up ? 1 : 0.5)
+            }
+            .environment(\.mixerMirror, MixerMirror.shared)
+        } else {
+            DetailedEQStrips()
+                .onAppear { EQSpectrumFeed.shared.open() }
+                .onDisappear { EQSpectrumFeed.shared.close() }
+        }
+    }
+}
+
+private struct DetailedEQStrips: View {
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
+    @AppStorage(DetailedEQ.stripKey) private var ownRef = "bus:0"
+    private var stripRef: String { mirror.map { $0.eqStrip ?? "bus:0" } ?? ownRef }
 
     private struct StripItem: Identifiable { let id: String; let title: String }
 
@@ -160,7 +215,7 @@ struct DetailedEQWindow: View {
         let items = strips
         let current = items.contains { $0.id == stripRef } ? stripRef : DetailedEQ.ref(bus: input == nil ? bus : 0)
         return AnyView(
-            Picker("", selection: Binding(get: { current }, set: { stripRef = $0 })) {
+            Picker("", selection: Binding(get: { current }, set: { if let mirror { mirror.eqStrip = $0 } else { ownRef = $0 } })) {
                 ForEach(items) { Text($0.title).tag($0.id) }
             }
             .labelsHidden()
@@ -175,13 +230,11 @@ struct DetailedEQWindow: View {
                 InputEQHost(input: input, picker: picker)
             } else {
                 let b = bus
-                DetailedEQEditor(fx: Bindable(engine).busSettings[b].fx, tapID: engine.audioMixer.busTapID(b), picker: picker)
+                DetailedEQEditor(fx: engine.bus(b, \.fx), tapID: mirror == nil ? own.audioMixer.busTapID(b) : 0, strip: DetailedEQ.ref(bus: b), picker: picker)
             }
         }
         .frame(minWidth: 760, minHeight: 520)
         .background(Theme.window)
-        .onAppear { EQSpectrumFeed.shared.open() }
-        .onDisappear { EQSpectrumFeed.shared.close() }
     }
 }
 
@@ -190,7 +243,7 @@ private struct InputEQHost: View {
     @ObservedObject var input: InputSource
     let picker: AnyView
     var body: some View {
-        DetailedEQEditor(fx: $input.audioFX, tapID: input.dsp.tapID, picker: picker)
+        DetailedEQEditor(fx: $input.audioFX, tapID: input.dsp.tapID, strip: DetailedEQ.ref(input: input.id), picker: picker)
     }
 }
 
@@ -198,7 +251,9 @@ private struct InputEQHost: View {
 struct DetailedEQEditor: View {
     @Binding var fx: AudioFX
     let tapID: Int
+    let strip: String
     let picker: AnyView
+    @Environment(\.mixerMirror) private var mirror
     @AppStorage("detailedEQPreSpectrum") private var preEQ = false
     /// 0–3 bands 1–4, 4 high-pass, 5 low-pass
     @ViewState private var selected = 0
@@ -224,9 +279,15 @@ struct DetailedEQEditor: View {
             .padding(.horizontal, 12).frame(height: 26)
             .background(Theme.panel)
         }
-        .onAppear { EQSpectrumFeed.shared.watch(tapID, preEQ: preEQ) }
-        .onChange(of: tapID) { _, id in EQSpectrumFeed.shared.watch(id, preEQ: preEQ) }
-        .onChange(of: preEQ) { _, pre in EQSpectrumFeed.shared.watch(tapID, preEQ: pre) }
+        .onAppear { watch(preEQ) }
+        .onChange(of: tapID) { _, _ in watch(preEQ) }
+        .onChange(of: strip) { _, _ in if mirror != nil { watch(preEQ) } }
+        .onChange(of: preEQ) { _, pre in watch(pre) }
+        .onDisappear { mirror?.unwatchSpectrum(strip) }
+    }
+
+    private func watch(_ pre: Bool) {
+        if let mirror { mirror.watchSpectrum(strip, pre: pre) } else { EQSpectrumFeed.shared.watch(tapID, preEQ: pre) }
     }
 
     private var topBar: some View {
@@ -480,10 +541,11 @@ private struct EQGridLayer: View {
 
 /// The live spectrum: the only part redrawn ~30 times a second.
 private struct EQSpectrumLayer: View {
+    @Environment(\.mixerMirror) private var mirror
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
             // a new value each tick: the drawing below depends on it, so it is redrawn
-            EQSpectrumCanvas(lv: EQSpectrumFeed.shared.snapshot())
+            EQSpectrumCanvas(lv: mirror?.spectrum ?? EQSpectrumFeed.shared.snapshot())
         }
         .allowsHitTesting(false)
     }

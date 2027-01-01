@@ -23,15 +23,33 @@ struct ReplayLive<Content: View>: View {
 }
 
 struct ReplayView: View {
+    @ObservedObject private var link = MacLink.shared
+    var body: some View {
+        // another Mac: the window is made anew, so no text, selection or half-typed value goes from one to the other
+        VStack(spacing: 0) {
+            MacLinkBar(tool: .replay, title: "Replay")
+            ReplayWindow(showSettings: $showSettings).id(link.isRemote(.replay))
+        }
+        // out here: its first question switches the Mac, and it stays open
+        .sheet(isPresented: $showSettings) { ReplaySettingsSheet().id(link.isRemote(.replay)).environment(engine) }
+    }
+    @Environment(SwitcherEngine.self) private var engine
+    @ViewState private var showSettings = false
+    static let delayMinSize = ReplayWindow.delayMinSize
+    static var qcMessage: String? { get { ReplayWindow.qcMessage } set { ReplayWindow.qcMessage = newValue } }
+    static let monitorTabKey = ReplayWindow.monitorTabKey
+}
+
+struct ReplayWindow: View {
     static let delayMinSize = NSSize(width: 1360, height: 820)   // height as 3.0.1
     @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var replay = ReplayEngine.shared
-    @ViewState private var showSettings = false
-    @ViewState private var message: String? = ReplayView.qcMessage
+    @ReplayDesk var replay
+    @Binding var showSettings: Bool
+    @ViewState private var message: String? = ReplayWindow.qcMessage
     static var qcMessage: String?       // QC picture: what a press on Clip TAKE answered
     @ViewState private var exportSelection: Set<UUID> = []
     @ViewState private var exportEvents: [ReplayEvent] = []
-    @AppStorage(ReplayView.monitorTabKey) private var monitorTab = false   // 3.0.2: [A·B | Monitor], remembered
+    @AppStorage(ReplayWindow.monitorTabKey) private var monitorTab = false   // 3.0.2: [A·B | Monitor], remembered
     static let monitorTabKey = "replayMonitorTab"
 
     var body: some View {
@@ -53,17 +71,17 @@ struct ReplayView: View {
         }
         .frame(width: g.size.width, height: g.size.height, alignment: .top)
         }
+        .disabled(!replay.ready).opacity(replay.ready ? 1 : 0.45)
         .padding(12)
         .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
         // 3.0.2: a Simple Delay deck shows incoming and going-out side by side (1.6 : 1): a wider minimum,
         // still inside a 13" MacBook's default screen (1440 × 900 / 1470 × 956 points, menu bar and Dock)
         .frame(minWidth: delays.contains(true) ? Self.delayMinSize.width : 1200, minHeight: delays.contains(true) ? Self.delayMinSize.height : 820)
-        .sheet(isPresented: $showSettings) { ReplaySettingsSheet().environment(engine) }
         .sheet(isPresented: Binding(get: { !exportEvents.isEmpty }, set: { if !$0 { exportEvents = [] } })) {
             ReplayExportSheet(events: exportEvents, fps: replay.frameRate)
         }
-        .onAppear { replay.engine = engine; replay.refreshStatus(); replay.setWindowVisible(true) }
-        .onDisappear { replay.setWindowVisible(false) }
+        .onAppear { replay.opened(engine) }
+        .onDisappear { replay.closed() }
         .background(cameraKeys)
         .encodeWarningHost()
     }
@@ -101,7 +119,7 @@ struct ReplayView: View {
     private var cameraKeys: some View {
         ZStack {
             ForEach(0..<ReplaySettings.maxCameras, id: \.self) { k in
-                Button("") { if !TypingKeys.toField(), replay.canShow(k) { replay.setCamera(k) } }
+                Button("") { if !TypingKeys.toField(), replay.ready, replay.canShow(k) { replay.pressCamera(k, on: nil) } }
                     .toolShortcut(KeyEquivalent(Character("\(k + 1)")))
             }
         }
@@ -119,12 +137,8 @@ struct ReplayView: View {
             .fixedSize()
             Divider().frame(height: 34)
             Button {
-                let press: () -> Void = { if replay.recording { message = replay.clickStopRecording() } else { engine.clickStartReplay(at: .replay) { message = $0 } } }
-                // ⇧⌘R asks as the other recording keys do; not when the button's own question comes anyway (a Delay on air)
                 let key = NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.contains(.command) } ?? false
-                let asksItself = replay.recording && (0..<2).contains { replay.isDelay($0) && replay.delayOnAir($0) }
-                if ShowLock.shared.on && replay.recording { ShowLock.shared.ask(L("녹화 멈추기")) { if replay.recording { press() } } }
-                else if key && !asksItself { AirKeyConfirm.run("ReplayStartStopRecording", [:], engine, go: press) } else { press() }
+                replay.pressRecord(key: key) { message = $0 }
             } label: {
                 HStack(spacing: 6) {
                     Circle().fill(replay.recording ? Color.red : Color(white: 0.5)).frame(width: 10, height: 10)
@@ -137,7 +151,7 @@ struct ReplayView: View {
             .fixedSize()
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .encodeWarning(at: .replay, radius: 5)
-            ReplayLive { live in
+            ReplayNow { live in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(statusLine(live.status)).font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)   // 2.9.6: wraps, never cut (U10)
@@ -149,7 +163,7 @@ struct ReplayView: View {
                 .help(statusLine(live.status) + "\n" + diskLine(live.status))
             }
             Spacer()
-            ReplayLive { _ in
+            ReplayNow { _ in
                 timecodeReadout(label: "REC TC", value: replay.recordTimecode(), color: replay.recording ? .red : .secondary,
                                 sub: replay.recording ? "REC" : " ", subColor: .red)
                 timecodeReadout(label: L("SELECTED · TC / 녹화 시각"), value: replay.selectedTimecode(), color: Theme.preview,
@@ -162,7 +176,7 @@ struct ReplayView: View {
                 timecodeReadout(label: "SYSTEM TC", value: replay.systemTimecode(context.date), color: .green,
                                 sub: "REC START  \(replay.recordingStartText())", subColor: .secondary)
             }
-            if let m = message {
+            if let m = message ?? replay.note {
                 Text(m).font(.caption).foregroundColor(.orange).lineLimit(2)
                     .frame(maxWidth: 220, alignment: .leading).help(m)
             }
@@ -179,7 +193,7 @@ struct ReplayView: View {
             }
             .fixedSize()
             .help(L("전송 버튼이 움직일 채널"))
-            Button { ShowLock.run(L("설정 열기")) { showSettings = true } } label: {
+            Button { replay.openSettings { showSettings = true } } label: {
                 Image(systemName: "gearshape").font(.system(size: 13, weight: .semibold))
                     .frame(width: 32, height: 26)
                     .replayKey(ReplayKey.neutral)
@@ -227,7 +241,7 @@ struct ReplayView: View {
     }
 
     private func channelPanel(_ c: Int) -> some View {
-        ReplayLive { live in self.channelPanelBody(c, live.channels[c]) }
+        ReplayNow { live in self.channelPanelBody(c, live.channels[c]) }
     }
 
     private func channelPanelBody(_ c: Int, _ ui: ReplayChannelUI) -> some View {
@@ -239,28 +253,38 @@ struct ReplayView: View {
                 Text(c == 0 ? "DECK A" : "DECK B").font(.system(size: 13, weight: .heavy))
                 ReplayModePicker(channel: c, locked: ui.delay && ui.locked)
                 badge(ui.live ? "LIVE" : (ui.playing ? "PLAY" : "PAUSE"), ui.live ? Theme.program : (ui.playing ? Theme.live : Color.gray))
-                badge("CAM \(ui.camera + 1)", ReplayColors.cam(ui.camera), dark: ui.camera == 1)
+                if let x = ui.clip { badge(x.title, Theme.accent).truncationMode(.tail).help(clipHelp(x)) }
+                else { badge("CAM \(ui.camera + 1)", ReplayColors.cam(ui.camera), dark: ui.camera == 1) }
                 if !ui.smoothing.isEmpty {
                     badge(ui.smoothing, ui.smoothing.hasPrefix("AI") ? Color(red: 0.55, green: 0.3, blue: 0.9) : Color(white: 0.35))
                         .help(L("슬로모션 보간: AI = AI 렌더 프레임, AI RT = 실시간 AI, BLEND = GPU 블렌딩"))
                 }
                 if let n = ui.eventNumber { Text(String(format: "EVT %04d", n)).font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundColor(.secondary) }
                 Spacer()
-                Text(ui.live ? "" : String(format: "%@%.0f%% · -%.1fs", ui.reverse ? "◀ " : "", ui.speed * 100, ui.behindLive))
+                Text(ui.live ? "" : ui.clip != nil ? String(format: "%@%.0f%%", ui.reverse ? "◀ " : "", ui.speed * 100)
+                     : String(format: "%@%.0f%% · -%.1fs", ui.reverse ? "◀ " : "", ui.speed * 100, ui.behindLive))
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                Button(L("LIVE")) { replay.goLive([c]) }.disabled(ui.live).controlSize(.small)
+                Button(L("LIVE")) { replay.pressLive([c]) }.disabled(ui.live).controlSize(.small)
             }
             .lineLimit(1)
             ReplayDelayPendingBox(channel: c)          // 3.0.2 review: switching to Simple Delay on air asks first
             ZStack(alignment: .bottomLeading) {
                 Color.black
-                MonitorView(fps: 30) { replay.deckSlots[c].latest() }
-                Text(burnText(ui)).font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.65)))
-                    .padding(6)
+                if replay.remote { ReplayRemoteCell(cell: .deck(c), fps: 30) } else { MonitorView(fps: 30) { ReplayEngine.shared.deckSlots[c].latest() } }
+                ReplayOwnLabel(inRemote: replay.remote) {
+                    Text(burnText(ui)).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.65)))
+                        .padding(6)
+                }
+                if ui.clip?.lost == true {
+                    Text(L("클립 파일을 읽을 수 없음 — 마지막 화면 유지 중")).font(.system(size: 12, weight: .bold)).foregroundColor(.orange)
+                        .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
+                        .padding(6).background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.75)))
+                        .padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
                 if !ui.attached && c == 0 {
                     Text(L("TAKE(프로그램 송출)용 Replay A 입력 없음 — 입력 추가 › Instant Replay"))
                         .font(.system(size: 9)).foregroundColor(.secondary)
@@ -274,16 +298,16 @@ struct ReplayView: View {
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(sel ? deckColor : Color.clear, lineWidth: 2))
             .onTapGesture { replay.selected = [c] }
             ReplayCamButtons(channel: c, ui: ui)        // 3.0.2: this deck's angle in one click
-            let bounds = replay.timelineBounds()
+            let bounds = ui.clip.map { 0...Double(max(1, $0.last)) } ?? replay.timelineBounds()
             VStack(spacing: 2) {
                 HStack {
-                    Text(replay.timecode(Int64(bounds.lowerBound))).foregroundColor(.secondary)
+                    Text(ui.clip != nil ? "IN" : replay.timecode(Int64(bounds.lowerBound))).foregroundColor(.secondary)
                     Spacer()
-                    Text(replay.recordedClockTimecode(Int64(bounds.lowerBound))).foregroundColor(.secondary)
+                    Text(ui.clip?.dayTime(0) ?? replay.recordedClockTimecode(Int64(bounds.lowerBound))).foregroundColor(.secondary)
                     Text("→")
-                    Text(replay.recordedClockTimecode(Int64(bounds.upperBound))).foregroundColor(.secondary)
+                    Text(ui.clip.map { $0.dayTime($0.last) } ?? replay.recordedClockTimecode(Int64(bounds.upperBound))).foregroundColor(.secondary)
                     Spacer()
-                    Text("LIVE").foregroundColor(Theme.program)
+                    if ui.clip != nil { Text("OUT").foregroundColor(.secondary) } else { Text("LIVE").foregroundColor(Theme.program) }
                 }
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -294,12 +318,12 @@ struct ReplayView: View {
             .help(L("녹화된 범위 (TC · 녹화 시각) — 드래그하여 원하는 시점으로 이동"))
             HStack(spacing: 10) {
                 Text("PLAY TC").font(.system(size: 8, weight: .bold)).foregroundColor(.secondary)
-                Text(replay.timecode(ui.position)).font(.system(size: 14, weight: .semibold, design: .monospaced))
+                Text(ui.clip?.timecode(ui.position) ?? replay.timecode(ui.position)).font(.system(size: 14, weight: .semibold, design: .monospaced))
                 Text(L("녹화 시각")).font(.system(size: 8, weight: .bold)).foregroundColor(.secondary)
-                Text(replay.recordedClockTimecode(ui.position)).font(.system(size: 14, weight: .semibold, design: .monospaced))
+                Text(ui.clip?.dayTime(ui.position) ?? replay.recordedClockTimecode(ui.position)).font(.system(size: 14, weight: .semibold, design: .monospaced))
                     .foregroundColor(ReplayColors.clock)
                 Spacer()
-                Text(ui.live ? "LIVE" : String(format: "LIVE − %.2fs", ui.behindLive))
+                Text(ui.live ? "LIVE" : ui.clip.map { "OUT − " + String(format: "%.2fs", Double($0.last - ui.position) / $0.rate) } ?? String(format: "LIVE − %.2fs", ui.behindLive))
                     .font(.system(size: 10, weight: .semibold).monospacedDigit())
                     .foregroundColor(ui.live ? Theme.program : .orange)
             }
@@ -335,7 +359,7 @@ struct ReplayView: View {
                 }
             }
             .lineLimit(1)
-            ReplayLive { live in
+            ReplayNow { live in
                 ReplayDelayDeck(channel: c, ui: ui, warning: live.status.delayWarning, message: $message)
             }
         }
@@ -346,7 +370,12 @@ struct ReplayView: View {
         .onTapGesture { replay.selected = [c] }
     }
 
+    private func clipHelp(_ x: ReplayDeckClip) -> String {
+        ([x.title, x.mac] + ["CAM \(x.camera + 1)"]).filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     private func burnText(_ ui: ReplayChannelUI) -> String {
+        if let x = ui.clip { return "\(x.title) · \(x.timecode(ui.position)) · \(x.dayTime(ui.position))" }
         let clock = replay.recordedClockTimecode(ui.position)
         return ui.live ? "CAM \(ui.camera + 1) · LIVE · \(clock)" : "CAM \(ui.camera + 1) · \(replay.timecode(ui.position)) · \(clock)"
     }
@@ -371,11 +400,11 @@ struct ReplayView: View {
     }
 
     private var transport: some View {
-        ReplayLive { live in self.transportBody(live.channels).disabled(replay.transportOff).opacity(replay.transportOff ? 0.4 : 1) }
+        ReplayNow { live in self.transportBody(live.channels).disabled(replay.transportOff).opacity(replay.transportOff ? 0.4 : 1) }
     }
 
     private var liveKey: some View {
-        Button { replay.goLive() } label: {
+        Button { replay.pressLive(nil) } label: {
             Text(L("LIVE (선택 채널)")).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 .padding(.horizontal, 12).frame(height: 28)
                 .replayKey(ReplayKey.neutral)
@@ -385,28 +414,28 @@ struct ReplayView: View {
 
     private func transportBody(_ channels: [ReplayChannelUI]) -> some View {
         HStack(spacing: 6) {
-            tbtn("backward.end.fill", L("5초 뒤로")) { replay.jump(seconds: -5) }
-            tbtn("backward.frame.fill", L("1프레임 뒤로")) { if !TypingKeys.toField() { replay.jump(frames: -1) } }
+            tbtn("backward.end.fill", L("5초 뒤로")) { replay.step(seconds: -5) }
+            tbtn("backward.frame.fill", L("1프레임 뒤로")) { if !TypingKeys.toField() { replay.step(frames: -1) } }
                 .toolShortcut(.leftArrow)
             let playing = replay.selected.contains { channels[$0].playing }
-            tbtn(playing ? "pause.fill" : "play.fill", L("재생 / 일시정지 (Space)"), wide: true) { if !TypingKeys.toField() { replay.playPause() } }
+            tbtn(playing ? "pause.fill" : "play.fill", L("재생 / 일시정지 (Space)"), wide: true) { if !TypingKeys.toField() { replay.pressPlay() } }
                 .toolShortcut(.space)
-            tbtn("forward.frame.fill", L("1프레임 앞으로")) { if !TypingKeys.toField() { replay.jump(frames: 1) } }
+            tbtn("forward.frame.fill", L("1프레임 앞으로")) { if !TypingKeys.toField() { replay.step(frames: 1) } }
                 .toolShortcut(.rightArrow)
-            tbtn("forward.end.fill", L("5초 앞으로")) { replay.jump(seconds: 5) }
+            tbtn("forward.end.fill", L("5초 앞으로")) { replay.step(seconds: 5) }
             Divider().frame(height: 24)
             let cur = channels[replay.selected.min() ?? 0]
             ForEach([0.25, 0.5, 0.75, 1.0, 2.0], id: \.self) { v in
-                Button { replay.setSpeed(v) } label: {
+                Button { replay.pressSpeed(v) } label: {
                     Text(String(format: "%.0f%%", v * 100)).font(.system(size: 11, weight: .bold).monospacedDigit())
                         .frame(width: 46, height: 26)
                         .replayKey(abs(cur.speed - v) < 0.001 ? Theme.accent : ReplayKey.neutral, radius: 3)
                 }
                 .buttonStyle(.plain)
             }
-            ReplaySlider(value: Binding(get: { cur.speed }, set: { replay.setSpeed($0) }), range: 0.05...2)
+            ReplaySlider(value: Binding(get: { cur.speed }, set: { replay.pressSpeed($0) }), range: 0.05...2)
                 .frame(width: 140)
-            Button { replay.setReverse(!cur.reverse) } label: {
+            Button { replay.pressReverse(!cur.reverse) } label: {
                 Text(L("역재생")).font(.system(size: 12, weight: .semibold))
                     .padding(.horizontal, 12).frame(height: 28)
                     .replayKey(cur.reverse ? Theme.accent : ReplayKey.neutral)
@@ -429,9 +458,9 @@ struct ReplayView: View {
 
     private var marks: some View {
         HStack(spacing: 8) {
-            mbtn(replay.pendingIn != nil ? "IN UPDATE" : "SET IN", Theme.preview) { if !TypingKeys.toField() { replay.markIn() } }
+            mbtn(replay.pendingIn != nil ? "IN UPDATE" : "SET IN", Theme.preview) { if !TypingKeys.toField() { replay.pressIn(channel: nil) } }
                 .toolShortcut("i")
-            mbtn("SET OUT / SAVE CLIP", Theme.preview) { if !TypingKeys.toField() { replay.markOut() } }
+            mbtn("SET OUT / SAVE CLIP", Theme.preview) { if !TypingKeys.toField() { replay.pressOut(channel: nil) { if replay.remote { message = $0 } } } }
                 .toolShortcut("o")
             VStack(alignment: .leading, spacing: 1) {
                 if let i = replay.pendingIn {
@@ -439,7 +468,7 @@ struct ReplayView: View {
                 } else {
                     Text("IN  --:--:--:--")
                 }
-                Text("DUR \(replay.pendingDuration() ?? "--:--:--:--")")
+                if replay.pendingIn == nil { Text("DUR --:--:--:--") } else { ReplayNow { _ in Text("DUR \(replay.pendingDuration() ?? "--:--:--:--")") } }
             }
             .font(.system(size: 10, weight: .semibold, design: .monospaced))
             .lineLimit(1).minimumScaleFactor(0.8)
@@ -447,12 +476,12 @@ struct ReplayView: View {
             .padding(.horizontal, 8).frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.7)))
             ForEach([5.0, 10.0, 20.0], id: \.self) { s in
-                mbtn(String(format: "QUICK %.0fs", s), Theme.button) { replay.markInOut(seconds: s) }
+                mbtn(String(format: "QUICK %.0fs", s), Theme.button) { replay.pressQuick(seconds: s) }
                     .help(Lf("지난 %@초를 이벤트로 저장", String(format: "%.0f", s)))
             }
             Divider().frame(height: 24)
-            mbtn(L("▶ 마지막 클립"), Theme.button) { replay.playLastEvent() }
-            mbtn(L("클립 TAKE"), Theme.live) { message = replay.replayToProgram() }
+            mbtn(L("▶ 마지막 클립"), Theme.button) { replay.pressLastClip() }
+            mbtn(L("클립 TAKE"), Theme.live) { replay.pressTake { message = $0 } }
                 .help(L("마지막 이벤트를 Replay A로 재생하면서 프로그램에 올리고, 끝나면 원래 화면으로 돌아갑니다"))
         }
     }
@@ -520,8 +549,7 @@ struct ReplaySlotMenuItems: View {
 
 /// Replay settings: sources, recording format, slow motion, folder, disk limit.
 struct ReplaySettingsSheet: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var replay = ReplayEngine.shared
+    @ReplayDesk var replay
     @Environment(\.dismiss) private var dismiss
     @ViewState private var clearNote: String? = nil
 
@@ -530,7 +558,7 @@ struct ReplaySettingsSheet: View {
         HStack {
             Picker(title, selection: take) {
                 ForEach(ReplayTake.allCases) { t in
-                    if let slot = t.stingerSlot, engine.input(withID: engine.stingers[slot - 1].inputID) == nil {
+                    if let slot = t.stingerSlot, !replay.hasStinger(slot) {
                         Text(t.label + " (" + L("미디어 없음") + ")").foregroundColor(.secondary).tag(t)
                     } else {
                         Text(t.label).tag(t)
@@ -565,15 +593,17 @@ struct ReplaySettingsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("리플레이 설정")).font(.headline)
+            if replay.remote, let n = replay.note { Text(n).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
             Form {
+                ReplayMacSetupRows()
                 Section(L("리플레이 소스 (CAM 1–4) — 빈 칸은 녹화하지 않음")) {
                     ForEach(0..<ReplaySettings.maxCameras, id: \.self) { k in
                         Picker("CAM \(k + 1)", selection: Binding(
-                            get: { replay.settings.slots[k].flatMap { engine.input(withID: $0) }?.id.uuidString ?? "" },
+                            get: { replay.source(replay.settings.slots[k])?.id.uuidString ?? "" },
                             set: { replay.setSource(k, UUID(uuidString: $0)) })) {
                             Text(L("없음")).tag("")
-                            ForEach(engine.inputs.filter { !($0 is ReplayInput) }) { i in
-                                Text("\(engine.number(of: i)). \(i.name)").tag(i.id.uuidString)
+                            ForEach(replay.sources) { i in
+                                Text(i.title).tag(i.id.uuidString)
                             }
                         }
                     }
@@ -591,15 +621,21 @@ struct ReplaySettingsSheet: View {
                         Text(L("ProRes 422 LT (하드웨어)")).tag("prores_lt")
                     }
                     if replay.settings.isProRes {
-                        if ReplayCaps.proResHardware {
-                            Text(Lf("✓ 이 맥(%@)은 ProRes 하드웨어 엔진으로 녹화합니다. 탐색·역재생이 가볍고 화질이 좋지만 용량이 큽니다.", ReplayCaps.chip))
+                        if replay.proRes {
+                            Text(Lf("✓ 이 맥(%@)은 ProRes 하드웨어 엔진으로 녹화합니다. 탐색·역재생이 가볍고 화질이 좋지만 용량이 큽니다.", replay.chip))
                                 .font(.caption).foregroundColor(.secondary)
                         } else {
-                            Text(Lf("⚠︎ 이 맥(%@)에는 ProRes 하드웨어 엔진이 없어 CPU로 인코딩합니다 — 4캠에는 H.264 를 권장합니다.", ReplayCaps.chip))
+                            Text(Lf("⚠︎ 이 맥(%@)에는 ProRes 하드웨어 엔진이 없어 CPU로 인코딩합니다 — 4캠에는 H.264 를 권장합니다.", replay.chip))
                                 .font(.caption).foregroundColor(.orange)
                         }
                     }
-                    EncodeLoadSection()
+                    if !replay.remote { EncodeLoadSection() } else if let l = ReplayMirror.shared.load {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(L("메인 맥의 압축 사용량")).font(.system(size: 12, weight: .semibold))
+                            EncodeLoadMeter(load: l)
+                            Text(EncodeLoadMeter.percent(l) + " · " + EncodeLoadMeter.says(l)).font(.caption).foregroundColor(.secondary)
+                        }
+                    }
                     // free space is measured in the background: redraw every second, and say "checking"
                     // instead of "0KB" until the first measurement is in
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -612,8 +648,9 @@ struct ReplaySettingsSheet: View {
                              : Lf("카메라 %@대 · 시간당 %@ · 남은 공간 확인 중…", cams, OutputConfig.bytesText(est.perHour))) + (replay.sizeIsGuess ? " · " + L("화면에 따라 다름") : ""))
                             .font(.caption).monospacedDigit().foregroundColor(.secondary)
                     }
-                    if ReplayEngine.recordFormat(engine.format) != engine.format {      // 3.0.2: program larger than 1080p
-                        Text(Lf("리플레이는 최대 1080p로 녹화합니다. 지금 프로그램(%@)은 줄여서 녹화하고, 리플레이와 딜레이는 다시 키워서 내보냅니다. 여러 카메라를 동시에 4K로 녹화하면 맥의 비디오 인코더가 안정적으로 따라가지 못하기 때문입니다.", "\(engine.format.width)×\(engine.format.height)"))
+                    let size = replay.programSize
+                    if size.scaled {      // 3.0.2: program larger than 1080p
+                        Text(Lf("리플레이는 최대 1080p로 녹화합니다. 지금 프로그램(%@)은 줄여서 녹화하고, 리플레이와 딜레이는 다시 키워서 내보냅니다. 여러 카메라를 동시에 4K로 녹화하면 맥의 비디오 인코더가 안정적으로 따라가지 못하기 때문입니다.", "\(size.w)×\(size.h)"))
                             .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Text(L("형식을 바꾸면 다음 녹화 시작 때 새 세션으로 시작합니다."))
@@ -630,9 +667,11 @@ struct ReplaySettingsSheet: View {
                 }
                 Section(L("저장 위치")) {
                     HStack {
-                        Text(replay.settings.folderPath).lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        Button(L("폴더 선택…")) { ReplayKeepRows.chooseFolder() }
+                        if replay.remote { ReplayMainFolder(path: replay.settings.folder) { replay.settings.folder = $0 } } else {
+                            Text(replay.settings.folderPath).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Button(L("폴더 선택…")) { ReplayKeepRows.chooseFolder() }
+                        }
                     }
                     HStack {
                         Text(L("최대 용량"))
@@ -642,7 +681,7 @@ struct ReplaySettingsSheet: View {
                     ReplayKeepRows()
                     Toggle(L("가득 차면 가장 오래된 영상부터 지우고 계속 녹화"), isOn: $replay.settings.autoDelete)
                     // 3.0.2: the longest Simple Delay = what this buffer keeps now
-                    ReplayLive { live in
+                    ReplayNow { live in
                         LabeledContent(L("딜레이 최대")) {
                             Text(live.status.delayMax.map { ReplayText.duration($0) } ?? "—").monospacedDigit()
                         }
@@ -665,7 +704,7 @@ struct ReplaySettingsSheet: View {
                     takeRow(L("돌아올 때"), $replay.settings.outTransition, $replay.settings.outDurationMs)
                         .disabled(!replay.settings.autoReturn)
                     Toggle(L("새 클립을 자동으로 Video Cue 'Replays' 목록에 추가"), isOn: $replay.settings.toVideoCue)
-                    Stepper(value: $replay.settings.videoCuePlayer, in: 1...VideoCueEngine.maxPlayers) {
+                    Stepper(value: $replay.settings.videoCuePlayer, in: 1...replay.cuePlayers) {
                         Text(Lf("Video Cue 플레이어 %@", "\(replay.settings.videoCuePlayer)"))
                     }
                     HStack {
@@ -676,23 +715,22 @@ struct ReplaySettingsSheet: View {
                 }
                 Section(L("딜레이")) {
                     Toggle(L("라이브 소리 섞임 막기 (Program에 딜레이가 나갈 때)"),
-                           isOn: Binding(get: { engine.delayOnMixes }, set: { engine.delayOnMixes = $0 }))
+                           isOn: Binding(get: { replay.delayOnMixes }, set: { replay.delayOnMixes = $0 }))
                     Text(L("Program에 30분 전 딜레이 화면이 나가는데 Master에 켜 둔 마이크가 지금 소리로 섞여 나가는 실수를 막습니다. 켜면 딜레이가 보이는 동안 Master 대신 딜레이의 소리만 나갑니다. Master로 하는 라이브 해설과 음악도 나가지 않습니다. 라이브 소리를 버스로 나눠 Master에서 빼 두었거나, 출력에서 딜레이 채널을 직접 골랐다면 필요 없습니다. ME 2와 Preview를 Master 소리로 내보내는 출력도 같습니다. 기본은 꺼짐입니다."))
                         .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                     Toggle(L("딜레이 출력의 소리가 믹서의 음소거·페이더를 따르기"),
-                           isOn: Binding(get: { UserDefaults.standard.bool(forKey: SwitcherEngine.delayFollowsStripKey) },
-                                         set: { UserDefaults.standard.set($0, forKey: SwitcherEngine.delayFollowsStripKey); replay.objectWillChange.send() }))
+                           isOn: Binding(get: { replay.delayFollowsStrip }, set: { replay.delayFollowsStrip = $0 }))
                     Text(L("딜레이 입력을 직접 고른 출력에 적용됩니다. 끄면(기본) 믹서에서 리플레이 채널을 음소거해도 그 출력의 소리는 그대로 나갑니다."))
                         .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Section {
-                    Button(L("녹화된 영상과 이벤트 모두 삭제"), role: .destructive) { clearNote = replay.askClearAll() }
+                    Button(L("녹화된 영상과 이벤트 모두 삭제"), role: .destructive) { replay.pressClear { clearNote = $0 } }
                     if let clearNote { Text(clearNote).font(.caption).foregroundColor(.orange) }
                     Text(L("영상은 프레임마다 독립 압축(인트라)으로 저장되어 슬로모션·역재생·프레임 이동이 정확합니다."))
                         .font(.caption).foregroundColor(.secondary)
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).disabled(!replay.ready)
             HStack { Spacer(); Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction) }
         }
         .padding(16)

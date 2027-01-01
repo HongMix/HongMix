@@ -635,10 +635,16 @@ final class MetalMixer {
     /// 3.0.6: waits over 6 ms of this tick, in seconds: until the GPU began, its work, until this thread went on (render thread).
     var slowWaits: [(queue: Double, gpu: Double, wake: Double)] = []
 
+    private var gpuErrors = 0
+
     private func waitNoted(_ c: MTLCommandBuffer) {
         let from = CACurrentMediaTime()
         c.waitUntilCompleted()
         let to = CACurrentMediaTime()
+        if c.status == .error {     // 3.0.8: macOS may cancel GPU work ("Impacting Interactivity"); never seen in HongMix so far, so at least say so
+            gpuErrors += 1
+            if gpuErrors <= 20 { AppLog.error("GPU work cancelled (\(gpuErrors)): \(c.error?.localizedDescription ?? "unknown")") }
+        }
         if to - from > 0.006, slowWaits.count < 8 { slowWaits.append((c.gpuStartTime - from, c.gpuEndTime - c.gpuStartTime, to - c.gpuEndTime)) }
     }
 
@@ -952,7 +958,8 @@ final class MetalMixer {
         let line = CTLineCreateWithAttributedString(m)
         guard maxWidth > fontSize, CTLineGetBoundsWithOptions(line, []).width > maxWidth else { return line }
         let dots = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attrs))
-        return CTLineCreateTruncatedLine(line, Double(maxWidth), .end, dots) ?? line
+        // LIVE: shorten the name in the middle, so "● LIVE" stays at the end
+        return CTLineCreateTruncatedLine(line, Double(maxWidth), live ? .middle : .end, dots) ?? line
     }
 
     /// CPU fallback (only if the label shader is missing): draws the labels into the finished frame.

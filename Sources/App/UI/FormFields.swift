@@ -93,6 +93,7 @@ struct DecimalField: View {
 /// sound cannot be played before it arrives). One shape for the input's Audio settings and the mixer strip.
 struct AudioDelayField: View {
     @ObservedObject var input: InputSource
+    @Environment(\.mixerMirror) private var mirror
 
     private var isFile: Bool { input.kind == .media }
     private var range: ClosedRange<Int> { (isFile ? -AudioFX.maxAdvanceMs : 0)...AudioFX.maxDelayMs }
@@ -104,7 +105,7 @@ struct AudioDelayField: View {
                 })
     }
     /// one program frame in ms (≈ 33 at 29.97, 17 at 59.94)
-    private var frameMs: Int { max(1, Int((1000 / max(1, VideoSlot.programFPS)).rounded())) }
+    private var frameMs: Int { max(1, Int((1000 / max(1, mirror?.fps ?? VideoSlot.programFPS)).rounded())) }
     private var help: String {
         isFile ? L("+ 소리를 늦춤 · − 소리를 앞당김 (파일 입력만)") : L("+ 소리를 늦춤 · 실시간 입력은 0 이상만 가능")
     }

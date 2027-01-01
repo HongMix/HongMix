@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 3.0.2: the space Replay leaves free on the disk, and what it means in time (Replay settings › Storage).
 struct ReplayKeepRows: View {
-    @ObservedObject var replay = ReplayEngine.shared
+    @ReplayDesk var replay
     var inline = false          // QC picture of the menu's items
 
     static func title(_ gb: Int) -> String { gb == 30 ? "30 GB (" + L("권장") + ")" : "\(gb) GB" }
@@ -34,7 +34,7 @@ struct ReplayKeepRows: View {
             if let p = plan {
                 if p.short {
                     line(Self.mixed(L("남은 공간 %@"), gb(p.total)))
-                    warn(L("이번에는 5 GB만 남깁니다"), Lf("남은 공간이 %@뿐입니다.", gb(p.total)), L("다른 폴더 선택…"), Self.chooseFolder)
+                    warn(L("이번에는 5 GB만 남깁니다"), Lf("남은 공간이 %@뿐입니다.", gb(p.total)), replay.remote ? nil : L("다른 폴더 선택…"), Self.chooseFolder)
                 } else if replay.settings.keepGB < 30 {
                     line(times(p, full: false))
                     warn(L("긴 방송에는 부족할 수 있습니다"), L("30 GB 이상을 권장합니다."), L("30 GB로 바꾸기")) { replay.settings.keepGB = 30 }
@@ -42,7 +42,7 @@ struct ReplayKeepRows: View {
                     bar(p)
                     line(times(p, full: true))
                     if p.rewind < 600 {
-                        warn(L("되돌려 볼 수 있는 시간이 짧습니다"), L("공간을 비우거나 다른 폴더를 고르세요."), L("다른 폴더 선택…"), Self.chooseFolder)
+                        warn(L("되돌려 볼 수 있는 시간이 짧습니다"), L("공간을 비우거나 다른 폴더를 고르세요."), replay.remote ? nil : L("다른 폴더 선택…"), Self.chooseFolder)
                     }
                 }
             } else {
@@ -60,7 +60,7 @@ struct ReplayKeepRows: View {
     }
 
     /// What happens first, the reason under it, and the button that puts it right beside it.
-    private func warn(_ title: String, _ why: String, _ button: String, _ act: @escaping () -> Void) -> some View {
+    private func warn(_ title: String, _ why: String, _ button: String?, _ act: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle").font(.title3).foregroundColor(.orange).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -69,7 +69,7 @@ struct ReplayKeepRows: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button(button, action: act).fixedSize()
+            if let button { Button(button, action: act).fixedSize() }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.13)))
@@ -142,4 +142,21 @@ struct ReplayKeepRows: View {
             }
         }
     }
+}
+
+/// A folder of the main Mac: typed, because this Mac's folder window shows only its own.
+struct ReplayMainFolder: View {
+    let path: String
+    let set: (String) -> Void
+    @ViewState private var text = ""
+    var body: some View {
+        HStack {
+            TextField("", text: $text, prompt: Text("~/Movies/HongMix/Replay")).textFieldStyle(.roundedBorder).labelsHidden().onSubmit(apply)
+                .help(L("메인 맥의 폴더 경로"))
+            Button(L("적용"), action: apply).disabled(text == path || !(text.isEmpty || ReplayCmd.isFolder(text)))
+        }
+        .onAppear { text = path }
+        .onChange(of: path) { _, v in text = v }
+    }
+    private func apply() { if text != path, text.isEmpty || ReplayCmd.isFolder(text) { set(text) } }
 }

@@ -1,10 +1,32 @@
 import SwiftUI
 import AppKit
 
-/// Window "Talent Cue": preview of the Talent Display, prepared messages, timer, look, and the moderator link.
+/// Window "Talent Cue". With a main Mac (Mac link) the strip on top chooses whose Talent Cue it operates.
 struct TalentCueWindow: View {
+    @ObservedObject private var link = MacLink.shared
+
+    var body: some View {
+        let remote = link.isRemote(.talent)
+        VStack(spacing: 0) {
+            MacLinkBar(tool: .talent, title: "Talent Cue")
+            TalentCueContent(cue: remote ? TalentMirror.shared.cue : .shared)
+                .id(remote)
+                .disabled(remote && !link.live(.talent))
+                .opacity(remote && !link.live(.talent) ? 0.5 : 1)
+        }
+    }
+
+    static func moderatorLink(_ token: String) -> String {
+        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
+        let port = BackstageLink.running ? Int(Backstage.port) : 8088   // Backstage's link survives a HongMix crash
+        return "http://\(host):\(port)/talent?key=\(token)"
+    }
+}
+
+/// Preview of the Talent Display, prepared messages, timer, look, and the moderator link.
+private struct TalentCueContent: View {
     @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var cue = TalentCue.shared
+    @ObservedObject var cue: TalentCue
     @ViewState private var newText = ""
     @ViewState private var newColor = Color.white
     @ViewState private var remoteOn = APIAccess.enabled
@@ -25,6 +47,10 @@ struct TalentCueWindow: View {
                     Spacer()
                 }
                 timerControls
+                if let e = cue.linkError {
+                    Text(e).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                        .onTapGesture { cue.linkError = nil }
+                }
                 Text(L("디스플레이 출력 ⚙ 또는 모니터별 출력에서 'Talent Display'를 고르면 이 화면이 그 모니터에 나갑니다."))
                     .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -57,8 +83,8 @@ struct TalentCueWindow: View {
                 }
                 .cueKey(Theme.accent, prominent: true)
                 Button(L("리셋")) { cue.resetTimer() }.cueKey()
-                Button(L("−1분")) { cue.timer.add(seconds: -60) }.cueKey()
-                Button(L("+1분")) { cue.timer.add(seconds: 60) }.cueKey()
+                Button(L("−1분")) { cue.addTime(-60) }.cueKey()
+                Button(L("+1분")) { cue.addTime(60) }.cueKey()
                 Toggle(L("타이머 표시"), isOn: $cue.timerOnDisplay)
             }
             HStack(spacing: 4) {
@@ -170,7 +196,7 @@ struct TalentCueWindow: View {
             fileRow(L("배경 이미지"), \.backgroundImage)
             DecimalField(L("메시지 크기"), value: $cue.settings.messageScale, in: 0.4...1.6, unit: "×", step: 0.1, digits: 1)
             Toggle(L("24시간 시계"), isOn: $cue.settings.clock24h)
-            Toggle(L("재생 중인 영상과 남은 시간 표시"), isOn: $showVideo)
+            Toggle(L("재생 중인 영상과 남은 시간 표시"), isOn: cue.isMirror ? $cue.showsVideo : $showVideo)
                 .help(L("Video Cue의 라이브 큐, 또는 프로그램에서 재생 중인 미디어 파일"))
         }
     }
@@ -194,18 +220,15 @@ struct TalentCueWindow: View {
 
     // MARK: Moderator link
 
-    private var link: String {
-        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
-        let port = BackstageLink.running ? Int(Backstage.port) : 8088   // Backstage's link survives a HongMix crash
-        return "http://\(host):\(port)/talent?key=\(cue.token)"
-    }
+    private var link: String { cue.isMirror ? cue.web.link : TalentCueWindow.moderatorLink(cue.token) }
 
     private var remoteSection: some View {
         Section(L("사회자 원격 (브라우저 링크)")) {
-            if !remoteOn {
+            if !(cue.isMirror ? cue.web.serverOn : remoteOn) {
                 Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다."))
                     .foregroundColor(.orange)
                 Button(L("원격 제어 켜기")) {
+                    if cue.isMirror { cue.enableServer(); return }
                     APIAccess.enableForLinks()
                     engine.applyRemoteControl()
                     remoteOn = APIAccess.enabled
@@ -224,7 +247,7 @@ struct TalentCueWindow: View {
                     Button(L("새 링크")) { cue.regenerateToken() }.cueKey()
                         .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
                 }
-                if APIAccess.mode == "local" {
+                if cue.isMirror ? cue.web.localOnly : APIAccess.mode == "local" {
                     Text(L("설정 › 웹 서버가 '이 맥에서만'이라 다른 기기에서는 열리지 않습니다."))
                         .font(.caption).foregroundColor(.orange)
                 }

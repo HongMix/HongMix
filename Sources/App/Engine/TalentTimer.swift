@@ -41,6 +41,9 @@ struct TalentTimer: Codable, Equatable {
         return .normal
     }
 
+    /// The same run on another Mac's clock (3.0.8 Mac link).
+    mutating func shift(by seconds: Double) { startedAt = startedAt?.addingTimeInterval(seconds) }
+
     mutating func start(at now: Date) { if startedAt == nil { startedAt = now } }
 
     mutating func pause(at now: Date) {

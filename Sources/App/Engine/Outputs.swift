@@ -96,6 +96,13 @@ struct OutputConfig: Codable, Identifiable, Equatable {
         get { kind == .omt ? omtName : ndiName }
         set { if kind == .omt { omtName = newValue } else { ndiName = newValue } }
     }
+    /// The name as it goes out: a long OMT name is cut, so two of them can be one.
+    var sentName: String { Self.sent(netName, kind) }
+    static func sent(_ name: String, _ kind: OutputKind) -> String { kind == .omt ? MacMediaNames.omt(name) : name }
+    /// `name` with a number that is still there when it goes out.
+    static func numbered(_ name: String, _ tail: String, _ kind: OutputKind) -> String {
+        sent(name + tail, kind) == name + tail ? name + tail : MacMediaNames.omt(name, leave: tail.utf8.count) + tail
+    }
 
     // DeckLink
     var deckLinkIndex: Int = 0
@@ -984,7 +991,10 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var frameDivisor = 1
     private var startedAt = Date()
     /// When the current recording file began (splits start a new file but keep the output running).
-    private var fileStartedAt = Date()
+    private(set) var fileStartedAt = Date()
+    /// Time 0 of the file being written, also when it went on in another one because its disk was full or failed (up to 1 s late then).
+    /// Read by Clip Studio and Telestrator; "New file every" counts from fileStartedAt.
+    private(set) var currentFileBegan = Date()
     /// "New file every N minutes" did not work: seconds until the next try (0 = it did), and when that is.
     private var splitWait: Double = 0
     private var splitAgainAt = Date.distantPast
@@ -1012,7 +1022,9 @@ final class OutputChannel: ObservableObject, Identifiable {
         if let since = pausedSince {
             let away = Date().timeIntervalSince(since)
             startedAt.addTimeInterval(away)
-            fileStartedAt = min(Date(), fileStartedAt.addingTimeInterval(away))      // "New file every" counts recorded minutes
+            let now = Date()
+            fileStartedAt = min(now, fileStartedAt.addingTimeInterval(away))      // "New file every" counts recorded minutes
+            currentFileBegan = min(now, currentFileBegan.addingTimeInterval(away))
             writeRate.reset()
         }
         pausedSince = on ? Date() : nil
@@ -1020,7 +1032,16 @@ final class OutputChannel: ObservableObject, Identifiable {
         return true
     }
 
-    init(config: OutputConfig) {
+    /// 3.0.8 Mac link: the only sound this output gets is its own input's (nil in `.some` = none at all), not a bus. nil = by its settings.
+    let ownSound: UUID??
+    /// Made by the Mac link for the other Mac: starts and stops by itself, never holds up a new format.
+    let macLink: Bool
+    /// The Mac link's Video Cue picture: only somebody's look at a player, so its input does not count as going out. Main thread.
+    var onlyLook = false
+
+    init(config: OutputConfig, ownSound: UUID?? = nil, macLink: Bool = false) {
+        self.ownSound = ownSound
+        self.macLink = macLink
         self.id = config.id
         self.config = config
         syncRouting()
@@ -1301,7 +1322,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             var src = c.source
             if src == nil, c.bus > 1, let buses = SwitcherEngine.main?.busSources, buses.indices.contains(c.bus - 2) { src = buses[c.bus - 2] }
             let alpha: Int32 = src == .overlaysAlpha ? 1 : (src == .overlaysAlphaStraight ? 2 : 0)
-            guard let h = mc_omt_send_open(c.omtName, Int32(c.omtQuality), Int32(x.num), Int32(x.den), alpha) else {
+            guard let h = mc_omt_send_open(MacMediaNames.omt(c.omtName), Int32(c.omtQuality), Int32(x.num), Int32(x.den), alpha) else {
                 return fail(L("OMT 출력을 만들 수 없음"))
             }
             lock.lock()
@@ -1316,7 +1337,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
-            message = Lf("OMT 송출 중: %@", "\(c.omtName)") + (x.rateClamped ? " · " + Self.clampNote(p, x) : "")
+            message = Lf("OMT 송출 중: %@", "\(MacMediaNames.omt(c.omtName))") + (x.rateClamped ? " · " + Self.clampNote(p, x) : "")
         case .decklink:
             let keyOutput = c.deckLinkAlphaMode != "none" || c.deckLinkKey
             var err = [CChar](repeating: 0, count: 256)
@@ -1365,6 +1386,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         delayDumped = false
         startedAt = Date()
         fileStartedAt = startedAt
+        currentFileBegan = startedAt
         splitWait = 0
         resetSafetyAndMonitor()
         return nil
@@ -1881,7 +1903,10 @@ final class OutputChannel: ObservableObject, Identifiable {
             if st.share_left != 0 { shareKey = nil } else if shareKey == nil, st.shared_with > 1 { shareKey = startedKey }   // 3.0.6: back on it with a new connection
             if config.kind == .record, cur[0] != 0 {   // follows the split once the new file is open
                 let path = String(cString: cur)
-                if path != lastFile { lastFile = path }
+                if path != lastFile {
+                    lastFile = path
+                    currentFileBegan = ClipMath.fileBegan(split: fileStartedAt, before: currentFileBegan, now: Date())
+                }
             }
             let enc = withUnsafePointer(to: &st.encoder) {
                 $0.withMemoryRebound(to: CChar.self, capacity: 48) { String(cString: $0) }

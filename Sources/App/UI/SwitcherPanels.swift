@@ -1385,6 +1385,7 @@ struct InputBox: View {
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
                 if hyperdeckOn { TileHyperDeckSlot(inputID: input.id) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
+                if let c = input as? VideoCueInput { TileCueStrip(player: c.player) }
             }
             .padding(.bottom, 3)
             .onHover { h in if hovering != h { hovering = h } }
@@ -1397,6 +1398,7 @@ struct InputBox: View {
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
                 if hyperdeckOn { TileHyperDeckSlot(inputID: input.id) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
+                if let c = input as? VideoCueInput { TileCueStrip(player: c.player) }
                 if idle { staticControls } else { tileControls }
             }
         }
@@ -1551,7 +1553,9 @@ private struct KeyTargetBadge: View {
 // MARK: - Audio mixer (vertical channel strips)
 
 struct AudioMixerPanel: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     /// 2.9.6: read once here for every strip (not one defaults observer per strip)
     @AppStorage(MuteOnly.key) private var muteOnlyOn = false
     /// Height of the strips' scroll area; below `tightBelow` the strips' normal paddings + 90 pt fader
@@ -1568,7 +1572,11 @@ struct AudioMixerPanel: View {
     @AppStorage("audioMetersCollapsed") private var metersCollapsed = false
     /// What the input faders control: 0 = the channel (Master), 1…7 = that bus's own level per input (sends on faders)
     @AppStorage("mixerFaderBus") private var faderBusStored = 0
-    private var faderBus: Int { engine.visibleBuses.contains(faderBusStored) ? faderBusStored : 0 }
+    private var faderBusPick: Binding<Int> {
+        guard let mirror else { return $faderBusStored }
+        return Binding(get: { mirror.faderBus }, set: { mirror.faderBus = $0 })
+    }
+    private var faderBus: Int { let b = faderBusPick.wrappedValue; return engine.visibleBuses.contains(b) ? b : 0 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1605,7 +1613,7 @@ struct AudioMixerPanel: View {
                         if module != nil {
                             Image(systemName: "headphones").font(.system(size: 9, weight: .semibold)).foregroundColor(.secondary)
                         }
-                        Slider(value: Bindable(engine).headphonesVolume, in: 0...1)
+                        Slider(value: engine.headphones, in: 0...1)
                             .controlSize(.mini)
                             .frame(width: 54)
                     }
@@ -1613,7 +1621,7 @@ struct AudioMixerPanel: View {
                 }
                 Spacer(minLength: 4)
                 if !inputStripsCollapsed && !engine.visibleBuses.isEmpty {
-                    Picker("", selection: $faderBusStored) {
+                    Picker("", selection: faderBusPick) {
                         Text("M").tag(0)
                         ForEach(engine.visibleBuses, id: \.self) { b in Text(AudioBus.all[b]).tag(b) }
                     }
@@ -1653,7 +1661,7 @@ struct AudioMixerPanel: View {
                 .buttonStyle(.plain)
                 .background(Theme.button.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
                 .help(L("Audio Outputs — Master, Headphones, Bus A–G의 CoreAudio 장치와 채널 지정"))
-                Toggle(isOn: Bindable(engine).monitorOn) {
+                Toggle(isOn: engine.monitor) {
                     Image(systemName: engine.monitorOn ? "headphones" : "headphones")
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: 27, height: 24)
@@ -1714,13 +1722,13 @@ struct AudioMixerPanel: View {
                 if module == nil { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
                 else { Divider().overlay(Color.black.opacity(0.35)) }
             }
-            .sheet(isPresented: $showAudioOutputs) { AudioOutputsSheet().environment(engine) }
+            .sheet(isPresented: $showAudioOutputs) { AudioOutputsSheet().environment(own).environment(\.mixerMirror, mirror) }
 
             ScrollView(.horizontal, showsIndicators: true) {
                 HStack(alignment: .top, spacing: 2) {
-                    ChannelStrip(title: "Master", volume: Bindable(engine).masterVolume, muted: Bindable(engine).masterMuted,
-                                 meter: { engine.audioMixer.master }, highlight: Theme.accent,
-                                 fx: Bindable(engine).busSettings[0].fx, eqStrip: DetailedEQ.ref(bus: 0), onTitleTap: { faderBusStored = 0 }) {
+                    ChannelStrip(title: "Master", volume: engine.bus(0, \.volume), muted: engine.bus(0, \.muted),
+                                 meter: { [engine] in engine.meter(bus: 0) }, highlight: Theme.accent,
+                                 fx: engine.bus(0, \.fx), eqStrip: DetailedEQ.ref(bus: 0), onTitleTap: { faderBusPick.wrappedValue = 0 }) {
                         Color.clear
                     }
                     ForEach(engine.visibleBuses, id: \.self) { b in
@@ -1732,7 +1740,7 @@ struct AudioMixerPanel: View {
                         // a bus chosen at the top: only the inputs that are on that bus
                         ForEach(engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer
                                     && (faderBus == 0 || $0.onBus(AudioBus.all[faderBus])) }) { input in
-                            InputChannelStrip(input: input, number: engine.number(of: input), faderBus: faderBus, muteOnlyOn: muteOnlyOn) {
+                            InputChannelStrip(input: input, number: engine.number(of: input), faderBus: faderBus, muteOnlyOn: mirror?.muteOnly ?? muteOnlyOn) {
                                 sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties, tab: 4)
                             }
                         }
@@ -1741,7 +1749,7 @@ struct AudioMixerPanel: View {
                 .padding(4)
                 .frame(maxHeight: .infinity, alignment: .top)
                 // a click on an empty part of the mixer: back to the channel faders (Master)
-                .background(Color.black.opacity(0.001).onTapGesture { faderBusStored = 0 })
+                .background(Color.black.opacity(0.001).onTapGesture { faderBusPick.wrappedValue = 0 })
             }
             .scrollIndicators(.visible)   // always show: the last strips can be off-screen
             .frame(maxHeight: .infinity)
@@ -1759,9 +1767,12 @@ struct AudioMixerPanel: View {
 }
 
 struct AudioOutputsSheet: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     @Environment(\.dismiss) private var dismiss
-    private let devices = CoreAudioOutputs.devices()
+    private let ownDevices = CoreAudioOutputs.devices().map { MixerDevice(id: $0.uid, name: $0.name, channels: $0.channels) }
+    private var devices: [MixerDevice] { mirror?.devices ?? ownDevices }
 
     private var names: [String] { ["Master", "Bus A", "Bus B", "Bus C", "Bus D", "Bus E", "Bus F", "Bus G", "Headphones"] }
 
@@ -1784,17 +1795,18 @@ struct AudioOutputsSheet: View {
             HStack { Spacer(); Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction) }
         }
         .padding(18).frame(width: 720)
+        .onAppear { mirror?.loadDevices() }
     }
 
     @ViewBuilder private func routeRow(_ index: Int) -> some View {
         let route = engine.audioOutputRoutes[index]
-        let selected = devices.first { $0.uid == route.deviceUID }
+        let selected = devices.first { $0.id == route.deviceUID }
         GridRow {
             Text(names[index]).font(.system(size: 12, weight: .semibold)).frame(width: 90, alignment: .leading)
-            Toggle("", isOn: index == 8 ? Bindable(engine).monitorOn : binding(index, \.enabled)).labelsHidden()
+            Toggle("", isOn: index == 8 ? engine.monitor : binding(index, \.enabled)).labelsHidden()
             Picker("", selection: binding(index, \.deviceUID)) {
                 Text(L("시스템 기본 출력")).tag("")
-                ForEach(devices) { Text($0.name).tag($0.uid) }
+                ForEach(devices) { Text($0.name).tag($0.id) }
             }.labelsHidden().frame(width: 360)
             Picker("", selection: binding(index, \.firstChannel)) {
                 let channels = max(2, selected?.channels ?? 2)
@@ -1848,11 +1860,15 @@ struct PluginRow: View {
     @ViewState private var editingDelay = false
     @ObservedObject private var library = AUPluginLibrary.shared
     @ObservedObject private var host = AUHost.shared
+    @Environment(\.mixerMirror) private var mirror
+    /// Audio Units: switched on / error of a slot, on the Mac this strip belongs to
+    private var auOn: Bool { mirror?.auOn ?? AUChainBox.enabled }
+    private func auError(_ id: UUID) -> String? { mirror.map { $0.auInfo[id.uuidString]?.err } ?? host.errors[id] }
 
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
     private var auCount: Int { fx.au.filter { !$0.bypass }.count }
     /// Something on this strip processes sound (built-in plugins, or Audio Units while the option is on).
-    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || GainText.shows(gain?.wrappedValue ?? 0) || delayMs != 0 }
+    private var lit: Bool { !active.isEmpty || (auCount > 0 && auOn) || GainText.shows(gain?.wrappedValue ?? 0) || delayMs != 0 }
     /// the delay in effect (a live input ignores a saved negative value); buses have none
     private var delayMs: Int { delayInput.map { AudioFX.clampedDelayMs($0.audioFX.delayMs, file: $0.kind == .media) } ?? 0 }
     /// "EQ·AU2"; the Audio Unit part greyed while the option is off (saved, but not running).
@@ -1861,14 +1877,14 @@ struct PluginRow: View {
         if let g = gain?.wrappedValue, GainText.shows(g) { parts.insert(GainText.short(g) + "dB", at: 0) }
         if delayMs != 0 { parts.append((delayMs > 0 ? "+" : "") + "\(delayMs)ms") }   // 2.9.1: audio delay
         let builtIn = parts.joined(separator: "·")
-        let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(AUChainBox.enabled ? .white : Color(white: 0.5)) : nil
+        let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(auOn ? .white : Color(white: 0.5)) : nil
         if builtIn.isEmpty { return au ?? Text("FX").foregroundColor(Color(white: 0.6)) }
         let b = Text(builtIn).foregroundColor(.white)
         return au.map { b + Text("·").foregroundColor(.white) + $0 } ?? b
     }
     private var helpText: String {
         if auProblem { return L("Audio Unit 문제 — 메뉴에서 확인하세요") }
-        if !AUChainBox.enabled && !fx.au.isEmpty { return L("Audio Unit 꺼짐 (설정 › 일반) — 이 채널은 플러그인 없이 나갑니다") }
+        if !auOn && !fx.au.isEmpty { return L("Audio Unit 꺼짐 (설정 › 일반) — 이 채널은 플러그인 없이 나갑니다") }
         return L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정")
     }
 
@@ -1885,7 +1901,7 @@ struct PluginRow: View {
                 ForEach(PluginKind.allCases) { k in
                     Button(Lf("%@ 설정…", k.title)) {
                         if k == .eq, let s = eqStrip {
-                            DetailedEQ.select(s)
+                            DetailedEQ.select(s, main: mirror)
                             openWindow(id: DetailedEQ.windowID)
                         } else {
                             editing = k
@@ -1900,15 +1916,15 @@ struct PluginRow: View {
                     if gain == nil { Divider() }
                     Button(Lf("오디오 지연 %@ ms …", "\(AudioFX.clampedDelayMs(d.audioFX.delayMs, file: d.kind == .media))")) { editingDelay = true }
                 }
-                if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
+                if auOn || !fx.au.isEmpty { Divider() }
                 // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
                 ForEach(fx.au) { slot in
                     Menu {
-                        if host.errors[slot.id] != nil {
-                            Button(L("다시 불러오기")) { AUHost.shared.reload(slot.id) }
+                        if auError(slot.id) != nil {
+                            Button(L("다시 불러오기")) { if let mirror { mirror.reloadPlugin(slot.id) } else { AUHost.shared.reload(slot.id) } }
                         }
-                        Button(L("플러그인 창 열기")) { AUEditorWindows.open(slot.id, title: slot.name) }
-                            .disabled(host.unit(slot.id) == nil)
+                        Button(mirror == nil ? L("플러그인 창 열기") : L("플러그인 창은 메인 맥에서 엽니다")) { AUEditorWindows.open(slot.id, title: slot.name) }
+                            .disabled(mirror != nil || host.unit(slot.id) == nil)
                         Toggle(L("바이패스"), isOn: Binding(get: { slot.bypass }, set: { v in
                             if let i = fx.au.firstIndex(where: { $0.id == slot.id }) { fx.au[i].bypass = v }
                         }))
@@ -1920,8 +1936,8 @@ struct PluginRow: View {
                         Text(slotTitle(slot))
                     }
                 }
-                if AUChainBox.enabled { Menu(L("Audio Unit 추가 (실험적)")) {
-                    let groups = Dictionary(grouping: library.shown, by: \.manufacturer)
+                if auOn { Menu(L("Audio Unit 추가 (실험적)")) {
+                    let groups = Dictionary(grouping: mirror?.plugins ?? library.shown.map { MixerPlugin(id: $0.id, name: $0.name, manufacturer: $0.manufacturer) }, by: \.manufacturer)
                     ForEach(groups.keys.sorted(), id: \.self) { m in
                         Menu(m.isEmpty ? "—" : m) {
                             ForEach(groups[m] ?? []) { item in
@@ -1932,9 +1948,9 @@ struct PluginRow: View {
                         }
                     }
                     Divider()
-                    Button(L("플러그인 관리…")) { AUPluginManagerWindow.show() }
+                    Button(mirror == nil ? L("플러그인 관리…") : L("플러그인 관리는 메인 맥에서 합니다")) { AUPluginManagerWindow.show() }.disabled(mirror != nil)
                 }
-                .onAppear { if library.items.isEmpty { library.refresh() } } }
+                .onAppear { if mirror == nil, library.items.isEmpty { library.refresh() } } }
             } label: {
                 label
                     .font(.system(size: 9, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
@@ -1961,7 +1977,7 @@ struct PluginRow: View {
 
     /// A plugin of this strip is missing, crashed, refused or skipped: the FX button turns orange, so it shows on
     /// the strip (also for a project opened mid-session, not only in the pre-show check).
-    private var auProblem: Bool { AUChainBox.enabled && fx.au.contains { host.errors[$0.id] != nil } }
+    private var auProblem: Bool { auOn && fx.au.contains { auError($0.id) != nil } }
 
     private var buttonColor: Color {
         if auProblem { return Color.orange.opacity(0.9) }
@@ -1970,9 +1986,16 @@ struct PluginRow: View {
 
     private func slotTitle(_ s: AUPluginSlot) -> String {
         var t = (s.bypass ? "◌ " : "● ") + s.name
-        if !AUChainBox.enabled { t += " — " + L("꺼짐 (설정 › 일반)") }
-        else if let e = host.errors[s.id] { t += " — " + e }
-        else {
+        if !auOn { t += " — " + L("꺼짐 (설정 › 일반)") }
+        else if let e = auError(s.id) { t += " — " + e }
+        else if let mirror {
+            if let i = mirror.auInfo[s.id.uuidString] {
+                if i.load > 0 { t += "  \(i.load)%" }
+                if i.dry > 0 { t += "  " + Lf("원음 %@%%", "\(i.dry)") }
+                if i.bad > 0 { t += "  " + Lf("오류 %@블록/초", "\(i.bad)") }
+                if i.late > 5 { t += "  ⚠︎ " + Lf("지연 %@ ms (보정 안 됨)", "\(i.late)") }
+            }
+        } else {
             if let l = host.loads[s.id], l >= 0.005 { t += String(format: "  %.0f%%", l * 100) }
             if let d = host.dryShare[s.id], d >= 0.01 { t += "  " + Lf("원음 %@%%", String(format: "%.0f", d * 100)) }
             if let n = host.renderErrors[s.id], n > 0 { t += "  " + Lf("오류 %@블록/초", "\(n)") }
@@ -2041,6 +2064,7 @@ struct PluginEditor: View {
     /// The strip (DetailedEQ.ref) for "Detailed EQ…"; nil = no button.
     var eqStrip: String? = nil
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.mixerMirror) private var mirror
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -2066,7 +2090,7 @@ struct PluginEditor: View {
                     .frame(height: 64)
                     .onTapGesture {
                         guard let eqStrip else { return }
-                        DetailedEQ.select(eqStrip)
+                        DetailedEQ.select(eqStrip, main: mirror)
                         openWindow(id: DetailedEQ.windowID)
                     }
                     .help(L("누르면 상세 EQ (4밴드 · HP/LP · 실시간 스펙트럼)"))
@@ -2086,7 +2110,7 @@ struct PluginEditor: View {
                     Spacer()
                     if let eqStrip {
                         Button(L("상세 EQ…")) {
-                            DetailedEQ.select(eqStrip)
+                            DetailedEQ.select(eqStrip, main: mirror)
                             openWindow(id: DetailedEQ.windowID)
                         }
                         .help(L("이 채널의 EQ를 그래프와 실시간 스펙트럼으로 편집"))
@@ -2128,24 +2152,30 @@ enum BusLook {
         guard let c = HexColor.parse(hex) else { return .gray }
         return Color(red: Double(c.0), green: Double(c.1), blue: Double(c.2))
     }
-    static func color(_ engine: SwitcherEngine, _ b: Int) -> Color { color(engine.busSettings[b].colorHex(b)) }
+    static func color(_ engine: MixerDesk, _ b: Int) -> Color { color(engine.busSettings[b].colorHex(b)) }
 }
 
 struct BusChannelStrip: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     let index: Int
-    @AppStorage("mixerFaderBus") private var faderBus = 0
+    @AppStorage("mixerFaderBus") private var ownFaderBus = 0
+    private var faderBus: Int {
+        get { mirror?.faderBus ?? ownFaderBus }
+        nonmutating set { if let mirror { mirror.faderBus = newValue } else { ownFaderBus = newValue } }
+    }
     @ViewState private var renaming = false
 
     var body: some View {
-        let mixer = engine.audioMixer
+        let mixer = engine
         let b = index
         let s = engine.busSettings[b]
         let col = BusLook.color(engine, b)
-        ChannelStrip(title: s.title(b), volume: Bindable(engine).busSettings[b].volume,
-                     muted: Bindable(engine).busSettings[b].muted, meter: { mixer.busMeter(b) }, highlight: col,
+        ChannelStrip(title: s.title(b), volume: engine.bus(b, \.volume),
+                     muted: engine.bus(b, \.muted), meter: { mixer.meter(bus: b) }, highlight: col,
                      badge: s.name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : AudioBus.all[b],
-                     tint: faderBus == b ? col : nil, fx: Bindable(engine).busSettings[b].fx, eqStrip: DetailedEQ.ref(bus: b),
+                     tint: faderBus == b ? col : nil, fx: engine.bus(b, \.fx), eqStrip: DetailedEQ.ref(bus: b),
                      onTitleTap: { faderBus = faderBus == b ? 0 : b }, onTitleDoubleTap: { renaming = true }) {
             HStack(spacing: MixerLook.gap) {
                 MixerKey(color: engine.busSettings[b].sendToMaster ? MixerLook.blue : MixerLook.key,
@@ -2162,7 +2192,7 @@ struct BusChannelStrip: View {
         .popover(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(Lf("Bus %@ 이름", AudioBus.all[b])).font(.headline)
-                TextField("Bus " + AudioBus.all[b], text: Bindable(engine).busSettings[b].name)
+                TextField("Bus " + AudioBus.all[b], text: engine.bus(b, \.name))
                     .textFieldStyle(.roundedBorder).frame(width: 200)
                     .onSubmit { renaming = false }
                 HStack(spacing: 6) {
@@ -2196,7 +2226,9 @@ struct BusChannelStrip: View {
 
 /// "+" column after the bus strips: enable another bus (vMix: right-click A/B to enable C–G).
 struct AddBusColumn: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
 
     var body: some View {
         let hidden = (1..<AudioMixer.busCount).filter { !engine.busInUse($0) }
@@ -2223,7 +2255,9 @@ struct AddBusColumn: View {
 
 /// vMix Audio Bus Manager: inputs × buses grid in one window.
 struct BusManagerButton: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     @ViewState private var show = false
 
     var body: some View {
@@ -2232,14 +2266,16 @@ struct BusManagerButton: View {
         }
         .buttonStyle(.plain)
         .help(L("오디오 버스 매니저 — 입력별 버스 라우팅을 한 화면에서"))
-        .sheet(isPresented: $show) { BusManagerSheet().environment(engine) }
+        .sheet(isPresented: $show) { BusManagerSheet().environment(own).environment(\.mixerMirror, mirror) }
     }
 }
 
 /// Audio matrix (2.9.4, was the bus manager): inputs × Master/A–G with the send level and Pre/Post per cell,
 /// bus meters, and which bus each output carries. Also opens as its own window (Window › Audio Matrix).
 struct BusManagerSheet: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     var floating = false
@@ -2252,6 +2288,7 @@ struct BusManagerSheet: View {
                 Spacer()
                 if !floating {
                     Button(L("창으로 띄우기")) { openWindow(id: "audiomatrix"); dismiss() }
+                        .disabled(mirror != nil).help(mirror == nil ? "" : L("따로 뜨는 창은 이 맥의 것만 됩니다"))
                 }
             }
             Text(L("칸 클릭 = 켜기/끄기 · 위아래로 끌기 = 보내는 음량 · ⌥클릭 = Pre/Post. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
@@ -2272,7 +2309,7 @@ struct BusManagerSheet: View {
                                             Text(b).font(BC.mono(8, .heavy)).foregroundColor(.black)
                                                 .padding(.horizontal, 3).background(RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.6)))
                                         }
-                                        TextField("", text: Bindable(engine).busSettings[k].name, prompt: Text("Bus \(b)"))
+                                        TextField("", text: engine.bus(k, \.name), prompt: Text("Bus \(b)"))
                                             .textFieldStyle(.plain).font(.system(size: 11, weight: .bold))
                                             .multilineTextAlignment(.center)
                                     }
@@ -2309,18 +2346,19 @@ struct BusManagerSheet: View {
                         Text(L("믹서에 항상 표시")).font(.caption).frame(width: 180, alignment: .leading)
                         Text("—").frame(width: 64).foregroundColor(.secondary)
                         ForEach(1..<AudioMixer.busCount, id: \.self) { b in
-                            Toggle("", isOn: Bindable(engine).busSettings[b].enabled).labelsHidden().toggleStyle(.checkbox)
+                            Toggle("", isOn: engine.bus(b, \.enabled)).labelsHidden().toggleStyle(.checkbox)
                                 .frame(width: 64)
                         }
                     }
-                    if !engine.outputs.isEmpty {
+                    if !(mirror?.outputs.isEmpty ?? own.outputs.isEmpty) {
                         Divider()
                         GridRow {
                             Text(L("출력 ← 버스")).font(.caption.bold()).frame(width: 180, alignment: .leading)
                             ForEach(AudioBus.all, id: \.self) { _ in Color.clear.frame(width: 64, height: 1) }
                             Text(L("믹스마이너스")).font(.caption.bold()).frame(width: 110)
                         }
-                        ForEach(engine.outputs) { o in OutputBusRow(output: o) }
+                        if let mirror { ForEach(mirror.outputs) { o in MirrorOutputRow(output: o, mirror: mirror) } }
+                        else { ForEach(own.outputs) { o in OutputBusRow(output: o) } }
                     }
                 }
               }
@@ -2371,21 +2409,25 @@ private struct ToolWindowMark: ViewModifier {
 }
 
 private struct BusMeterCell: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     let index: Int
 
     /// Core Animation meter on the app's shared 30 Hz meter clock (the same as the mixer strips); a TimelineView
     /// here never redrew inside the tool window.
     var body: some View {
-        let mixer = engine.audioMixer, b = index
-        LayerMeter(meter: { mixer.busMeter(b) }, horizontal: true)
+        let mixer = engine, b = index
+        LayerMeter(meter: { mixer.meter(bus: b) }, horizontal: true)
             .frame(width: 56, height: 7)
             .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }
 
 private struct BusManagerRow: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     @ObservedObject var input: InputSource
     let number: Int
 
@@ -2400,7 +2442,9 @@ private struct BusManagerRow: View {
 /// One cell: click = on/off · drag up/down = send level · ⌥click = Pre/Post. Shows the level in dB and a bar;
 /// Pre blue with "PRE", Post amber.
 private struct SendCell: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     @ObservedObject var input: InputSource
     let bus: String
     @ViewState private var dragStart: Float?
@@ -2469,23 +2513,48 @@ private struct SendCell: View {
 
 /// One output: which bus it carries (or the mix-minus of an input).
 private struct OutputBusRow: View {
-    @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
+    var body: some View {
+        OutputBusCells(kind: output.config.kind, name: output.config.name, bus: output.config.audioBus, minus: output.config.audioMinusInput) { b in
+            output.config.audioMinusInput = nil; output.config.audioMinusInput2 = nil
+            output.config.audioBus = b
+        } setMinus: { id in
+            output.config.audioMinusInput = id
+            if id == nil { output.config.audioMinusInput2 = nil }
+        }
+    }
+}
+
+/// The same for an output of the main Mac.
+private struct MirrorOutputRow: View {
+    let output: MixerMirrorOutput
+    let mirror: MixerMirror
+    var body: some View {
+        OutputBusCells(kind: output.kind, name: output.name, bus: output.bus, minus: output.minus) { mirror.set(output, bus: $0) } setMinus: { mirror.set(output, minus: $0) }
+    }
+}
+
+private struct OutputBusCells: View {
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
+    let kind: OutputKind
+    let name: String
+    let bus: String
+    let minus: UUID?
+    let setBus: (String) -> Void
+    let setMinus: (UUID?) -> Void
 
     var body: some View {
-        let minus = output.config.audioMinusInput
         GridRow {
             HStack(spacing: 4) {
-                Image(systemName: output.config.kind.symbol).font(.caption)
-                Text(output.config.name).lineLimit(1)
+                Image(systemName: kind.symbol).font(.caption)
+                Text(name).lineLimit(1)
             }
             .frame(width: 180, alignment: .leading)
             ForEach(AudioBus.all, id: \.self) { b in
-                let on = (minus == nil || output.config.kind != .stream) && output.config.audioBus == b
-                Button {
-                    output.config.audioMinusInput = nil; output.config.audioMinusInput2 = nil
-                    output.config.audioBus = b
-                } label: {
+                let on = (minus == nil || kind != .stream) && bus == b
+                Button { setBus(b) } label: {
                     Text(on ? "◉" : "○").font(.system(size: 12))
                         .foregroundColor(on ? .white : .secondary)
                         .frame(width: 64, height: 22)
@@ -2494,11 +2563,11 @@ private struct OutputBusRow: View {
                 }
                 .buttonStyle(.plain)
             }
-            if output.config.kind == .stream {     // mix-minus is used by stream outputs only (syncRouting)
+            if kind == .stream {     // mix-minus is used by stream outputs only (syncRouting)
             Menu {
-                Button((minus == nil ? "✓ " : "") + L("끔")) { output.config.audioMinusInput = nil; output.config.audioMinusInput2 = nil }
+                Button((minus == nil ? "✓ " : "") + L("끔")) { setMinus(nil) }
                 ForEach(engine.inputs.filter(\.hasAudio)) { i in
-                    Button((minus == i.id ? "✓ " : "") + Lf("Master − %@", i.name)) { output.config.audioMinusInput = i.id }
+                    Button((minus == i.id ? "✓ " : "") + Lf("Master − %@", i.name)) { setMinus(i.id) }
                 }
             } label: {
                 Text(minus.flatMap { engine.input(withID: $0)?.name }.map { "− " + $0 } ?? L("끔")).lineLimit(1)
@@ -2513,7 +2582,9 @@ private struct OutputBusRow: View {
 }
 
 struct InputChannelStrip: View {
-    @Environment(SwitcherEngine.self) var engine
+    @Environment(SwitcherEngine.self) private var own
+    @Environment(\.mixerMirror) private var mirror
+    private var engine: MixerDesk { mirror ?? own }
     @ObservedObject var input: InputSource
     @ViewState private var renaming = false
     @ViewState private var nameDraft = ""
@@ -2535,7 +2606,7 @@ struct InputChannelStrip: View {
 
     var body: some View {
         let _ = UIDebug.on ? Self._printChanges() : ()
-        let mixer = engine.audioMixer
+        let mixer = engine
         let id = input.id
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
         let onAir = engine.programID == id || !engine.overlayChannels(of: id).isEmpty
@@ -2545,7 +2616,7 @@ struct InputChannelStrip: View {
         let label = showsNumbers ? "\(number) \(input.name)" : input.name
         ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(label)" : label,
                      volume: faderValue, muted: $input.muted,
-                     meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
+                     meter: { mixer.meter(input: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) }, muteOnly: muteOnlyOn && input.onBus(only) ? only : nil,
                      meterDim: { !mixer.reachesMaster(id) },
                      tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB, delayInput: input,

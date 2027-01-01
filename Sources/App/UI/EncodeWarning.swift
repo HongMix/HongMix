@@ -32,7 +32,7 @@ final class EncodeWarning: ObservableObject {
         if let a = ask, a.place == place, a.text == text { return }
         let hevc = e.canStartInHEVC(what) && (e.encodeLoad(adding: what, hevc: true) ?? 9) <= EncodeLoad.limit
         let a = Ask(place: place, text: text, load: load, hevc: hevc,
-                    over: { [weak e] in e.map { !$0.isRunning(what) && ($0.encodeLoad(adding: what) ?? 0) > EncodeLoad.limit } ?? false }, go: go)
+                    over: { [weak e] in e.map { !$0.isRunning(what) } ?? false }, go: go)
         ask = a
         asked += 1
         // a click must never come to nothing: without a place to ask, start as before
@@ -51,7 +51,8 @@ final class EncodeWarning: ObservableObject {
     /// Quit, New Project, Open: the click no longer counts, whatever is answered there.
     func drop() { if ask != nil { ask = nil } }
 
-    /// Once a second: gone when it was started another way, or fits now. Its window closed, minimized or hidden: nobody can
+    /// Once a second: gone when it was started another way. It stays when it fits by now (an export ended): the click would be lost,
+    /// and nobody would notice that nothing records. Its window closed, minimized or hidden: nobody can
     /// answer any more. Closing a question is not a yes: nothing starts, and the status line says so.
     func refresh() {
         guard let a = ask else { return }
@@ -110,11 +111,13 @@ extension SwitcherEngine {
     }
 
     /// What runs now plus `what`. apart: as after the shared encoder failed, one for each output.
-    func encodeLoad(adding what: EncodeStart?, hevc: Bool = false, apart: Bool = false) -> Double? {
+    /// background: with the Telestrator clip and the 9:16 export being made.
+    func encodeLoad(adding what: EncodeStart?, hevc: Bool = false, apart: Bool = false, background: Bool = true) -> Double? {
         var seen = Set<String>()
         var jobs = once(outputs.filter(\.running).map { (key: apart ? nil : $0.sharedEncoderKey, job: job($0.config, codec: $0.codecOnce)) }, &seen)
         if multiCorderOn { jobs += multiCorderJobs(multiCorderCodecOnce) }
         if ReplayEngine.shared.recording { jobs += replayJobs() }
+        if background { for j in [Telestrator.job.withLock({ $0 }), ClipStudio.job.withLock({ $0 })] { if let j { jobs.append(j) } } }
         if let what, !isRunning(what) {
             switch what {
             case .outputs(let o): jobs += once(o.filter { !$0.running }.map { planned($0.config, codec: hevc && $0.config.videoCodec == "h264" ? "hevc" : nil) }, &seen)

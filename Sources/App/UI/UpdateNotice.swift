@@ -73,7 +73,13 @@ struct UpdateBanner: View {
 
     var body: some View {
         let phase = ins.forced?.phase ?? ins.phase
-        if let r = ins.forced?.result ?? ins.result, phase == .idle { done(r) } else {
+        if let r = ins.forced?.result ?? ins.result, phase == .idle {
+            // 3.0.8: a still newer version shows too ("Updated to x" used to hide it until it was closed); not the one just taken back
+            VStack(spacing: 0) {
+                if ins.forced == nil, let n = offered, !(r.revert && n.version == r.from) { offer(n) }
+                done(r)
+            }
+        } else {
             switch phase {
             case let .downloading(n, total):
                 let part = total > 0 ? min(1, Double(n) / Double(total)) : 0
@@ -88,9 +94,13 @@ struct UpdateBanner: View {
                 if !ins.later { ready(v) }
             case let .failed(f): failed(f)
             case .idle:
-                if UpdateCheck.enabled, UpdateCheck.outsideNetworkAllowed || upd.forced != nil, let n = upd.newerNotDismissed { offer(n) }
+                if let n = offered { offer(n) }
             }
         }
+    }
+
+    private var offered: (version: String, url: String)? {
+        UpdateCheck.enabled && (UpdateCheck.outsideNetworkAllowed || upd.forced != nil) ? upd.newerNotDismissed : nil
     }
 
     @ViewBuilder private func offer(_ n: (version: String, url: String)) -> some View {

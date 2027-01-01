@@ -49,6 +49,45 @@ struct PrompterScript: Codable, Equatable {
         return PrompterScript(blocks: out)
     }
 
+    /// Blocks the operator AND somebody else changed since the draft started from `base`, in different ways (a
+    /// delete counts as a change). `merge` would silently take the draft's; these are asked about first.
+    static func conflicts(draft: PrompterScript, base: PrompterScript, current: PrompterScript) -> [PrompterConflict] {
+        let was = Dictionary(base.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let mine = Dictionary(draft.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let now = Dictionary(current.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let ids = draft.blocks.map(\.id) + base.blocks.map(\.id).filter { mine[$0] == nil }
+        return ids.compactMap { id in
+            guard let w = was[id], mine[id] != w, now[id] != w, mine[id] != now[id] else { return nil }
+            return PrompterConflict(id: id, mine: mine[id], theirs: now[id])
+        }
+    }
+
+    enum Choice { case mine, theirs, both }
+
+    /// The operator's answer to one conflict, written into draft and base so that `merge` then does it.
+    static func resolve(_ c: PrompterConflict, _ choice: Choice, draft: inout PrompterScript, base: inout PrompterScript, mineSuffix: String) {
+        // the main Mac's text is now seen: it becomes the base
+        if let i = base.index(of: c.id) {
+            if let t = c.theirs { base.blocks[i] = t } else { base.blocks.remove(at: i) }
+        }
+        func takeTheirs() {
+            let i = draft.index(of: c.id)
+            guard let t = c.theirs else { if let i { draft.blocks.remove(at: i) }; return }
+            if let i { draft.blocks[i] = t } else { draft.blocks.append(t) }
+        }
+        switch choice {
+        case .mine: break
+        case .theirs: takeTheirs()
+        case .both:
+            guard let t = c.theirs, var m = c.mine else {       // only one text is left: keep that one
+                if c.mine == nil { takeTheirs() }
+                return
+            }
+            m.id = UUID(); m.name += mineSuffix
+            if let i = draft.index(of: c.id) { draft.blocks[i] = t; draft.blocks.insert(m, at: i + 1) }
+        }
+    }
+
     var totalChars: Int { blocks.reduce(0) { $0 + $1.text.utf16.count } }
 
     func index(of id: UUID) -> Int? { blocks.firstIndex { $0.id == id } }
@@ -116,6 +155,12 @@ struct PrompterScript: Codable, Equatable {
     }
 }
 
+struct PrompterConflict: Codable, Equatable {
+    var id: UUID
+    var mine: PrompterBlock?        // nil: deleted here
+    var theirs: PrompterBlock?      // nil: deleted on the main Mac
+}
+
 struct PrompterPos: Codable, Equatable {
     var block: UUID
     var char: Double
@@ -131,6 +176,11 @@ struct PrompterPlayback: Equatable {
     private(set) var black = false
 
     static let wpmRange: ClosedRange<Double> = 40...400
+
+    /// The main Mac's state, `since` already on this Mac's clock (3.0.8 Mac link).
+    init(anchor: PrompterPos?, since: Double, wpm: Double, playing: Bool, black: Bool) {
+        self.anchor = anchor; self.since = since; self.wpm = wpm; self.playing = playing; self.black = black
+    }
 
     init(script: PrompterScript) {
         anchor = script.blocks.first.map { PrompterPos(block: $0.id, char: 0) }

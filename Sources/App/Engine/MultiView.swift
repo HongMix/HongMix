@@ -13,6 +13,8 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
     /// 2.9.6: ME 2 — ME 2 Program large (top left), ME 2 Preview and ME 1 Program on the right, 3 inputs below.
     /// Listed only while ME 2 is on (`available(me2:)`); an older build reads it as `.bigTop`.
     case me2
+    /// 3.0.8: Replay — deck A and B large, CAM 1–4 small, a black border above and below. Older builds read it as `.bigTop`.
+    case replay
 
     var id: String { rawValue }
 
@@ -26,6 +28,7 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
         case .grid9: return "3×3"
         case .grid16: return "4×4"
         case .me2: return L("ME 2 PGM 크게 + PVW + ME 1")
+        case .replay: return L("리플레이: 덱 A·B 크게 + CAM 1–4")
         }
     }
 
@@ -37,7 +40,7 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
     /// Number of large cells (they come first in `rects`).
     var bigCount: Int {
         switch self {
-        case .bigTop, .bigBottom, .bigLeft, .bigRight: return 2
+        case .bigTop, .bigBottom, .bigLeft, .bigRight, .replay: return 2
         case .fourBig: return 4
         case .grid9, .grid16: return 0
         case .me2: return 1
@@ -75,6 +78,8 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
             return [CGRect(x: 0, y: 0, width: W * 2 / 3, height: H * 2 / 3)]
                 + grid(x: W * 2 / 3, y: 0, w: W / 3, h: H * 2 / 3, cols: 1, rows: 2)
                 + grid(x: 0, y: H * 2 / 3, w: W, h: H / 3, cols: 3, rows: 1)
+        case .replay:
+            return grid(x: 0, y: H / 8, w: W, h: H / 2, cols: 2, rows: 1) + grid(x: 0, y: H * 5 / 8, w: W, h: H / 4, cols: 4, rows: 1)
         }
     }
 
@@ -85,7 +90,13 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
         if self == .me2 {
             switch index { case 0: return .me2; case 1: return .me2Preview; case 2: return .program; default: return .auto }
         }
+        if self == .replay { return .empty }
         return index == 0 ? .preview : (index == 1 ? .program : .auto)
+    }
+
+    /// The Replay layout's cells are specials.
+    var defaultSpecials: [MultiViewSpecial?] {
+        self == .replay ? MultiViewSpecial.replayTargets.map { MultiViewSpecial(kind: .replay, target: $0) } : []
     }
 }
 
@@ -108,12 +119,14 @@ enum MultiViewSlot: Codable, Hashable {
 /// 2.8.7: a cell showing a scope or the audio meters instead of a picture. Saved apart from `slots` (where the
 /// cell is `.empty`), so an older HongMix reads the file and shows that cell empty instead of losing every cell.
 struct MultiViewSpecial: Codable, Hashable {
-    enum Kind: String, Codable { case scope, audio }
+    enum Kind: String, Codable { case scope, audio, replay }
     enum Scope: String, Codable, CaseIterable { case waveform, parade, vector, histogram }
     var kind: Kind
     var scope: Scope = .waveform
-    /// What the scope looks at: "program", "preview" or an input's UUID string.
+    /// What the scope looks at: "program", "preview" or an input's UUID string. Replay: one of `replayTargets`.
     var target = "program"
+    static let replayTargets = ["deckA", "deckB", "cam1", "cam2", "cam3", "cam4"]
+    static func replayName(_ t: String) -> String { t == "deckA" ? "REPLAY A" : t == "deckB" ? "REPLAY B" : "REPLAY CAM \(t.suffix(1))" }
 
     init(kind: Kind, scope: Scope = .waveform, target: String = "program") {
         self.kind = kind; self.scope = scope; self.target = target
@@ -192,7 +205,11 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
         self.id = id; self.name = name; self.layout = layout; self.slots = slots
         self.showLabels = showLabels; self.showTally = showTally; self.labels = labels; self.labelsBelow = labelsBelow
         self.simpleLabels = simpleLabels
+        if slots.isEmpty { specials = layout.defaultSpecials }
     }
+
+    /// Every cell as the layout has it.
+    mutating func resetCells() { slots = []; specials = layout.defaultSpecials; meterCells = [] }
 
     private enum K: String, CodingKey { case id, name, layout, slots, showLabels, showTally, labels, labelsBelow, simpleLabels, hiddenLabels, centerLabels, specials, meterCells }
 
@@ -288,7 +305,10 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
             return l.defaultSlot(i)
         }
         labels = Array(labels.prefix(l.cellCount))     // labels stay with their cell number, like the slots
-        specials = Array(specials.prefix(l.cellCount))
+        let was = oldLayout.defaultSpecials, new = l.defaultSpecials
+        specials = Array(specials.enumerated().map { i, s in was.indices.contains(i) && s == was[i] ? nil : s }.prefix(l.cellCount))
+        for i in new.indices where slots[i] == .empty && special(i) == nil && !(i < old.count && old[i] == .empty && oldLayout.defaultSlot(i) != .empty) { setSpecial(new[i], at: i) }
+        while let last = specials.last, last == nil { specials.removeLast() }
         meterCells.removeAll { $0 >= l.cellCount }
     }
 

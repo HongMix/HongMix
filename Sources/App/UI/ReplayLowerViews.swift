@@ -5,8 +5,7 @@ import AppKit
 // and sound choice, and beside them the clip list with IN and OUT of every clip. Sizes: ReplayLowerLayout.
 
 struct ReplayLowerArea: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var replay = ReplayEngine.shared
+    @ReplayDesk var replay
     @Binding var exportSelection: Set<UUID>
     @Binding var exportEvents: [ReplayEvent]
 
@@ -37,7 +36,7 @@ struct ReplayLowerArea: View {
         }
     }
 
-    private func input(_ k: Int) -> InputSource? { replay.settings.slots[k].flatMap { engine.input(withID: $0) } }
+    private func input(_ k: Int) -> ReplaySource? { replay.source(replay.settings.slots[k]) }
 
     private func sources(_ l: ReplayLowerLayout, _ used: [Int]) -> some View {
         let empty = (0..<ReplaySettings.maxCameras).filter { !used.contains($0) }
@@ -54,7 +53,8 @@ struct ReplayLowerArea: View {
             .frame(height: 16)
             HStack(alignment: .top, spacing: ReplayLowerLayout.gap) {
                 ForEach(used, id: \.self) { k in
-                    if let i = input(k) { ReplaySourceCard(slot: k, input: i, stacked: l.stackedMenus).frame(width: l.card) }
+                    if let i = replay.ownInput(k) { ReplaySourceCard(slot: k, watch: i, stacked: l.stackedMenus).frame(width: l.card) }
+                    else { ReplaySourceCard(slot: k, watch: ReplaySide.now, stacked: l.stackedMenus).frame(width: l.card) }
                 }
                 if used.isEmpty {
                     ForEach(empty, id: \.self) { k in ReplayEmptySlot(slot: k, big: true).frame(width: l.card).frame(maxHeight: 160) }
@@ -69,15 +69,14 @@ struct ReplayLowerArea: View {
 
 /// What a CAM slot can take as its picture.
 private struct ReplaySourceItems: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var replay = ReplayEngine.shared
+    @ReplayDesk var replay
     let slot: Int
     var body: some View {
         Button(L("없음 (녹화 안 함)")) { replay.setSource(slot, nil) }
         Divider()
-        ForEach(engine.inputs.filter { !($0 is ReplayInput) }) { i in
+        ForEach(replay.sources) { i in
             let other = replay.slot(of: i.id)
-            Button("\(engine.number(of: i)). \(i.name)" + (other != nil && other != slot ? "  (CAM \(other! + 1))" : "")) {
+            Button(i.title + (other != nil && other != slot ? "  (CAM \(other! + 1))" : "")) {
                 replay.setSource(slot, i.id)
             }
         }
@@ -106,25 +105,25 @@ private struct ReplayEmptySlot: View {
 }
 
 /// One used CAM: its live picture, big, the sound that is recorded with it, and both choices.
-struct ReplaySourceCard: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var replay = ReplayEngine.shared
+struct ReplaySourceCard<W: ObservableObject>: View {
+    @ReplayDesk var replay
     let slot: Int
-    @ObservedObject var input: InputSource
+    @ObservedObject var watch: W            // this Mac's input, or the main Mac's Replay
     let stacked: Bool
+    private var input: ReplaySource { replay.source(replay.settings.slots[slot]) ?? ReplaySource(id: UUID(), number: 0, name: "—") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ReplayLive { live in head(live.channels) }.frame(height: 22)
+            ReplayNow { live in head(live.channels) }.frame(height: 22)
             picture
             if stacked { VStack(spacing: 4) { sourceMenu; soundMenu } } else { HStack(spacing: 6) { sourceMenu; soundMenu } }
         }
         .padding(6)
         .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.12)))
-        .overlay(ReplayLive { live in RoundedRectangle(cornerRadius: 7).strokeBorder(edge(live.channels), lineWidth: 2) }.allowsHitTesting(false))
+        .overlay(ReplayNow { live in RoundedRectangle(cornerRadius: 7).strokeBorder(edge(live.channels), lineWidth: 2) }.allowsHitTesting(false))
     }
 
-    private func decks(_ ch: [ReplayChannelUI]) -> [Int] { (0..<2).filter { ch[$0].camera == slot } }
+    private func decks(_ ch: [ReplayChannelUI]) -> [Int] { (0..<2).filter { ch[$0].camera == slot && ch[$0].clip == nil } }
     private func edge(_ ch: [ReplayChannelUI]) -> Color { decks(ch).first.map { ReplayColors.deck[$0] } ?? Color(white: 0.22) }
 
     private func head(_ ch: [ReplayChannelUI]) -> some View {
@@ -143,19 +142,24 @@ struct ReplaySourceCard: View {
             Spacer(minLength: 0)
             if rec { Text("● REC").font(.system(size: 11, weight: .heavy)).foregroundColor(.red).fixedSize() }
         }
-        .help([input.video.size.map { "\($0.0)×\($0.1)" }, replay.settings.codecLabel].compactMap { $0 }.joined(separator: " · "))
+        .help([input.size, replay.settings.codecLabel].filter { !$0.isEmpty }.joined(separator: " · "))
     }
 
     private var picture: some View {
         ZStack(alignment: .bottomLeading) {
             Color.black
-            MonitorView(fps: 15) { [weak input] in input?.currentFrame() }
+            if replay.remote { ReplayRemoteCell(cell: .cam(slot), fps: 15) } else {
+                let own = replay.ownInput(slot)
+                MonitorView(fps: 15) { [weak own] in own?.currentFrame() }
+            }
             HStack(alignment: .bottom) {
                 TimelineView(.periodic(from: .now, by: 0.2)) { _ in
-                    Text(replay.recordTimecode()).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(.white)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.7)))
+                    ReplayOwnLabel(inRemote: replay.remote) {
+                        Text(replay.recordTimecode()).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(.white)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.7)))
+                    }
                 }
                 Spacer(minLength: 4)
                 TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
@@ -171,15 +175,15 @@ struct ReplaySourceCard: View {
         .aspectRatio(16 / 9, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .contentShape(Rectangle())
-        .onTapGesture { replay.setCamera(slot) }
+        .onTapGesture { replay.pressCamera(slot, on: nil) }
     }
 
     private var sourceMenu: some View {
         Menu { ReplaySourceItems(slot: slot) } label: {
-            face(AppLanguage.current == .en ? "Picture" : "화면", "\(engine.number(of: input)). \(input.name)", .white, warn: false)
+            face(AppLanguage.current == .en ? "Picture" : "화면", input.title, .white, warn: false)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .help("\(engine.number(of: input)). \(input.name)")
+        .help(input.title)
     }
 
     private func face(_ title: String, _ text: String, _ color: Color, warn: Bool) -> some View {
@@ -199,16 +203,13 @@ struct ReplaySourceCard: View {
 
     private var sound: ReplayCamSound {
         let s = replay.settings.sounds[slot]
-        if case .input(let u) = s, engine.input(withID: u) == nil { return .own }      // that input is gone
+        if case .input(let u) = s, replay.source(u) == nil { return .own }      // that input is gone
         return s
     }
 
     private func busName(_ b: Int) -> String { b == 0 ? "Master" : "Bus " + AudioBus.all[b] }
 
-    /// This bus carries a Replay input: its delayed sound would be recorded again.
-    private func loops(_ b: Int) -> Bool {
-        engine.inputs.contains { $0 is ReplayInput && AudioBus.mask($0.buses) & (1 << UInt8(b)) != 0 }
-    }
+    private func loops(_ b: Int) -> Bool { replay.loops(b) }
 
     private var soundMenu: some View {
         let s = sound
@@ -218,7 +219,7 @@ struct ReplaySourceCard: View {
         case .own: text = input.hasAudio ? (L("이 카메라 소리"), .white) : (L("카메라 소리 없음"), ReplayColors.clock)
         case .none: text = (L("소리 없이 녹화"), .secondary)
         case .bus(let b): text = (busName(b), .white); warn = loops(b)
-        case .input(let u): text = (engine.input(withID: u).map { "\(engine.number(of: $0)). \($0.name)" } ?? "—", .white)
+        case .input(let u): text = (replay.source(u)?.title ?? "—", .white)
         }
         return Menu { soundItems(s) } label: { face(L("소리"), text.0, text.1, warn: warn) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
@@ -229,8 +230,9 @@ struct ReplaySourceCard: View {
         item(L("이 카메라 소리 (기본)"), .own, now)
         Divider()
         Section(L("다른 입력의 소리")) {
-            ForEach(engine.inputs.filter { !($0 is ReplayInput) && $0.id != input.id && ($0.hasAudio || $0.kind == .audio || .input($0.id) == now) }) { i in
-                item("\(engine.number(of: i)). \(i.name)", .input(i.id), now)
+            let own = input.id
+            ForEach(replay.sources.filter { $0.id != own && ($0.hasAudio || $0.soundOnly || .input($0.id) == now) }) { i in
+                item(i.title, .input(i.id), now)
             }
         }
         Section(L("믹서")) {
@@ -242,7 +244,7 @@ struct ReplaySourceCard: View {
     }
 
     private func busList(_ now: ReplayCamSound) -> [Int] {
-        (1..<AudioMixer.busCount).filter { engine.visibleBuses.contains($0) || now == .bus($0) }
+        (1..<AudioMixer.busCount).filter { replay.buses.contains($0) || now == .bus($0) }
     }
 
     private func item(_ title: String, _ s: ReplayCamSound, _ now: ReplayCamSound) -> some View {
@@ -259,12 +261,12 @@ struct ReplaySourceCard: View {
     private var order: [String] = [], asked: Set<String> = []
     private static let most = 300                   // about 25 MB
 
-    static func key(_ frame: Int64, _ camera: Int) -> String { "\(ReplayEngine.shared.recordingNumber)/\(camera)/\(frame)" }
+    static func key(_ frame: Int64, _ camera: Int) -> String { (MacLink.shared.isRemote(.replay) ? "main/" : "") + "\(ReplaySide.now.desk.recordingNumber)/\(camera)/\(frame)" }
 
     func want(_ frame: Int64, camera: Int, tries: Int = 4) {
         let k = Self.key(frame, camera)
         guard images[k] == nil, asked.insert(k).inserted else { return }
-        ReplayEngine.shared.clipPicture(frame, camera: camera) { [weak self] img in
+        ReplaySide.now.desk.clipPicture(frame, camera: camera) { [weak self] img in
             guard let self else { return }
             if let img {
                 self.images[k] = img
@@ -296,13 +298,16 @@ private struct ReplayClipPicture: View {
 }
 
 struct ReplayClipBin: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var replay = ReplayEngine.shared
+    @ReplayDesk var replay
     let wide: Bool
     @Binding var exportSelection: Set<UUID>
     @Binding var exportEvents: [ReplayEvent]
     @ViewState private var editing: Edit?
+    @ObservedObject private var extra = ReplayExtraClips.shared
+    @ViewState private var from = From.all
+    private enum From: Hashable { case all, own, other }
     @ViewState private var air: Set<Int> = []       // numbers of the clips that go out now
+    @ViewState private var airOther: Set<UUID> = [] // the same for the other Mac's
     static var qcEdit = false                       // QC picture: the editor's content of the newest clip
 
     struct Edit: Equatable { var id: UUID; var at: ReplayClipEditor.Part }
@@ -312,7 +317,7 @@ struct ReplayClipBin: View {
             HStack(spacing: 8) {
                 Text(L("CLIP BIN")).font(.system(size: 12, weight: .bold)).fixedSize()
                     .help(L("더블클릭 = 리플레이 덱에 로드 · I / O = IN / OUT · Space = 재생 · 1–4 = 앵글"))
-                Text("\(replay.events.count)").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundColor(.secondary).fixedSize()
+                Text("\(replay.events.count + (others ? extra.rows.count : 0))").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundColor(.secondary).fixedSize()
                 if !exportSelection.isEmpty {
                     Button { exportEvents = replay.events.filter { exportSelection.contains($0.id) } } label: {
                         Label(Lf("선택한 클립 %@개 내보내기", "\(exportSelection.count)"), systemImage: "square.and.arrow.down")
@@ -330,21 +335,35 @@ struct ReplayClipBin: View {
                     }
                     .font(.caption).foregroundColor(.secondary)
                 }
+                if others {
+                    Picker("", selection: $from) {
+                        Text(L("전체")).tag(From.all)
+                        Text(L("이 맥")).tag(From.own)
+                        Text(extra.macName.isEmpty ? L("서브 맥") : String(extra.macName.prefix(20))).tag(From.other)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                }
             }
-            .frame(height: 16)
+            .frame(height: others ? 20 : 16)
             VStack(spacing: 0) {
                 header
                 Divider()
-                if replay.events.isEmpty {
+                if replay.events.isEmpty && !others {
                     Text(L("클립이 없습니다. SET IN과 SET OUT을 누르면 여기에 쌓입니다"))
                         .font(.system(size: 12)).foregroundColor(.secondary).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity).padding(12)
                 } else {
                     List(selection: $exportSelection) {
-                        ForEach(replay.events.reversed()) { e in
-                            row(e)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                                .listRowBackground(air.contains(e.number) ? Theme.live.opacity(0.42) : Color.clear)
+                        if others {
+                            ForEach(mixed) { m in
+                                switch m {
+                                case .own(let e): line(e)
+                                case .other(let x): ReplayExtraRow(clip: x, wide: wide, pic: pic, time: time, length: length, angles: angles, keys: keys, more: more)
+                                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowBackground(airOther.contains(x.id) ? Theme.live.opacity(0.42) : Color.clear).selectionDisabled()
+                                }
+                            }
+                        } else {
+                            ForEach(replay.events.reversed()) { line($0) }
                         }
                     }
                     .listStyle(.plain)
@@ -355,10 +374,30 @@ struct ReplayClipBin: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(white: 0.24), lineWidth: 1).allowsHitTesting(false))
         }
-        .background(ReplayLive { live in
+        .background(ReplayNow { live in
             let now = onAir(live.channels)
-            Color.clear.onChange(of: now, initial: true) { _, v in air = v }
+            let theirs = others ? Set((0..<2).compactMap { c in replay.delayAirTag(c) != nil ? live.channels[c].clip?.id : nil }) : []
+            Color.clear.onChange(of: now, initial: true) { _, v in air = v }.onChange(of: theirs, initial: true) { _, v in airOther = v }
         })
+    }
+
+    private func line(_ e: ReplayEvent) -> some View {
+        row(e)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowBackground(air.contains(e.number) ? Theme.live.opacity(0.42) : Color.clear)
+    }
+
+    /// The other Mac's clips stand in this Mac's list only.
+    private var others: Bool { !replay.remote && !extra.rows.isEmpty }
+    private enum Mixed: Identifiable {
+        case own(ReplayEvent), other(ReplayExtraClip)
+        var id: UUID { switch self { case .own(let e): return e.id; case .other(let x): return x.id } }
+    }
+    /// Newest first by the time of OUT.
+    private var mixed: [Mixed] {
+        let own: [(Date, Mixed)] = from == .other ? [] : replay.events.map { (ReplayEngine.shared.wallTime($0.outFrame) ?? .distantPast, .own($0)) }
+        let other: [(Date, Mixed)] = from == .own ? [] : extra.rows.map { ($0.made, .other($0)) }
+        return (own + other).sorted { $0.0 > $1.0 }.map(\.1)
     }
 
     /// Clips a deck shows on an output right now.
@@ -449,7 +488,7 @@ struct ReplayClipBin: View {
         .padding(.horizontal, 8)
         .frame(height: 52)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { replay.playEvent(e, channels: replay.clipChannel.map { [$0] }) }
+        .onTapGesture(count: 2) { replay.pressClip(e, on: replay.clipChannel.map { [$0] }) }
         .contextMenu { items(e) }
         .popover(isPresented: Binding(get: { editing?.id == e.id }, set: { if !$0, editing?.id == e.id { editing = nil } }), arrowEdge: .leading) {
             ReplayClipEditor(clip: e, start: editing?.at ?? .name) { editing = nil }
@@ -457,8 +496,8 @@ struct ReplayClipBin: View {
     }
 
     private func source(_ k: Int) -> String {
-        guard let id = replay.settings.slots[k], let i = engine.input(withID: id) else { return "CAM \(k + 1)" }
-        return "CAM \(k + 1) · \(engine.number(of: i)). \(i.name)"
+        guard let i = replay.source(replay.settings.slots[k]) else { return "CAM \(k + 1)" }
+        return "CAM \(k + 1) · \(i.title)"
     }
 
     private func point(_ e: ReplayEvent, _ part: ReplayClipEditor.Part, _ frame: Int64) -> some View {
@@ -486,7 +525,7 @@ struct ReplayClipBin: View {
 
     private func play(_ e: ReplayEvent, _ c: Int) -> some View {
         let off = replay.settings.delayMode[c]
-        return Button { replay.playEvent(e, channels: [c]) } label: {
+        return Button { replay.pressClip(e, on: [c]) } label: {
             Text(c == 0 ? "A" : "B").font(.system(size: 13, weight: .heavy)).frame(width: 28, height: 26).replayKey(ReplayKey.neutral)
         }
         .buttonStyle(.plain).disabled(off).opacity(off ? 0.35 : 1)
@@ -511,7 +550,7 @@ struct ReplayClipBin: View {
 /// Name, IN and OUT of one clip; nothing changes before Apply.
 struct ReplayClipEditor: View {
     enum Part: Hashable { case name, inPoint, outPoint }
-    @ObservedObject var replay = ReplayEngine.shared
+    @ReplayDesk var replay
     let clip: ReplayEvent
     let start: Part
     let close: () -> Void
@@ -563,6 +602,7 @@ struct ReplayClipEditor: View {
                 step(i, "−1s", -Int64(replay.frameRate.rounded())); step(i, "−1f", -1); step(i, "+1f", 1); step(i, "+1s", Int64(replay.frameRate.rounded()))
             }
             Button(L("선택한 덱의 위치로")) { put(i, replay.channelsUI[replay.selected.min() ?? 0].position) }
+                .disabled(replay.channelsUI[replay.selected.min() ?? 0].clip != nil)       // another Mac's clip has no place here
                 .controlSize(.small).help(L("덱에서 원하는 장면을 찾은 뒤 누릅니다"))
         }
         .frame(maxWidth: .infinity)
@@ -593,8 +633,94 @@ struct ReplayClipEditor: View {
 
     private func apply() {
         guard read(0), read(1) else { return }
-        if let why = replay.setEventPoints(clip.id, in: points[0], out: points[1]) { problem = why; return }
-        if name.trimmingCharacters(in: .whitespacesAndNewlines) != clip.name { replay.renameEvent(clip.id, name) }
-        close()
+        let id = clip.id, new = name.trimmingCharacters(in: .whitespacesAndNewlines) != clip.name ? name : nil
+        replay.setPoints(id, in: points[0], out: points[1]) { why in
+            if let why { problem = why; return }
+            if let new { replay.renameEvent(id, new) }
+            close()
+        }
+    }
+}
+
+/// A clip of the other Mac: its file is on the way, here, or stuck.
+private struct ReplayExtraRow: View {
+    @ReplayDesk var replay
+    @ObservedObject private var extra = ReplayExtraClips.shared
+    let clip: ReplayExtraClip
+    let wide: Bool
+    let pic: CGFloat, time: CGFloat, length: CGFloat, angles: CGFloat, keys: CGFloat, more: CGFloat
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ZStack {
+                Color.black
+                if let i = clip.picture { Image(decorative: i, scale: 1).resizable().aspectRatio(contentMode: .fit) }
+                else { Image(systemName: "film").foregroundColor(Color(white: 0.3)) }
+            }
+            .frame(width: pic, height: pic * 9 / 16).clipShape(RoundedRectangle(cornerRadius: 3))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(clip.name.isEmpty ? Lf("클립 %@", "\(clip.number)") : clip.name).font(.system(size: 13, weight: .bold)).lineLimit(1).truncationMode(.tail)
+                HStack(spacing: 5) {
+                    Text(extra.macName.isEmpty ? L("서브 맥") : extra.macName).foregroundColor(.white).padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Theme.accent))
+                    if wide { Text(String(format: "%04d", clip.number) + " · CAM \(clip.camera + 1)").foregroundColor(.secondary) } else { file }
+                }
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit()).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if wide {
+                tc(clip.inText).frame(width: time, alignment: .leading)
+                tc(clip.outText).frame(width: time, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: 2) { tc(clip.inText); tc(clip.outText) }.frame(width: time, alignment: .leading)
+            }
+            Text(String(format: "%.1fs", clip.seconds)).font(.system(size: 12, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: length, alignment: .leading)
+            if wide { file.font(.system(size: 11, weight: .semibold).monospacedDigit()).frame(width: angles, alignment: .leading) }
+            HStack(spacing: 4) { play(0); play(1) }.frame(width: keys, alignment: .leading)
+            Menu { items } label: { Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)).frame(width: more, height: 26).contentShape(Rectangle()) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        }
+        .padding(.horizontal, 8).frame(height: 52).contentShape(Rectangle())
+        .onTapGesture(count: 2) { if clip.playable, let c = replay.clipChannel { extra.act?(clip.id, .play(deck: c)) } }
+        .contextMenu { items }
+    }
+
+    private func tc(_ t: String) -> some View {
+        Text(t).font(.system(size: 12.5, weight: .bold, design: .monospaced)).foregroundColor(ReplayColors.clock).lineLimit(1).minimumScaleFactor(0.8)
+    }
+
+    @ViewBuilder private var file: some View {
+        switch clip.file {
+        case .coming(let p):
+            let p = p.isFinite ? min(1, max(0, p)) : 0
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Lf("받는 중 %@%%", "\(Int(p * 100))")).lineLimit(1).minimumScaleFactor(0.8)
+                if wide { ProgressView(value: p).progressViewStyle(.linear).controlSize(.mini) }
+            }
+        case .here(let what):
+            VStack(alignment: .leading, spacing: 1) {
+                Text("✓ " + L("받음")).foregroundColor(Color(red: 0.35, green: 0.85, blue: 0.5))
+                if wide { Text(what).font(.system(size: 10)).foregroundColor(.secondary) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7).help(what)
+        case .broken(let why):
+            Text(why).foregroundColor(.orange).lineLimit(wide ? 2 : 1).minimumScaleFactor(0.8).help(why)
+        }
+    }
+
+    private func play(_ c: Int) -> some View {
+        let off = !clip.playable || replay.settings.delayMode[c]
+        return Button { extra.act?(clip.id, .play(deck: c)) } label: {
+            Text(c == 0 ? "A" : "B").font(.system(size: 13, weight: .heavy)).frame(width: 28, height: 26).replayKey(ReplayKey.neutral)
+        }
+        .buttonStyle(.plain).disabled(off).opacity(off ? 0.35 : 1)
+        .help(!clip.playable ? L("파일을 다 받으면 켜집니다") : off ? L("이 채널은 딜레이 중이라 클립을 재생할 수 없습니다") : Lf("덱 %@에서 재생", c == 0 ? "A" : "B"))
+    }
+
+    @ViewBuilder private var items: some View {
+        Button(Lf("Video Cue %@의 'Replays' 목록 끝에 추가", "\(replay.settings.videoCuePlayer)")) { extra.act?(clip.id, .videoCue) }.disabled(!clip.playable)
+        Divider()
+        Button(L("클립 삭제"), role: .destructive) { extra.act?(clip.id, .delete) }
     }
 }

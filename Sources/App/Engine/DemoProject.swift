@@ -43,7 +43,7 @@ final class DemoSession {
 
     /// Why a demo can't start now (nil = it can).
     func blockReason(_ e: SwitcherEngine) -> String? {
-        if e.outputs.contains(where: { $0.running }) || e.remoteOutputs.contains(where: { $0.running })
+        if e.outputs.contains(where: { $0.running }) || e.remoteSends
             || e.multiCorderOn || ReplayEngine.shared.recording {
             return L("ON AIR 또는 녹화 중에는 체험을 시작할 수 없습니다. 송출과 녹화를 먼저 멈추세요.")
         }

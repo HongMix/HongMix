@@ -7,14 +7,33 @@ import CoreImage
 /// browser links. Keys (when not typing): Space start/pause · ← → slower/faster · ↑ one line back ·
 /// ↓ one line on · Page Up/Down block · B black. Esc leaves the text editor.
 struct PrompterWindow: View {
+    @ObservedObject private var link = MacLink.shared
+
+    var body: some View {
+        let remote = link.isRemote(.prompter)
+        VStack(spacing: 0) {
+            MacLinkBar(tool: .prompter, title: "Teleprompter")
+            PrompterContent(pr: remote ? PrompterMirror.shared.engine : .shared)
+                .id(remote)
+                .disabled(remote && !link.live(.prompter))
+                .opacity(remote && !link.live(.prompter) ? 0.5 : 1)
+        }
+    }
+}
+
+/// The window's content, for this Mac's prompter or the copy of the main Mac's.
+private struct PrompterContent: View {
     @Environment(SwitcherEngine.self) var engine
-    @ObservedObject private var pr = PrompterEngine.shared
+    @ObservedObject var pr: PrompterEngine
+    @ViewState private var applying = false
+    @ViewState private var conflicts: [PrompterConflict] = []
     @ViewState private var draft = PrompterScript()
     @ViewState private var base = PrompterScript()
     @ViewState private var selected: UUID? = nil
     @ViewState private var pasting = false
     @ViewState private var pasteText = ""
     @ViewState private var tab = 0
+    @ViewState private var owner = 0
 
     private var dirty: Bool { draft != pr.script }
 
@@ -29,7 +48,7 @@ struct PrompterWindow: View {
             VStack(spacing: 8) {
               HStack(alignment: .top, spacing: 10) {
                VStack(spacing: 6) {
-                PrompterPreview()
+                PrompterPreview(pr: pr)
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
                     .overlay(alignment: .topTrailing) {
                         if pr.playback.black { Text(L("출력 블랙")).font(.caption.bold()).padding(4).background(Color.red).padding(6) }
@@ -42,23 +61,32 @@ struct PrompterWindow: View {
                     Toggle(L("반전해서 보기"), isOn: $pr.previewMirrored).font(.caption).controlSize(.small)
                         .help(L("출력과 똑같이 반전된 모습으로 봅니다 (유리 정렬용)"))
                 }
-                PrompterScrubber()
-                PrompterTransport(big: true)
+                PrompterScrubber(pr: pr)
+                PrompterTransport(pr: pr, big: true)
                }
-                PrompterSpeedLever().frame(width: 116)
+                PrompterSpeedLever(pr: pr).frame(width: 116)
               }
               .frame(maxHeight: 560)
                 Picker("", selection: $tab) {
                     Text(L("표시 프로필")).tag(0)
                     Text(L("네트워크")).tag(1)
                 }.pickerStyle(.segmented).labelsHidden()
-                ScrollView { if tab == 0 { PrompterProfiles() } else { PrompterNetwork() } }
+                ScrollView { if tab == 0 { PrompterProfiles(pr: pr) } else { PrompterNetwork(pr: pr) } }
             }
             .padding(10)
             .frame(minWidth: 520)
         }
-        .background(PrompterKeys())
-        .onAppear { draft = pr.script; base = pr.script; selected = selected ?? pr.script.blocks.first?.id }
+        .background(PrompterKeys(pr: pr))
+        .onAppear {
+            owner = pr.owner
+            // switched to the other Mac and back: the unapplied text is still there
+            if let s = pr.stash, MacLink.shared.hasMain, s.draft != s.base {
+                draft = s.draft; base = s.base; selected = s.selected
+            } else {
+                draft = pr.script; base = pr.script; selected = selected ?? pr.script.blocks.first?.id
+            }
+        }
+        .onDisappear { if pr.owner == owner { pr.stash = PrompterStash(draft: draft, base: base, selected: selected) } }
         .onChange(of: pr.version) { _, _ in
             // a project opened or the script was applied elsewhere: follow it unless there are unapplied edits
             // (then `base` stays where the draft started, so Apply can merge the other change in)
@@ -140,22 +168,88 @@ struct PrompterWindow: View {
                     .help(L("[ ] 안의 줄은 색이 있는 제목이 됩니다 (예: [Instart Video (2:31)]). 블록 끝에 추가됩니다."))
                 }
             }
+            if let e = pr.linkError {
+                Text(e).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                    .onTapGesture { pr.linkError = nil }
+            }
             HStack {
                 if dirty {
                     Label(L("적용하지 않은 변경"), systemImage: "pencil.circle").foregroundColor(.orange).font(.caption)
                 }
                 Spacer()
                 Button(L("되돌리기")) { draft = pr.script; base = pr.script }.disabled(!dirty)
-                Button(L("적용")) {
-                    // merged: a block fixed from the browser meanwhile is kept
-                    let m = PrompterScript.merge(draft: draft, base: base, current: pr.script)
-                    pr.apply(m); draft = m; base = m
-                }
-                    .keyboardShortcut(.return, modifiers: .command).disabled(!dirty)
+                Button(L("적용")) { apply() }
+                    .keyboardShortcut(.return, modifiers: .command).disabled(!dirty || applying)
                     .help(L("변경을 프롬프터에 적용합니다 (⌘↩). 지금 읽는 줄은 제자리에 있습니다."))
             }
         }
         .padding(10)
+        .sheet(isPresented: Binding(get: { !conflicts.isEmpty }, set: { if !$0 { conflicts = [] } })) { conflictSheet }
+    }
+
+    private func apply() {
+        guard pr.isMirror else {
+            // merged: a block fixed from the browser or the sub Mac meanwhile is kept; the same block changed on both sides is asked about
+            // while Mac Link is in use, else this window's text wins, as before 3.0.8
+            let both = MacLink.shared.role == .off ? [] : PrompterScript.conflicts(draft: draft, base: base, current: pr.script)
+            guard both.isEmpty else { conflicts = both; return }
+            let m = PrompterScript.merge(draft: draft, base: base, current: pr.script)
+            pr.apply(m); draft = m; base = m
+            return
+        }
+        applying = true
+        let sent = draft
+        PrompterMirror.shared.apply(draft: sent, base: base) { out in
+            applying = false
+            guard let out else { return }
+            if !out.conflicts.isEmpty { conflicts = out.conflicts }
+            else if let s = out.script {
+                // typed on while it was on its way: that text stays, not yet applied
+                if draft == sent { draft = s; base = s } else { base = sent }
+            }
+        }
+    }
+
+    /// Somebody else (the main Mac; here: the sub Mac or a browser) changed a block this operator changed too: both
+    /// texts, the operator says which.
+    @ViewBuilder private var conflictSheet: some View {
+        if let c = conflicts.first {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(pr.isMirror ? L("메인 맥에서도 이 블록이 바뀌었습니다") : L("다른 곳에서도 이 블록이 바뀌었습니다")).font(.headline)
+                HStack(alignment: .top, spacing: 10) {
+                    conflictSide(L("내 글"), c.mine)
+                    conflictSide(pr.isMirror ? L("메인 맥 글") : L("다른 곳의 글"), c.theirs)
+                }
+                HStack {
+                    Button(L("취소")) { conflicts = [] }.keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button(pr.isMirror ? L("메인 맥 글로") : L("다른 곳의 글로")) { resolve(c, .theirs) }
+                    Button(L("둘 다 남기기")) { resolve(c, .both) }
+                    Button(L("내 글로")) { resolve(c, .mine) }
+                }
+            }
+            .padding(14)
+            .frame(width: 680)
+        }
+    }
+
+    private func conflictSide(_ title: String, _ b: PrompterBlock?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.bold())
+            Text(b?.name ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            ScrollView {
+                Text(b?.text ?? L("(삭제됨)")).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(6)
+            }
+            .frame(height: 240)
+            .background(Color.black.opacity(0.25))
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func resolve(_ c: PrompterConflict, _ choice: PrompterScript.Choice) {
+        PrompterScript.resolve(c, choice, draft: &draft, base: &base, mineSuffix: " (" + L("내 글") + ")")
+        conflicts.removeFirst()
+        if conflicts.isEmpty { apply() }
     }
 
     private var pasteSheet: some View {
@@ -179,7 +273,7 @@ struct PrompterWindow: View {
 /// Start/Pause, Black, one line back, previous/next block; a live speed bar (drag = the speed changes while
 /// reading) and a position bar through the whole script with its blocks (drag = scrub to a place).
 struct PrompterTransport: View {
-    @ObservedObject private var pr = PrompterEngine.shared
+    @ObservedObject var pr = PrompterEngine.shared
     var big = false
 
     var body: some View {
@@ -205,7 +299,7 @@ struct PrompterTransport: View {
 /// Live speed: a wide vertical lever in the hardware look of the faders. Up = faster; drag the cap (it moves
 /// from where it is, no jump), double-click = 140 wpm. The words per minute show above it.
 struct PrompterSpeedLever: View {
-    @ObservedObject private var pr = PrompterEngine.shared
+    @ObservedObject var pr = PrompterEngine.shared
     var compact = false
     @ViewState private var start: Double? = nil
     private static let marks: [Double] = [60, 100, 140, 200, 260, 330, 400]
@@ -272,7 +366,7 @@ struct PrompterSpeedLever: View {
 
 /// The whole script as a bar: blocks as segments, the reading place as the knob; drag to scrub.
 struct PrompterScrubber: View {
-    @ObservedObject private var pr = PrompterEngine.shared
+    @ObservedObject var pr = PrompterEngine.shared
 
     var body: some View {
         let s = pr.script
@@ -318,10 +412,12 @@ struct PrompterScrubber: View {
 /// The large straight operator view: same place as every output, names of the blocks, the reading line.
 /// Mouse wheel / trackpad scroll it by hand.
 struct PrompterPreview: NSViewRepresentable {
-    func makeNSView(context: Context) -> PreviewView { PreviewView() }
-    func updateNSView(_ v: PreviewView, context: Context) {}
+    var pr = PrompterEngine.shared
+    func makeNSView(context: Context) -> PreviewView { let v = PreviewView(); v.pr = pr; return v }
+    func updateNSView(_ v: PreviewView, context: Context) { v.pr = pr }
 
     final class PreviewView: NSView {
+        var pr = PrompterEngine.shared
         private var timer: Timer?
         private var layout: PrompterLayout?
         private var layoutKey = ""
@@ -344,7 +440,7 @@ struct PrompterPreview: NSViewRepresentable {
 
         /// The chosen profile as the output draws it; mirroring only when asked (the operator reads along).
         private func look() -> PrompterProfile {
-            let e = PrompterEngine.shared
+            let e = pr
             var p = e.profile(e.previewProfile)
             if !e.previewMirrored { p.mirrorH = false; p.mirrorV = false }
             return p
@@ -360,46 +456,50 @@ struct PrompterPreview: NSViewRepresentable {
         }
 
         private func refresh() {
-            let s = PrompterEngine.shared.snapshot()
+            let s = pr.snapshot()
             let p = look()
             let l = currentLayout(s, p)
-            let pos = s.playback.pos(s.script, at: CACurrentMediaTime())
+            let pos = s.playback.pos(s.script, at: pr.now)
             let key = "\(layoutKey)|\(Int(l.y(pos) * 2))|\(s.playback.black)|\(p.mirrorH)\(p.mirrorV)|\(Int(bounds.width))"
             if key != lastKey { lastKey = key; needsDisplay = true }
-            PrompterEngine.shared.lineChars = l.lineChars(at: pos)
+            pr.lineChars = l.lineChars(at: pos)
         }
 
         override func draw(_ dirtyRect: NSRect) {
             guard let ctx = NSGraphicsContext.current?.cgContext, bounds.width > 10 else { return }
-            let s = PrompterEngine.shared.snapshot()
+            let s = pr.snapshot()
             let p = look()
             let l = currentLayout(s, p)
             ctx.saveGState()
             ctx.scaleBy(x: bounds.width / Self.W, y: bounds.height / Self.H)
             PrompterPainter.paint(ctx, W: Self.W, H: Self.H, profile: p, layout: l,
-                                  at: s.playback.pos(s.script, at: CACurrentMediaTime()), black: s.playback.black, operatorView: true,
+                                  at: s.playback.pos(s.script, at: pr.now), black: s.playback.black, operatorView: true,
                                   labels: (L("왼쪽"), L("오른쪽")))
             ctx.restoreGState()
         }
 
         override func scrollWheel(with e: NSEvent) {
-            let s = PrompterEngine.shared.snapshot()
+            let s = pr.snapshot()
             let l = currentLayout(s, look())
             let k = Self.H / max(1, bounds.height)          // view points → output pixels
             let dy = (e.hasPreciseScrollingDeltas ? e.scrollingDeltaY * k : e.scrollingDeltaY * l.advance) * (look().mirrorV ? -1 : 1)
-            let e2 = PrompterEngine.shared
-            if let to = l.pos(atY: l.y(e2.pos()) - dy) { e2.move(to: to) }
+            let at = pr.pos()
+            guard let to = l.pos(atY: l.y(at) - dy) else { return }
+            // the main Mac's place arrives a moment later: send the distance, so wheel steps add up
+            if pr.isMirror { pr.scroll(chars: s.script.global(to) - s.script.global(at)) } else { pr.move(to: to) }
         }
     }
 }
 
 /// Keys while the Teleprompter window is in front and no text field is being typed in.
 private struct PrompterKeys: NSViewRepresentable {
-    func makeNSView(context: Context) -> KeyView { let v = KeyView(); v.tool = context.environment.viewerTool; return v }
-    func updateNSView(_ v: KeyView, context: Context) { v.tool = context.environment.viewerTool }
+    var pr: PrompterEngine
+    func makeNSView(context: Context) -> KeyView { let v = KeyView(); v.tool = context.environment.viewerTool; v.pr = pr; return v }
+    func updateNSView(_ v: KeyView, context: Context) { v.tool = context.environment.viewerTool; v.pr = pr }
 
     final class KeyView: NSView {
         var tool: ToolKind?
+        var pr = PrompterEngine.shared
         private var monitor: Any?
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -415,7 +515,7 @@ private struct PrompterKeys: NSViewRepresentable {
                 if !ev.modifierFlags.intersection([.command, .control, .option]).isEmpty { return ev }
                 if !ToolKeys.shared.allows(self.tool) { return ev }     // ToolViewer: another tool was clicked last
                 if ShortcutManager.shared.claim(ev) != nil { return ev }     // the operator's shortcut
-                let e = PrompterEngine.shared
+                let e = self.pr
                 switch ev.keyCode {
                 case 49: e.toggle()                 // space
                 case 123: e.slower()                // ←
@@ -442,7 +542,7 @@ private struct PrompterKeys: NSViewRepresentable {
 /// become a native input.
 private struct PrompterProfiles: View {
     @Environment(SwitcherEngine.self) var engine
-    @ObservedObject private var pr = PrompterEngine.shared
+    @ObservedObject var pr: PrompterEngine
     @ViewState private var fine = false
     private var chosen: UUID? { pr.previewProfile }
 
@@ -507,13 +607,13 @@ private struct PrompterProfiles: View {
                 }.padding(4)
             }
             GroupBox(L("색과 표시")) {
-                HStack(spacing: 14) {
-                    ColorPicker(L("글자"), selection: color(b.fg), supportsOpacity: false)
-                    ColorPicker(L("배경"), selection: color(b.bg), supportsOpacity: false)
-                    ColorPicker(L("제목"), selection: color(b.cueColor), supportsOpacity: false)
+                HStack(spacing: 10) {
+                    ColorPicker(L("글자"), selection: color(b.fg), supportsOpacity: false).fixedSize()
+                    ColorPicker(L("배경"), selection: color(b.bg), supportsOpacity: false).fixedSize()
+                    ColorPicker(L("제목"), selection: color(b.cueColor), supportsOpacity: false).fixedSize()
                         .help(L("[ ] 안의 줄 (예: [Instart Video (2:31)])"))
-                    Toggle(L("읽기 줄"), isOn: b.showLine)
-                    Toggle(L("옆 표시"), isOn: b.showMarks)
+                    Toggle(L("읽기 줄"), isOn: b.showLine).fixedSize()
+                    Toggle(L("옆 표시"), isOn: b.showMarks).fixedSize()
                     Spacer()
                 }.padding(4)
             }
@@ -528,12 +628,15 @@ private struct PrompterProfiles: View {
                 .help(L("브라우저 보기는 이 비율의 화면으로 표시됩니다 (나머지는 검게). 그래서 브라우저에도 화면과 같은 줄이 보입니다."))
                 Spacer()
             }
-            PrompterLinkRow(title: L("보기 링크 (읽기 전용)"), link: PrompterRemote.viewLink(p))
+            PrompterLinkRow(title: L("보기 링크 (읽기 전용)"),
+                            link: pr.isMirror ? "\(pr.net.base)/prompter/view/\(p.id.uuidString.lowercased())?key=\(pr.net.token)" : PrompterRemote.viewLink(p),
+                            enabled: pr.isMirror ? pr.net.on : PrompterRemote.enabled)
         }
         .padding(.vertical, 4)
     }
 
     private func addInput(_ p: PrompterProfile) {
+        if pr.isMirror { PrompterMirror.shared.addInput(p.id); return }
         var c = InputConfig(kind: .prompter, name: "Teleprompter · \(p.name)")
         c.prompterProfile = p.id
         engine.addInput(c)
@@ -551,23 +654,29 @@ private struct PrompterProfiles: View {
 /// Network: on/off, the control link with its PIN, taking the control back.
 private struct PrompterNetwork: View {
     @Environment(SwitcherEngine.self) var engine
-    @ObservedObject private var pr = PrompterEngine.shared
-    @ViewState private var on = PrompterRemote.enabled
+    @ObservedObject var pr: PrompterEngine
+    @ViewState private var localOn = PrompterRemote.enabled
     @ViewState private var remoteOn = APIAccess.enabled
 
     var body: some View {
+        let on = pr.isMirror ? pr.net.on : localOn
         VStack(alignment: .leading, spacing: 10) {
             Toggle(L("브라우저에서 보기 / 제어 허용"), isOn: Binding(get: { on }, set: {
-                on = $0; UserDefaults.standard.set($0, forKey: PrompterRemote.enabledKey)
+                if pr.isMirror { pr.setNetwork($0); return }
+                localOn = $0; UserDefaults.standard.set($0, forKey: PrompterRemote.enabledKey)
                 if !$0 { pr.takeOver() }
             }))
-            if on && !remoteOn {
+            if on && !(pr.isMirror ? pr.net.serverOn : remoteOn) {
                 Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
-                Button(L("원격 제어 켜기")) { APIAccess.enableForLinks(); engine.applyRemoteControl(); remoteOn = APIAccess.enabled }
+                Button(L("원격 제어 켜기")) {
+                    if pr.isMirror { pr.enableServer(); return }
+                    APIAccess.enableForLinks(); engine.applyRemoteControl(); remoteOn = APIAccess.enabled
+                }
                 LinkButtonNote()
             }
             if on {
-                PrompterLinkRow(title: L("제어 링크 (PIN 필요)"), link: PrompterRemote.controlLink)
+                PrompterLinkRow(title: L("제어 링크 (PIN 필요)"),
+                                link: pr.isMirror ? pr.net.base + "/prompter/control" : PrompterRemote.controlLink, enabled: on)
                 HStack(spacing: 12) {
                     Text("PIN").foregroundColor(.secondary)
                     Text(PrompterPairing.shown(pr.pin)).font(.system(size: 26, weight: .bold, design: .monospaced))
@@ -578,7 +687,7 @@ private struct PrompterNetwork: View {
                 }
                 Text(L("보기 링크는 표시 프로필 탭에 있습니다. 보기 링크로는 제어할 수 없습니다. 한 번에 한 브라우저만 제어합니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Button(L("새 보기 링크")) { PrompterRemote.newToken() }.help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
+                Button(L("새 보기 링크")) { if pr.isMirror { pr.newViewLink() } else { PrompterRemote.newToken() } }.help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
             }
         }
         .padding(.vertical, 4)
@@ -589,12 +698,13 @@ private struct PrompterNetwork: View {
 private struct PrompterLinkRow: View {
     let title: String
     let link: String
+    let enabled: Bool
     @ViewState private var qr = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
-            if !PrompterRemote.enabled {
+            if !enabled {
                 Text(L("네트워크 탭에서 브라우저 접근을 켜면 링크가 작동합니다.")).font(.caption).foregroundColor(.orange)
             }
             Text(link).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)

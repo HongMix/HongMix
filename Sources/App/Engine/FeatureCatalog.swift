@@ -93,6 +93,8 @@ final class FeatureCenter: ObservableObject {
                     caption: L("카메라끼리 색 맞추기")),
             Feature(id: "replay", title: "Replay", icon: "gobackward", group: .camera, kind: .tool, window: "replay", module: .replay,
                     caption: L("즉시 다시 보기·하이라이트")),
+            Feature(id: "clipstudio", title: "Clip Studio", icon: "film.stack", group: .camera, kind: .tool, window: "clipstudio",
+                    caption: L("녹화 중에 되감아 보고 마커·클립 내보내기")),
             // graphics & running the show
             Feature(id: "titledesk", title: L("H 타이틀 데스크"), icon: "textformat", group: .graphics, kind: .tool, window: "titledesk",
                     caption: L("자막·타이틀을 한곳에서")),
@@ -102,6 +104,8 @@ final class FeatureCenter: ObservableObject {
                     caption: L("엑셀·CSV·웹 데이터를 자막에")),
             Feature(id: "prompter", title: "Teleprompter", icon: "text.alignleft", group: .graphics, kind: .tool, window: "prompter",
                     module: .prompter, caption: L("프롬프터 원고")),
+            Feature(id: "telestrator", title: "Telestrator", icon: "hand.draw", group: .graphics, kind: .tool, window: "telestrator",
+                    caption: L("발표자가 태블릿으로 영상에 그리기")),
             Feature(id: "talentcue", title: "Talent Cue", icon: "person.wave.2", group: .graphics, kind: .tool, window: "talentcue",
                     caption: L("출연자 화면에 큐·시간")),
             Feature(id: "videocue", title: "Video Cue", icon: "film.stack", group: .graphics, kind: .tool, window: "videocue",
@@ -127,6 +131,8 @@ final class FeatureCenter: ObservableObject {
                     caption: L("폰으로 쓰는 인터컴과 탈리")),
             Feature(id: "remotestudio", title: "Remote Studio", icon: "antenna.radiowaves.left.and.right", group: .devices, kind: .tool,
                     window: "remotestudio", caption: L("원격 스튜디오 연결")),
+            Feature(id: "maclink", title: L("맥 연결"), icon: "macbook.and.iphone", group: .devices, kind: .tool, window: "maclink",
+                    caption: L("맥 두 대를 핀 번호로 연결")),
             Feature(id: "auxmatrix", title: L("AUX 영상 매트릭스"), icon: "rectangle.split.3x3", group: .devices, kind: .tool, window: "auxmatrix",
                     caption: L("AUX 출력에 보낼 영상")),
             Feature(id: "toolsmenu", title: L("Tools 메뉴와 ToolViewer"), icon: "menubar.rectangle", group: .devices,
@@ -219,6 +225,8 @@ final class FeatureCenter: ObservableObject {
             if g.connected || !g.call.guests.isEmpty { return L("원격 게스트 통화 중") }
         case "intercom":
             if IntercomEngine.shared.running { return L("인터컴 사용 중") }
+        case "maclink":
+            if MainActor.assumeIsolated({ MacLink.shared.connected || !MacLink.shared.host.online.isEmpty }) { return L("맥 연결 사용 중") }
         case "me2":
             if let e, e.me2 != nil, !e.me2Usage().isEmpty { return L("ME 2를 송출·출력에 쓰는 중") }
         case "toolsmenu", "modules":    // turning these off hides busy tools

@@ -104,9 +104,17 @@ enum UISnapshots {
             return nil
         case "talent":
             return view(TalentDisplayView(cue: TalentCue.shared), size: NSSize(width: 1280, height: 720), to: path)
+        case "prompter":                        // the windows as HongMixApp opens them
+            return view(PrompterWindow().environment(engine), size: NSSize(width: 1200, height: 760), to: path)
+        case "audiomixer":
+            return view(AudioMixerWindow().environment(engine), size: NSSize(width: 520, height: 640), to: path)
         case "talentcue":
             return view(TalentCueWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 760), to: path)
+        case let n where n == "maclink" || n.hasPrefix("maclink:"):      // made up: "maclink:main", ":sub-on" … (MacLinkWindow.face); alone = what it is now
+            let k = String(n.dropFirst("maclink:".count)), face = k.isEmpty ? nil : MacLinkWindow.face(k)
+            if !k.isEmpty, face == nil { return "unknown state" }
+            return view(MacLinkWindow(made: face).environment(engine), size: MacLinkWindow.size, to: path)
         case "intercom", "intercom:small":      // 3.0.7; fill it first with TestIntercom demo:on
             let small = name.lowercased().hasSuffix("small")
             return view(IntercomWindow(forceSmall: small).environment(engine), size: small ? NSSize(width: 800, height: 120) : NSSize(width: 800, height: 680), to: path)
@@ -120,6 +128,14 @@ enum UISnapshots {
             if n != "replay" { d.set(n.hasPrefix("replaymonitor"), forKey: ReplayView.monitorTabKey) }
             let size = n.hasSuffix("min") ? ReplayView.delayMinSize : NSSize(width: 1640, height: 1100)
             return view(ReplayView().environment(engine).background(Color(white: 0.08)), size: size, to: path)
+        case "clipstudio":
+            return view(ClipStudioWindow().environment(engine), size: NSSize(width: 1180, height: 760), to: path)
+        case "clipstudio-edit":
+            return view(ClipStudioWindow(editKeys: true).environment(engine), size: NSSize(width: 1180, height: 760), to: path)
+        case "clipstudio-category":
+            return view(ClipStudioWindow().categoryEditor(new: false).environment(engine).background(Color(white: 0.16)), size: NSSize(width: 260, height: 220), to: path)
+        case "clipstudio:item":     // its "To Item…" popover
+            return view(ClipStudioWindow().itemPopover.environment(engine).background(Color(white: 0.16)), size: NSSize(width: 300, height: 320), to: path)
         case "datasources":     // Data window, first source selected
             return view(DataSourcesSheet(manager: engine.dataSources, select: engine.dataSources.sources.first?.id).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 820), to: path)
@@ -199,6 +215,8 @@ enum UISnapshots {
         case "macros:module":
             return view(MacroPanelModule(module: ModuleConfig(kind: .macros)).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 340, height: 300), to: path)
+        case "telestrator":
+            return view(TelestratorWindow().environment(engine), size: NSSize(width: 860, height: 620), to: path)
         case "videocue":
             return view(VideoCueWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 720), to: path)
@@ -750,6 +768,7 @@ enum UISnapshots {
         w.appearance = NSAppearance(named: .darkAqua)
         w.backgroundColor = NSColor(white: 0.11, alpha: 1)
         w.isReleasedWhenClosed = false
+        host.sizingOptions = []      // the size is set here: a tiny view that also sizes its window can go round until AppKit ends the app
         w.contentView = host
         host.frame = NSRect(origin: .zero, size: sz)
         w.orderFrontRegardless()

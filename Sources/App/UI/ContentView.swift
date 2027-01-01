@@ -327,22 +327,68 @@ struct AudioMixerWindow: View {
     @Environment(SwitcherEngine.self) var engine
     @ViewState private var sheet: SheetRequest? = nil
     @AppStorage("audioInputStripsCollapsed") private var collapsed = false
+    /// 3.0.8 Mac link: this window can operate the main Mac's mixer. The mixer in the main window is always this Mac's.
+    @ObservedObject private var link = MacLink.shared
+    @Environment(\.toolSnapshot) private var picture       // SnapshotView: must not undock the mixer of the main window
 
     var body: some View {
+        let remote = link.isRemote(.mixer)
         // 2.9.6: the share button sits in its own bar under the strips (it floated over the right strip's S/→/⚙)
         VStack(spacing: 0) {
-            AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $collapsed)
-            HStack { Spacer(); MixerLinkButton() }
-                .padding(.horizontal, 8).padding(.vertical, 4)
+            MacLinkBar(tool: .mixer, title: "Audio Mixer")
+            if remote {
+                MainMacMixer(mirror: .shared, trouble: link.trouble(.mixer), sheet: $sheet, collapsed: $collapsed)
+            } else {
+                AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $collapsed)
+                HStack { Spacer(); MixerLinkButton() }
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+            }
         }
             .frame(minWidth: 320, minHeight: 360)
             .background(BrushedMetal(base: Theme.window))
-            .onAppear { AudioMixerWindow.open += 1; engine.mixerVisible = false }
+            .onAppear { if picture { return }; AudioMixerWindow.open += 1; engine.mixerVisible = remote }
             .onDisappear {
+                if picture { return }
                 AudioMixerWindow.open -= 1
                 if AudioMixerWindow.open <= 0 { AudioMixerWindow.open = 0; engine.mixerVisible = true }
             }
-            .sheet(item: $sheet) { req in SheetRequestView(req: req, sheet: $sheet).environment(engine) }
+            .onChange(of: remote) { _, on in
+                sheet = nil                     // it belongs to the other Mac's input
+                if picture { return }
+                engine.mixerVisible = on        // the window shows another Mac: this Mac's mixer is docked again
+            }
+            .sheet(item: $sheet) { req in
+                SheetRequestView(req: req, sheet: $sheet).environment(engine)
+                    .environment(\.mixerMirror, req.editing is MixerMirrorInput ? MixerMirror.shared : nil)
+            }
+    }
+}
+
+/// The Audio Mixer window while it operates the main Mac: the same strips on MixerMirror. Without a connection the last state stays, dimmed.
+private struct MainMacMixer: View {
+    let mirror: MixerMirror
+    let trouble: String?
+    @Binding var sheet: SheetRequest?
+    @Binding var collapsed: Bool
+
+    var body: some View {
+        let on = trouble == nil && mirror.up
+        VStack(spacing: 0) {
+            if mirror.ready {
+                AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $collapsed)
+                    .environment(\.mixerMirror, mirror)
+                    .disabled(!on).opacity(on ? 1 : 0.45)
+            } else {
+                Spacer()
+                Text(trouble ?? L("메인 맥의 믹서를 불러오는 중…")).foregroundColor(.secondary)
+                    .multilineTextAlignment(.center).padding(.horizontal, 12)
+                Spacer()
+            }
+            if let p = mirror.problem {
+                Text(p).font(.system(size: 11)).foregroundColor(.orange).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6)
+            }
+        }
     }
 }
 
@@ -1225,6 +1271,7 @@ struct BottomBar: View {
                 Button("Camera Control (CCU)") { openTool("ccu") }
                 Button("Talent Cue") { openTool("talentcue") }
                 Button(L("인터컴")) { openTool("intercom") }
+                Button(L("맥 연결…")) { openTool("maclink") }
                 Button("Video Cue") { openTool("videocue") }
                 Button(L("H 타이틀 데스크")) { openTool("titledesk") }
                 Button("MultiLayouts") { openTool("multilayouts") }

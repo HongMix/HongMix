@@ -142,3 +142,15 @@ func Lf(_ template: String, _ args: String...) -> String {
 
 
 extension Notification.Name { static let hongMixLanguageChanged = Notification.Name("HongMixLanguageChanged") }
+
+extension Date {
+    /// The time as this Mac shows it (12 or 24 hours), with AM/PM in the app's language: macOS alone writes "오전" on a Korean Mac in the English app.
+    var appTime: String { appTime(in: nil) }
+    func appTime(in zone: TimeZone?) -> String {
+        let mac = Locale.autoupdatingCurrent; var c = Locale.Components(locale: mac); c.hourCycle = mac.hourCycle
+        c.languageComponents = Locale.Language.Components(identifier: AppLanguage.current.rawValue)
+        var f = Date.FormatStyle(date: .omitted, time: .standard, locale: Locale(components: c))
+        if let zone { f.timeZone = zone }
+        return formatted(f)
+    }
+}

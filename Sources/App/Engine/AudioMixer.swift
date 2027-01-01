@@ -701,7 +701,7 @@ final class AudioMixer: ObservableObject {
             // Video Cue: its ring gets exactly one block right before each mix, so no cushion (no added delay)
             // 3.0.2: Replay hands over each frame's sound with its picture, plus a small reserve (ReplayEngine.sound):
             // the 120 ms capture cushion it got before put replay and Simple Delay sound ~130 ms behind the picture
-            let cushion = input.kind == .media ? fileInputCushion : input.kind == .videoCue || (input.kind == .replay && !ReplayEngine.qcTimerOnly) ? 0
+            let cushion = input.kind == .media || input.kind == .telestrator ? fileInputCushion : input.kind == .videoCue || (input.kind == .replay && !ReplayEngine.qcTimerOnly) ? 0
                 : input.kind == .browser ? Self.browserInputCushion : Self.liveInputCushion
             let sourceBuffer = ring.mixSnapshot
             if input.mixBufferGeneration != sourceBuffer.generation {
@@ -744,10 +744,10 @@ final class AudioMixer: ObservableObject {
                     // the pictures' clock runs only while they are held: also with the lip sync switched off
                     if stampAct != .old || want == 0 { want = Int(input.liveSync.hold * 48000) }
                 }
-                // 3.0.2: a network stream or NDI source without any sound had no pictures in reserve: when they arrived right at the render
+                // 3.0.2 (3.0.8 also OMT): a network stream, NDI or OMT source without any sound had no pictures in reserve: when they arrived right at the render
                 // tick, up to every third one was shown twice and the next one skipped. Two frames in reserve, from its first
                 // picture on: after 3 s, as at first, the picture stood for two frames, perhaps on air.
-                if on, !input.mixHeardSound, input.kind == .stream || input.kind == .ndi, LivePictureClock.enabled {
+                if on, !input.mixHeardSound, input.kind == .stream || input.kind == .ndi || input.kind == .omt, LivePictureClock.enabled {
                     if input.video.lastArrival > 0 { want = 2 * n }
                 }
                 if want != input.mixVideoDelayFrames {
@@ -1154,7 +1154,7 @@ final class AudioMixer: ObservableObject {
     private static func isLiveClocked(_ kind: InputKind) -> Bool {
         switch kind {
         case .camera, .stream, .ndi, .omt, .decklink, .screen, .browser, .videoCall, .audio: return true
-        case .media, .replay, .videoCue, .audioPlayer, .color, .image, .title, .photos, .pdfSlides, .virtualSet, .multiLayout, .clock, .prompter: return false
+        case .media, .replay, .videoCue, .audioPlayer, .color, .image, .title, .photos, .pdfSlides, .virtualSet, .multiLayout, .clock, .prompter, .telestrator: return false
         }
     }
 

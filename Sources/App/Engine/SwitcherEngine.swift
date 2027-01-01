@@ -264,10 +264,16 @@ final class SwitcherEngine {
         let was = (old.flatMap { input(withID: $0) } as? VideoCueInput)?.player
         let now = (programID.flatMap { input(withID: $0) } as? VideoCueInput)?.player
         if was !== now { was?.programChanged(onAir: false); now?.programChanged(onAir: true) }
+        // once the switch has settled: the next item waits on its first frame
+        if let was, was !== now { DispatchQueue.main.async { was.readyItem() } }
     }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
-    private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID); refreshTileTallies() } } }
+    private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID); refreshTileTallies(); videoCueOnPreview() } } }
+    private func videoCueOnPreview() {
+        guard let p = (previewID.flatMap { input(withID: $0) } as? VideoCueInput)?.player else { return }
+        DispatchQueue.main.async { p.readyItem() }
+    }
     /// Combine streams for non-view observers (MIDI tally, PTZ). Like @Published, they send the
     /// current value on subscribe.
     @ObservationIgnored let programIDSubject = CurrentValueSubject<UUID?, Never>(nil)
@@ -346,10 +352,14 @@ final class SwitcherEngine {
     }
     private(set) var layoutMixerVisible = BottomLayout.standard.mixer != nil
     /// User-made MultiViews (layout + what each cell shows). Never empty: the first one is `.multiview`.
+    /// 3.0.8 Mac link: drawn for a sub Mac, not in the project and in no list.
+    var macMultiView: MultiViewConfig? {
+        didSet { let mv = multiViews + (macMultiView.map { [$0] } ?? []); withState { $0.multiViews = mv } }
+    }
     var multiViews: [MultiViewConfig] = [.standard()] {
         didSet {
             if multiViews.isEmpty { multiViews = [.standard()] }   // didSet does not run again for this
-            let mv = multiViews
+            let mv = multiViews + (macMultiView.map { [$0] } ?? [])
             withState { $0.multiViews = mv }
             TalentFrames.shared.setActive(mv.contains { $0.resolvedSlots.contains(.talent) })
         }
@@ -430,7 +440,9 @@ final class SwitcherEngine {
     /// Same rule as setFormat: outputs that are running keep the scan they started with.
     func setInterlaced(_ on: Bool) -> Bool {
         if on == interlaced { return true }
-        if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
+        if (outputs + remoteOutputs).contains(where: { $0.running && !$0.macLink }) || multiCorderOn { return false }
+        let mac = pauseMacOutputs()
+        defer { mac.forEach { startOutput($0) } }
         interlaced = on
         SwitcherEngine.liveInterlaced = scanInterlaced
         return true
@@ -641,6 +653,10 @@ final class SwitcherEngine {
         GuestCallEngine.shared.engine = self
         IntercomEngine.shared.engine = self
         VideoCueEngine.inputs = { [weak self] in self?.inputs.compactMap { $0 as? VideoCueInput } ?? [] }
+        VideoCueEngine.offAir = { [weak self] p in
+            guard let self else { return false }
+            return !p.outputs.contains { self.goesOut($0.id) } && !self.transitioning && self.stingerActive == nil && (self.tbar <= 0 || self.tbar >= 1)
+        }
         VideoCueInbox.outputsLive = { [weak self] in self?.outputs.contains { $0.running } ?? false }
         VideoCueEngine.cueStarted = { [weak self] p, cue in self?.videoCueStarted(cue, player: p) }
         VideoCueEngine.cueEnded = { [weak self] p, cue, next in self?.videoCueEnded(cue, next: next, player: p) }
@@ -688,6 +704,7 @@ final class SwitcherEngine {
     func startEngine() {
         guard !running else { return }
         InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
+        MainActor.assumeIsolated { PrompterTalentLink.register(self) }     // Mac link: Teleprompter, Talent Cue
         // Talent Display video strip: the live Video Cue first, else a media file playing on Program
         TalentCue.nowPlaying = { [weak self] in
             for vc in VideoCueEngine.players { if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) } }
@@ -716,6 +733,10 @@ final class SwitcherEngine {
         uiMaxGap = 0
         uiStallMs = 0
         ReplayEngine.shared.engine = self
+        MainActor.assumeIsolated { ReplayMacHooks.join() }
+        MainActor.assumeIsolated { Telestrator.shared.engine = self }
+        MainActor.assumeIsolated { VideoCueHost.start(self) }    // before the link connects: a first state nobody takes is lost
+        MainActor.assumeIsolated { MacMedia.start(self) }        // 3.0.8 Mac link: pictures and clips
         AudioPlayerEngine.ensureInput = { [weak self] in
             guard let self, !self.inputs.contains(where: { $0.kind == .audioPlayer }) else { return }
             var c = InputConfig(kind: .audioPlayer, name: "Audio Player")
@@ -787,8 +808,10 @@ final class SwitcherEngine {
             apiStatus = L("원격 제어 꺼짐")
             return
         }
-        let httpOK = api.isRunning || api.start(port: 8088)
-        let tcpOK = tcpAPI.isRunning || tcpAPI.start(port: 8099)
+        // QC: a second test copy on the same Mac (Mac link tests) uses 8088 / 8099 + N
+        let second = Bundle.main.bundleIdentifier?.contains(".qc") == true ? UInt16(ProcessInfo.processInfo.environment["HONGMIX_QC_PORT_OFFSET"] ?? "") ?? 0 : 0
+        let httpOK = api.isRunning || api.start(port: 8088 + min(second, 100))
+        let tcpOK = tcpAPI.isRunning || tcpAPI.start(port: 8099 + min(second, 100))
         composeRemoteStatus(httpOK: httpOK, tcpOK: tcpOK)
     }
 
@@ -1062,7 +1085,7 @@ final class SwitcherEngine {
     /// are off and Output 2-4 set straight to an input.
     private func delayRoots(_ st: RenderState, set: Bool) -> [UUID] {
         var taken: [BusSource] = []
-        for o in outputs + remoteOutputs {
+        for o in outputs + remoteOutputs where !o.onlyLook {
             let s = o.config.source ?? ((2...4).contains(o.config.bus) ? st.busSources[o.config.bus - 2] : .program)
             if o.running { taken.append(s) } else if set, case .input = s { taken.append(s) }
         }
@@ -1097,7 +1120,7 @@ final class SwitcherEngine {
     func hasSource(_ s: BusSource) -> Bool {
         switch s {
         case .input(let id): return input(withID: id) != nil
-        case .multiviewID(let id): return multiViews.contains { $0.id == id }
+        case .multiviewID(let id): return multiViews.contains { $0.id == id } || macMultiView?.id == id
         default: return true
         }
     }
@@ -1147,6 +1170,8 @@ final class SwitcherEngine {
                 clockExtra.removeAll(keepingCapacity: true)
                 for _ in r.extra { clockExtra.append(p) }
                 o.pushAudio(p, extra: clockExtra, frames: got)
+            } else if let own = o.ownSound {
+                if let id = own, let p = audioMixer.iso(id) { o.pushAudio(p, frames: got) }
             } else if let id = r.minus, let p = audioMixer.minus(id) {
                 o.pushAudio(UnsafePointer(p), frames: got)
             } else if r.extra.isEmpty {
@@ -1181,7 +1206,9 @@ final class SwitcherEngine {
     @discardableResult
     func setFormat(_ f: VideoFormat) -> Bool {
         if f == format { return true }
-        if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
+        if (outputs + remoteOutputs).contains(where: { $0.running && !$0.macLink }) || multiCorderOn { return false }
+        let mac = pauseMacOutputs()
+        defer { mac.forEach { startOutput($0) } }
         stopRenderLoop()
         format = f
         // 2.8.10: a format without an interlaced variant (e.g. 25) clears the scan, so coming back to 50 later
@@ -1204,14 +1231,15 @@ final class SwitcherEngine {
 
     // MARK: Inputs
 
-    func addInput(_ config: InputConfig) {
+    /// takesBus false: the input is never put on an empty Program / Preview (Clip Studio items).
+    func addInput(_ config: InputConfig, takesBus: Bool = true) {
         let input = InputSource.make(config)
         inputs.append(input)
         watch(input.id, input.objectWillChange)
         syncRenderLists()
         input.start()
         linkVirtualInputs()
-        if input.neverOnAir {
+        if input.neverOnAir || !takesBus {
             // a clock for the MultiView: never put on Program / Preview by itself
         } else if programID == nil {
             withState { $0.mes[0].programID = input.id }
@@ -1493,7 +1521,7 @@ final class SwitcherEngine {
     /// Main thread: what the running outputs (Remote Studio too), the full screen output and the displays take directly.
     private func takenSources() -> [BusSource] {
         var taken: [BusSource] = []
-        for o in outputs + remoteOutputs where o.running {
+        for o in outputs + remoteOutputs where o.running && !o.onlyLook {
             if let s = o.config.source { taken.append(s) }
             else if (2...4).contains(o.config.bus) { taken.append(busSources[o.config.bus - 2]) }
         }
@@ -2809,7 +2837,7 @@ final class SwitcherEngine {
     func addOutput(_ config: OutputConfig) {
         var config = config
         // NDI / OMT: one sender per name, so a new output gets a free one ("HongMix Program 2" …)
-        if config.hasNetName, outputs.contains(where: { $0.config.kind == config.kind && $0.config.netName == config.netName }) {
+        if config.hasNetName, outputs.contains(where: { $0.config.kind == config.kind && $0.config.sentName == config.sentName }) {
             config.netName = freeNetName(config.netName, kind: config.kind)
         }
         let o = OutputChannel(config: config)
@@ -2818,12 +2846,19 @@ final class SwitcherEngine {
         syncRenderLists()
     }
 
-    func addRemoteOutput(_ config: OutputConfig) -> OutputChannel {
-        let o = OutputChannel(config: config)
-        o.keepsPreview = true
+    func addRemoteOutput(_ config: OutputConfig, ownSound: UUID?? = nil, macLink: Bool = false) -> OutputChannel {
+        let o = OutputChannel(config: config, ownSound: ownSound, macLink: macLink)
+        o.keepsPreview = !macLink
         remoteOutputs.append(o)
         syncRenderLists()
         return o
+    }
+
+    /// The Mac link's outputs step aside for a new format; the caller starts them again.
+    private func pauseMacOutputs() -> [OutputChannel] {
+        let mac = remoteOutputs.filter { $0.macLink && $0.running }
+        mac.forEach { stopOutput($0) }
+        return mac
     }
 
     func removeRemoteOutput(_ o: OutputChannel) {
@@ -2871,7 +2906,7 @@ final class SwitcherEngine {
     /// NDI allows one sender per name: a second output with the same NDI name can't start.
     func ndiNameClash(_ o: OutputChannel) -> String? {
         guard o.config.hasNetName,
-              let other = outputs.first(where: { $0 !== o && $0.running && $0.config.kind == o.config.kind && $0.config.netName == o.config.netName })
+              let other = outputs.first(where: { $0 !== o && $0.running && $0.config.kind == o.config.kind && $0.config.sentName == o.config.sentName })
         else { return nil }
         return Lf(o.config.kind == .omt ? "OMT 이름 '%@'은(는) '%@' 출력이 이미 쓰고 있습니다. 다른 이름을 고르세요"
                                         : "NDI 이름 '%@'은(는) '%@' 출력이 이미 쓰고 있습니다. 다른 이름을 고르세요",
@@ -2880,11 +2915,11 @@ final class SwitcherEngine {
 
     /// "HongMix Program", then "HongMix Program 2", 3 …: the first NDI / OMT name no output of that kind uses yet.
     func freeNetName(_ base: String, kind: OutputKind) -> String {
-        let used = Set(outputs.filter { $0.config.kind == kind }.map(\.config.netName))
-        if !used.contains(base) { return base }
+        let used = Set(outputs.filter { $0.config.kind == kind }.map(\.config.sentName))
+        if !used.contains(OutputConfig.sent(base, kind)) { return base }
         var n = 2
-        while used.contains("\(base) \(n)") { n += 1 }
-        return "\(base) \(n)"
+        while used.contains(OutputConfig.numbered(base, " \(n)", kind)) { n += 1 }
+        return OutputConfig.numbered(base, " \(n)", kind)
     }
 
     func anyRunning(kind: OutputKind) -> Bool {
@@ -4270,9 +4305,11 @@ final class SwitcherEngine {
         let frames = audioAccumulator / fmt.fpsNum
         audioAccumulator -= frames * fmt.fpsNum
         tickMarks.append(("tally", CACurrentMediaTime()))
+        if ins.contains(where: { $0.kind == .telestrator }) { TelePlayer.shared.tick() }      // only a signal: it draws on its own queue
         var delays = delayMap(ins, st)
         if delays != nil { noteDelays(&delays!, liveOuts, st) }
-        let replayAudioIDs = ReplayEngine.shared.tickAudioIDs().union(delays?.delayInputs ?? [])
+        var replayAudioIDs = ReplayEngine.shared.tickAudioIDs().union(delays?.delayInputs ?? [])
+        for o in liveOuts { if case .some(.some(let id)) = o.ownSound { replayAudioIDs.insert(id) } }
         let n: Int
         if ownAudioClock {
             // 2.9.5 audioOwnClock: the audio clock thread mixes (audioBlock); here only the newest state goes to
@@ -4307,7 +4344,7 @@ final class SwitcherEngine {
                                                sourceAudio: { id in taps.isoOut(id) }) { id in
                     replayFrames[id]
                 }
-            }
+            } else { ReplayEngine.shared.fileHook() }
             tickTaps = taps
         } else {
             let cueIns = ins.compactMap { $0 as? VideoCueInput }
@@ -4336,7 +4373,7 @@ final class SwitcherEngine {
                                                sourceAudio: { [audioMixer] id in audioMixer.iso(id) }) { id in
                     replayFrames[id]
                 }
-            }
+            } else { ReplayEngine.shared.fileHook() }
             fadeBusesToBlack(frames: n, me1: st.mes[0].ftb, me2: st.mes.count > 1 ? st.mes[1].ftb : 0,
                              me2Bus: me2Audio?.bus, master: st.master.ftb)
         }
@@ -4374,6 +4411,8 @@ final class SwitcherEngine {
                 for _ in r.extra { renderExtra.append(p) }
                 o.pushAudio(p, extra: renderExtra, frames: n)
                 renderExtra.removeAll(keepingCapacity: true)
+            } else if let own = o.ownSound {
+                if let id = own, let p = audioMixer.iso(id) { o.pushAudio(p, frames: n) }
             } else if let id = r.minus, let p = audioMixer.minus(id) {
                 o.pushAudio(UnsafePointer(p), frames: n)
             } else if r.extra.isEmpty {
@@ -4493,6 +4532,34 @@ final class SwitcherEngine {
             meterBar(x: x, bottom: bottom, w: w, h: h, level: lv.0)
             meterBar(x: x + w + 1, bottom: bottom, w: w, h: h, level: lv.1)
         }
+        // 3.0.8: Replay's decks and cameras with the time of day of their picture
+        var replayMarks: ReplayPictureMarks?
+        func replayCell(_ idx: Int, _ target: String, _ m: ReplayPictureMarks, _ r: CGRect) {
+            var t: TileSpec
+            var frame = m.head
+            if target.hasPrefix("deck") {
+                let c = target == "deckB" ? 1 : 0
+                t = TileSpec(buffer: ReplayEngine.shared.deckSlots[c].latest(), params: LayerParams(), rect: r)
+                t.borderColor = c == 0 ? red : (0.15, 0.39, 0.92)
+                t.label = ReplayCombined.deckLabel(c, m.decks[c])
+                frame = m.decks[c].frame
+            } else {
+                let k = max(0, min(3, (Int(target.suffix(1)) ?? 1) - 1))
+                t = fullTile(m.cams[k].flatMap { id in ins.first { $0.id == id } }, rect: r)
+                t.borderColor = gray
+                t.label = "CAM \(k + 1)" + (m.recording && m.cams[k] != nil ? "  ● REC" : "")
+                if m.cams[k] == nil { frame = -1 }
+            }
+            if let own = mv.customLabel(idx) { t.label = own }
+            t.labelBelow = below
+            t.labelCentered = mv.centerLabels
+            t.borderWidth = bw
+            if !mv.labelShown(idx) { t.label = nil }
+            tiles.append(t)
+            if frame >= 0, let at = ReplayEngine.shared.wallTime(frame) {
+                tiles += ReplayCombined.shared.clock(ReplayClock.day(at, fps: ReplayEngine.shared.frameRate), in: r, inset: CGFloat(bw) + 4)
+            }
+        }
         for (idx, cell) in rects.enumerated() {
             var t: TileSpec
             let r = below ? MultiViewConfig.labelBelowRects(cell: cell, labelHeight: labelH).picture : cell
@@ -4517,6 +4584,11 @@ final class SwitcherEngine {
                 case .audio:
                     t = TileSpec(buffer: ex.audioPanel(engine: self), params: LayerParams(), rect: r)
                     t.label = "AUDIO"
+                case .replay:
+                    let m = replayMarks ?? ReplayEngine.shared.pictureMarks(drawn: true)
+                    replayMarks = m
+                    replayCell(idx, sp.target, m, r)
+                    continue
                 }
                 t.borderColor = gray
                 if let own = mv.customLabel(idx) { t.label = own }
@@ -4589,6 +4661,7 @@ final class SwitcherEngine {
                 }
             }
         }
+        if mv.layout == .replay, let m = replayMarks, m.code, let c = ReplayCombined.shared.code(m, width: fmt.width, height: fmt.height) { tiles.append(c) }
         return mixer?.renderTiles(tiles, view: mv.id)
     }
 
@@ -4788,9 +4861,12 @@ final class SwitcherEngine {
     private(set) var projectGeneration = 0
 
     /// 3.0.2: what opening another project or quitting would stop. The MultiCorder counts too, also when it runs alone.
-    var anyOutputRuns: Bool { outputs.contains { $0.running } || multiCorderOn }
+    /// 3.0.8: and the pictures that go to the other Mac (Mac link): they may be on air there.
+    var anyOutputRuns: Bool { outputs.contains { $0.running } || multiCorderOn || remoteOutputs.contains { $0.running && $0.macLink && !$0.onlyLook } }
+    /// Pictures that go to guests or the other Mac; not the small one that only its Video Cue window shows.
+    var remoteSends: Bool { remoteOutputs.contains { $0.running && !$0.onlyLook } }
     /// 3.0.2: also a picture on a monitor / LED wall or Remote Studio: quitting asks then too.
-    var anythingGoesOut: Bool { anyOutputRuns || remoteOutputs.contains { $0.running } || FullscreenOutput.shared.isShowing || DisplayMap.shared.showingCount > 0 }
+    var anythingGoesOut: Bool { anyOutputRuns || remoteSends || FullscreenOutput.shared.isShowing || DisplayMap.shared.showingCount > 0 }
 
     func load(project: ProjectFile) {
         projectGeneration &+= 1
@@ -4925,14 +5001,14 @@ final class SwitcherEngine {
         for var c in ProjectOutputs.merge(project.outputs, project.addedOutputs) {
             if c.hasNetName {
                 var used = netNames[c.kind] ?? []
-                if used.contains(c.netName) {
+                if used.contains(c.sentName) {
                     let old = c.netName
                     var n = 2
-                    while used.contains("\(old) (\(n))") { n += 1 }
-                    c.netName = "\(old) (\(n))"
+                    while used.contains(OutputConfig.numbered(old, " (\(n))", c.kind)) { n += 1 }
+                    c.netName = OutputConfig.numbered(old, " (\(n))", c.kind)
                     AppLog.info("Output \(c.name): \(c.kind.rawValue) name '\(old)' already used by another output, renamed to '\(c.netName)'")
                 }
-                used.insert(c.netName)
+                used.insert(c.sentName)
                 netNames[c.kind] = used
             }
             let o = OutputChannel(config: c)

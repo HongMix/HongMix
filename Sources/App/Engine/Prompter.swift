@@ -38,7 +38,32 @@ final class PrompterEngine: ObservableObject {
     private var snap: Snapshot
     private var looks = 0
 
-    private init() {
+    // MARK: 3.0.8 Mac link
+    /// Set only on the copy of the main Mac's prompter (PrompterMirror): every change is sent there, nothing is
+    /// computed or saved here. nil on `shared`.
+    private let forward: ((String, PrompterArgs) -> Bool)?
+    var isMirror: Bool { forward != nil }
+    @Published private(set) var net = PrompterNet()
+    /// Error text of a command the main Mac could not do.
+    @Published var linkError: String?
+    /// The window's unapplied text while it shows the other Mac.
+    var stash: PrompterStash?
+    /// Goes up when the copy belongs to another main Mac: a window still open then does not leave its text here.
+    private(set) var owner = 0
+    private var frozenAt: Double?               // link down: the picture stands
+    private var last: PrompterState?
+    private var offset: Double?                 // this Mac's clock minus the main Mac's
+    private var held: [UUID: Double] = [:]      // profiles just changed here: older states don't put them back
+
+    /// true: this is the mirror, the command went to the main Mac (or could not: link down).
+    private func sent(_ name: String, _ args: PrompterArgs = PrompterArgs()) -> Bool {
+        guard let forward else { return false }
+        _ = forward(name, args)
+        return true
+    }
+
+    init(forward: ((String, PrompterArgs) -> Bool)? = nil) {
+        self.forward = forward
         PrompterProfile.names = (L("글라스"), L("연출"))
         PrompterScript.openingName = L("오프닝")
         pin = pairing.pin
@@ -51,7 +76,7 @@ final class PrompterEngine: ObservableObject {
         let s = Snapshot(script: doc.script, playback: playback, profiles: doc.profiles, version: version, looks: looks)
         lock.lock(); snap = s; lock.unlock()
     }
-    var now: Double { CACurrentMediaTime() }
+    var now: Double { frozenAt ?? CACurrentMediaTime() }
     var script: PrompterScript { doc.script }
 
     /// Characters before each block, worked out once per script version (the scrubber reads it 10 times a second).
@@ -72,29 +97,31 @@ final class PrompterEngine: ObservableObject {
         doc.wpm = playback.wpm
         publish()
     }
-    func toggle() { change { $0.toggle($1, at: $2) } }
-    func play() { change { p, _, t in p.play(at: t) } }
-    func pause() { change { $0.pause($1, at: $2) } }
-    func faster() { change { $0.setWPM($0.wpm + 10, $1, at: $2) } }
-    func slower() { change { $0.setWPM($0.wpm - 10, $1, at: $2) } }
-    func setWPM(_ w: Double) { change { $0.setWPM(w, $1, at: $2) } }
-    func lineBack() { let n = lineChars; change { $0.back(chars: n, $1, at: $2) } }
-    func lineForward() { let n = lineChars; change { $0.scroll(by: n, $1, at: $2) } }
-    func scroll(chars: Double) { change { $0.scroll(by: chars, $1, at: $2) } }
+    func toggle() { if !sent("toggle") { change { $0.toggle($1, at: $2) } } }
+    func play() { if !sent("play") { change { p, _, t in p.play(at: t) } } }
+    func pause() { if !sent("pause") { change { $0.pause($1, at: $2) } } }
+    func faster() { if !sent("faster") { change { $0.setWPM($0.wpm + 10, $1, at: $2) } } }
+    func slower() { if !sent("slower") { change { $0.setWPM($0.wpm - 10, $1, at: $2) } } }
+    func setWPM(_ w: Double) { if !sent("wpm", PrompterArgs(n: w)) { change { $0.setWPM(w, $1, at: $2) } } }
+    func lineBack() { let n = lineChars; if !sent("lineBack", PrompterArgs(n: n)) { change { $0.back(chars: n, $1, at: $2) } } }
+    func lineForward() { let n = lineChars; if !sent("lineForward", PrompterArgs(n: n)) { change { $0.scroll(by: n, $1, at: $2) } } }
+    func scroll(chars: Double) { if !sent("scroll", PrompterArgs(n: chars)) { change { $0.scroll(by: chars, $1, at: $2) } } }
     func move(to p: PrompterPos) {
-        change { pb, s, t in pb.scroll(by: s.global(p) - s.global(pb.pos(s, at: t)), s, at: t) }
+        if !sent("move", PrompterArgs(n: p.char, id: p.block)) {
+            change { pb, s, t in pb.scroll(by: s.global(p) - s.global(pb.pos(s, at: t)), s, at: t) }
+        }
     }
-    func nextBlock() { change { $0.nextBlock($1, at: $2) } }
-    func previousBlock() { change { $0.previousBlock($1, at: $2) } }
-    func jump(to id: UUID) { change { $0.jump(to: id, $1, at: $2) } }
-    func setBlack(_ on: Bool) { change { $0.setBlack(on, $1, at: $2) } }
+    func nextBlock() { if !sent("next") { change { $0.nextBlock($1, at: $2) } } }
+    func previousBlock() { if !sent("previous") { change { $0.previousBlock($1, at: $2) } } }
+    func jump(to id: UUID) { if !sent("jump", PrompterArgs(id: id)) { change { $0.jump(to: id, $1, at: $2) } } }
+    func setBlack(_ on: Bool) { if !sent("black", PrompterArgs(on: on)) { change { $0.setBlack(on, $1, at: $2) } } }
     func toggleBlack() { setBlack(!playback.black) }
 
     // MARK: Script and profiles
 
     /// An edit the operator applies: the same words stay on the reading line.
     func apply(_ s: PrompterScript) {
-        guard s != doc.script else { return }
+        guard !isMirror, s != doc.script else { return }
         playback.apply(from: doc.script, to: s, at: now)
         doc.script = s
         version += 1
@@ -103,23 +130,38 @@ final class PrompterEngine: ObservableObject {
 
     func update(_ p: PrompterProfile) {
         guard let i = doc.profiles.firstIndex(where: { $0.id == p.id }), doc.profiles[i] != p else { return }
+        if let forward {
+            // shown at once (a name being typed, a slider being dragged must not jump back)
+            guard forward("profile", PrompterArgs(profile: p)) else { return }
+            held[p.id] = CACurrentMediaTime()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.hold + 0.1) { [weak self] in self?.reapply() }
+        }
         doc.profiles[i] = p
         looks += 1
         publish()
     }
     func addProfile() -> PrompterProfile {
         let p = PrompterProfile(name: L("프로필") + " \(doc.profiles.count + 1)")
+        if sent("addProfile", PrompterArgs(profile: p)) { return p }
         doc.profiles.append(p); looks += 1; publish()
         return p
     }
     func removeProfile(_ id: UUID) {
-        guard doc.profiles.count > 1 else { return }
+        guard doc.profiles.count > 1, !sent("removeProfile", PrompterArgs(id: id)) else { return }
         doc.profiles.removeAll { $0.id == id }; looks += 1; publish()
+    }
+    /// A profile the sub Mac added: it keeps the id the sub Mac already chose.
+    func adopt(_ made: UUID, as id: UUID, name: String) {
+        guard !isMirror, let i = doc.profiles.firstIndex(where: { $0.id == made }) else { return }
+        doc.profiles[i].id = id; doc.profiles[i].name = name
+        looks += 1; publish()
     }
     func profile(_ id: UUID?) -> PrompterProfile { doc.profiles.first { $0.id == id } ?? doc.profiles[0] }
 
     /// Opening a production (nil = none in the file): paused at the start of its script.
     func load(_ d: PrompterDoc?) {
+        guard !isMirror else { return }
+        stash = nil                 // another project: its unapplied text doesn't come back
         doc = d ?? PrompterDoc()
         playback = PrompterPlayback(script: doc.script)
         playback.wpm = doc.wpm
@@ -130,7 +172,10 @@ final class PrompterEngine: ObservableObject {
     // MARK: Browser control
 
     /// The operator takes the control back: the browser's session ends, the PIN changes.
-    func takeOver() { pairing.takeOver(); pin = pairing.pin; remoteControl = false }
+    func takeOver() { if !sent("takeOver") { pairing.takeOver(); pin = pairing.pin; remoteControl = false } }
+    func setNetwork(_ on: Bool) { _ = sent("network", PrompterArgs(on: on)) }       // mirror only
+    func enableServer() { _ = sent("enableServer") }                              // mirror only
+    func newViewLink() { _ = sent("newViewLink") }                                // mirror only
     fileprivate func pair(_ tried: String, client: String) -> String? {
         let s = pairing.pair(pin: tried, now: now, client: client)
         if s != nil { remoteControl = true }
@@ -139,6 +184,80 @@ final class PrompterEngine: ObservableObject {
     }
     fileprivate func pairWaits(_ client: String) -> Bool { pairing.waits(client) }
     fileprivate func allows(_ s: String?) -> Bool { pairing.allows(s) }
+}
+
+// MARK: Mac link: what the main Mac says (in this file: the state is private(set))
+
+extension PrompterEngine {
+    fileprivate static let hold = 1.0
+
+    func mirrorApply(_ s: PrompterState, at t: Double = CACurrentMediaTime()) {
+        guard isMirror else { return }
+        last = s
+        var profiles = s.doc.profiles.isEmpty ? PrompterProfile.standard : s.doc.profiles
+        held = held.filter { t - $0.value < Self.hold }
+        for k in profiles.indices where held[profiles[k].id] != nil {
+            if let mine = doc.profiles.first(where: { $0.id == profiles[k].id }) { profiles[k] = mine }
+        }
+        // local counters: the layout and block caches must not be fooled by another Mac's numbers
+        if s.doc.script != doc.script { doc.script = s.doc.script; version += 1 }
+        if profiles != doc.profiles { doc.profiles = profiles; looks += 1 }
+        if s.doc.wpm != doc.wpm { doc.wpm = s.doc.wpm }
+        if s.pin != pin { pin = s.pin }
+        if s.remoteControl != remoteControl { remoteControl = s.remoteControl }
+        if s.net != net { net = s.net }
+        follow(t)
+    }
+    /// The main Mac's clock (only while it plays), taken when it arrived: the delayed ones are ignored.
+    func mirrorClock(_ main: Double, at t: Double = CACurrentMediaTime()) {
+        guard isMirror, main > 0 else { return }
+        offset = offset.map { min($0 + 0.002, t - main) } ?? (t - main)
+        follow(t)
+    }
+    private func follow(_ t: Double) {
+        guard let s = last else { return }
+        var since = 0.0
+        if s.playing {
+            since = offset.map { s.since + $0 } ?? t
+            // a few ms of network jitter is not worth redrawing the window
+            if playback.playing, playback.anchor == s.anchor, abs(playback.since - since) < 0.03 { since = playback.since }
+        }
+        let p = PrompterPlayback(anchor: s.anchor, since: since, wpm: s.wpm, playing: s.playing, black: s.black)
+        if p != playback { playback = p }
+        publish()
+    }
+    fileprivate func reapply() { if let s = last { mirrorApply(s) } }
+
+    func mirrorLink(up: Bool) {
+        guard isMirror else { return }
+        if up { frozenAt = nil; offset = nil } else if frozenAt == nil { frozenAt = CACurrentMediaTime(); held = [:] }
+        objectWillChange.send()
+    }
+
+    /// Another main Mac, or none: as new.
+    func mirrorReset() {
+        guard isMirror else { return }
+        owner += 1
+        stash = nil; last = nil; offset = nil; frozenAt = nil; held = [:]
+        doc = PrompterDoc(); playback = PrompterPlayback(script: doc.script)
+        pin = ""; remoteControl = false; net = PrompterNet(); linkError = nil; previewProfile = nil
+        version += 1; looks += 1
+        publish()
+    }
+
+    /// The main Mac took an applied script: shown at once, its state follows.
+    func mirrorApplied(_ script: PrompterScript) {
+        guard isMirror, script != doc.script else { return }
+        doc.script = script; version += 1
+        last?.doc.script = script
+        publish()
+    }
+
+    /// Main side: what the sub Mac's copy is made of.
+    func linkState(net: PrompterNet) -> PrompterState {
+        PrompterState(doc: doc, anchor: playback.anchor, since: playback.since, wpm: playback.wpm, playing: playback.playing,
+                      black: playback.black, pin: pin, remoteControl: remoteControl, net: net)
+    }
 }
 
 /// Input "Teleprompter": the script drawn natively with one display profile (mirrored glass, straight control

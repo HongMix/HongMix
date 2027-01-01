@@ -63,12 +63,14 @@ struct HongMixApp: App {
                     AppLog.info("HongMix \(AppInfo.version) (\(AppInfo.build)) started · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
                     mc_ndi_set_extra_ips(UserDefaults.standard.string(forKey: "ndiExtraIPs") ?? "")
                     engine.startEngine()
+                    MixerLink.register(engine)
                     ProjectIO.restoreLastSession(into: engine)
                     if NDIStagger.active {      // 2.9.5: Backstage saw two crashes within 30 s
                         AppLog.error("Crash loop: restarted with NDI inputs connecting one by one")
                         engine.blackbox.record(.crashLoop, L("30초 안에 두 번 종료되어 다시 시작했습니다. NDI 입력을 1초 간격으로 하나씩 연결합니다."))
                     }
                     ProjectIO.startAutosave(engine)
+                    MacLink.shared.start()                          // nothing at all while it is off (default)
                     StorageManager.shared.start(engine: engine)     // replay leftovers, automatic log cleanup
                     RecoveryWriter.shared.sync(engine: engine)      // heartbeat + live state (crash safety net)
                     LaunchModel.shared.onFinished = { [engine] in AfterLaunch.run(engine) }
@@ -210,6 +212,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1200, height: 760)
+        Window("Telestrator", id: "telestrator") {
+            TelestratorWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 860, height: 620)
         Window("Talent Cue", id: "talentcue") {
             TalentCueWindow()
                 .id(language + skin + look)
@@ -224,6 +233,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 800, height: 680)
+        Window(L("맥 연결"), id: "maclink") {
+            MacLinkWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: MacLinkWindow.size.width, height: MacLinkWindow.size.height)
         Window("Audio Player", id: "audioplayer") {
             AudioPlayerWindow()
                 .id(language + skin + look)
@@ -231,6 +247,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 520, height: 600)
+        Window("Clip Studio", id: "clipstudio") {
+            ClipStudioWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1180, height: 760)
         Window("Macro Panel", id: "macros") {
             MacroPanelWindow()
                 .id(language + skin + look)
@@ -353,7 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let translatedWindowTitles: [String: String] = [
         "avsync": "A/V 싱크 측정", "audiomatrix": "오디오 매트릭스", "auxmatrix": "AUX 영상 매트릭스",
         "stingers": "Stinger 설정", "colormatch": "카메라 색 맞춤", DetailedEQ.windowID: "상세 EQ",
-        "statistics": "통계 및 모니터링", "titledesk": "H 타이틀 데스크", "features": "기능 켜기",
+        "statistics": "통계 및 모니터링", "titledesk": "H 타이틀 데스크", "features": "기능 켜기", "maclink": "맥 연결",
     ]
 
     @MainActor static func retitleWindows() {
@@ -367,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UpdateInstaller.shared.onLaunch()    // after an update: tell the updater this version is up
+        openMissingWindow(1)
         CrashNotice.checkOnLaunch()          // a crash last time: offer the report for a bug report
         if !UpdateInstaller.shared.proving { BackstageLink.start() }     // crash safety net, from the very start (not after the launch screen)
         AppLanguage.syncSystemLanguage()      // system menus / file panels in the HongMix language (GitHub #7)
@@ -404,6 +428,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return e
         }
     }
+    /// Everything (engine, last session, API, recovery) starts when the switcher window appears. macOS once started the app
+    /// without opening it (3.0.8 test: a start right after a quit): then the app stands in the Dock and does nothing. Opening
+    /// the app again brings the window, so it does that itself.
+    private func openMissingWindow(_ attempt: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.engine == nil, !self.isSecondCopy, attempt <= 5 else { return }
+            AppLog.error("No switcher window \(attempt * 3) s after the start (active \(NSApp.isActive), hidden \(NSApp.isHidden), windows \(NSApp.windows.count)): opening it")
+            let c = NSWorkspace.OpenConfiguration(); c.activates = false; c.createsNewApplicationInstance = false
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c)
+            self.openMissingWindow(attempt + 1)
+        }
+    }
+
     private var quitKeyMonitor: Any?
     private var firstClickMonitor: Any?
 
@@ -472,6 +509,7 @@ enum AfterLaunch {
         VideohubEngine.shared.start()
         ScrollBench.install()
         HyperDeckEngine.shared.start()
+        MainActor.assumeIsolated { ClipStudio.shared.startReceiving(engine) }
         RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
         UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch unless the pre-show check asked already, never while live
         FocusGuard.shared.launch {
@@ -584,7 +622,7 @@ enum ProjectIO {
         quitHeld = false            // good for this one question
         let alert = NSAlert()
         let live = engineRef?.anythingGoesOut ?? true, replay = quitDeletesReplay
-        func sending() -> Bool { engineRef.map { e in e.anyOutputRuns || e.remoteOutputs.contains { $0.running } } ?? true }
+        func sending() -> Bool { engineRef.map { e in e.anyOutputRuns || e.remoteSends } ?? true }
         let screenOnly = live && !sending()         // only a monitor / LED wall
         if screenOnly {
             alert.messageText = L("모니터나 LED 월에 화면이 나가고 있습니다")
@@ -1310,15 +1348,19 @@ private struct ToolsMenuItems: View {
             .keyboardShortcut("2", modifiers: [.command, .option])      // the only ME 2 default key
         Button("Remote Studio") { openWindow(id: "remotestudio") }
         Button("Teleprompter") { openWindow(id: "prompter") }
+        Button("Telestrator") { openWindow(id: "telestrator") }
         if videohub { Button("Videohub") { openWindow(id: "videohub") } }
         if hyperdeck { Button("HyperDeck") { openWindow(id: "hyperdeck") } }
         Button("Scripts") { openWindow(id: "scripts") }
         Button("Video Cue") { openWindow(id: "videocue") }
         Button("Macro Panel") { openWindow(id: "macros") }
         Button("Audio Player") { openWindow(id: "audioplayer") }
+        Button("Clip Studio") { openWindow(id: "clipstudio") }
         Button("Camera Control") { openWindow(id: "ccu") }
         Button(L("H 타이틀 데스크")) { openWindow(id: "titledesk") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
+        Divider()
+        Button(L("맥 연결…")) { openWindow(id: "maclink") }
         Divider()
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }
         Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
