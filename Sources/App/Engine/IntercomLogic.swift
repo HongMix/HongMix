@@ -232,6 +232,7 @@ struct IntercomRoom {
     var doc: IntercomDoc
     var tallies: [UUID: IntercomTally] = [:]
     var macName = "HongMix"
+    var programName = ""        // the bus phones hear as program sound, "" = Master
     var directorRole = "Director"       // role of a seat made for one more director
     var pictureAllowed = true
     var pictureForAll = true            // false = only directors
@@ -822,6 +823,7 @@ struct IntercomRoom {
         var d: [String: Any] = ["t": "state", "me": me, "seats": seats, "rows": rows, "mic": p.ear.micOff, "snd": p.ear.soundOff,
                                 "who": speaking(to: peer), "lead": speaking(to: peer, only: { $0 == "mac" || !p.director && directs($0) }), "macName": macName, "pic": mayWatch(p),
                                 "edit": doc.phoneEdit || p.director]
+        if !programName.isEmpty { d["pgm"] = programName }
         if let c = p.ear.call {
             d["call"] = ["id": c.id, "k": answerKey(c, for: peer), "name": name(c.from),
                          "num": seat(people[c.from]?.seat)?.number ?? NSNull(), "all": c.all, "dir": directs(c.from)] as [String: Any]

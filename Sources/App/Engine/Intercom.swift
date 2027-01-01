@@ -8,7 +8,7 @@ import Network
 /// or streams, and nothing runs until it is started. Main thread. How it works: INTERCOM-PROTOCOL.md.
 final class IntercomEngine: ObservableObject {
     static let shared = IntercomEngine()
-    weak var engine: SwitcherEngine?
+    weak var engine: SwitcherEngine? { didSet { audio.mixer = engine?.audioMixer } }
 
     /// What the hub page says about the handshake server.
     enum Hub: String { case starting, connecting, ready, offline, error }
@@ -409,11 +409,21 @@ final class IntercomEngine: ObservableObject {
         }
     }
 
+    /// As the mixer shows it.
+    func busName(_ b: Int) -> String {
+        let own = engine?.busSettings[b].name ?? ""
+        return b == 0 ? "Master" : own.isEmpty ? "Bus " + AudioBus.all[b] : "\(AudioBus.all[b]) · \(own)"
+    }
+    /// Another bus for the phones' program sound.
+    func programBusChanged() { audio.programBusChanged(); sync() }
+
     /// Sends each phone its state and each listener's mix, only what changed.
     private func sync() {
         dirty = false
         objectWillChange.send()
         guard running else { return }
+        let bus = IntercomAudio.programBus
+        room.programName = bus == 0 ? "" : busName(bus)
         let l = room.connected
         for p in l {
             guard let st = room.state(for: p.peer), let j = try? JSONSerialization.data(withJSONObject: st, options: .sortedKeys),
@@ -936,12 +946,13 @@ final class IntercomEngine: ObservableObject {
         case "demo":
             if arg == "off" { stopDemoCrew() }
             else if let engine { startDemoCrew(engine.inputs.prefix(4).enumerated().map { ($0.offset + 1, IntercomDoc.clean($0.element.name), "", $0.element.id) }) }
+        case "sound": soundPage(arg == "on"); audio.devicesChanged()      // the sound page without its window; again after a changed setting
         case "state":
             var s = apiState
             s["hub"] = hub.rawValue; s["page"] = "\(tunnel.state)"; s["fixedPage"] = onFixedPage; s["fixedOK"] = fixedOK; s["pictureHeight"] = pictureNow.step.height; s["pictureKbps"] = pictureNow.step.kbps; s["pictureClock"] = picture?.clock ?? -1; s["relayOnly"] = relayOnly; s["addressShown"] = addressShown.map { "\($0)" } ?? "?"; s["copyingStream"] = picture?.copying ?? false
             s["relayHost"] = relayHost; s["relayMs"] = relayMs
             s["direct"] = doorState.rawValue; s["directWays"] = doorIDs.count; s["directOpened"] = doorCount
-            s["micProblem"] = audio.micProblem ?? ""; s["outProblem"] = audio.outProblem ?? ""
+            s["micProblem"] = audio.micProblem ?? ""; s["outProblem"] = audio.outProblem ?? ""; s["level"] = level
             s["people"] = room.connected.map { p -> [String: Any] in
                 ["number": room.seat(p.seat)?.number ?? 0, "path": p.path, "ping": p.rtt ?? -1, "picture": p.picture, "entered": p.entered,
                  "micOK": p.micOK, "away": p.away, "talk": p.ear.talk.sorted(), "hears": room.speaking(to: p.peer).count]

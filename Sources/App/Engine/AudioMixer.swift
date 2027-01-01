@@ -282,10 +282,12 @@ final class AudioMixer: ObservableObject {
     let returnRing = RealtimeAudioRing(seconds: 2)
     private let minusBuf = UnsafeMutablePointer<Float>.allocate(capacity: 48000 * 2)   // maxFrames stereo
     func setReturnAudio(_ mode: Int) { lock.lock(); returnMode = mode; lock.unlock() }
-    /// Phone intercom: a copy of Master for phones that listen to the program sound. Only read, nothing comes back.
-    private var intercomOn = false          // lock
-    let intercomRing = RealtimeAudioRing(seconds: 1)
-    func setIntercomAudio(_ on: Bool) { lock.lock(); intercomOn = on; lock.unlock() }
+    /// Phone intercom: a copy of Master or a bus for phones that listen to the program sound, and of the one the director
+    /// speaks through. -1 = off. Only read, nothing comes back.
+    private var intercomBus = -1, intercomTalkBus = -1          // lock
+    let intercomRing = RealtimeAudioRing(seconds: 1), intercomTalkRing = RealtimeAudioRing(seconds: 1)
+    func setIntercomAudio(bus: Int) { lock.lock(); intercomBus = min(bus, AudioMixer.busCount - 1); lock.unlock() }
+    func setIntercomTalk(bus: Int) { lock.lock(); intercomTalkBus = min(bus, AudioMixer.busCount - 1); lock.unlock() }
     private var routeActive = [Bool](repeating: false, count: 8)   // lock; render thread writes these rings
     /// 2.9.6 options (AudioUnderflow: concealment on by default since 248, adaptive buffer off; LiveLipSync):
     /// under `lock`, read once per mix.
@@ -546,7 +548,7 @@ final class AudioMixer: ObservableObject {
         for b in busBufs { b.initialize(repeating: 0, count: n * 2) }
         soloBuf.initialize(repeating: 0, count: n * 2)
         lock.lock()
-        let retMode = returnMode, intercom = intercomOn
+        let retMode = returnMode, intercom = intercomBus, intercomTalk = intercomTalkBus
         if retMode == AudioMixer.busCount { minusBuf.initialize(repeating: 0, count: n * 2) }   // Remote Guests only
         let busSet = buses
         let hpGain = headphonesGain
@@ -1145,7 +1147,8 @@ final class AudioMixer: ObservableObject {
         } else if retMode >= 0 && retMode < AudioMixer.busCount {
             returnRing.write(busBufs[retMode], frames: n)
         }
-        if intercom { intercomRing.write(busBufs[0], frames: n) }
+        if intercom >= 0 { intercomRing.write(busBufs[intercom], frames: n) }
+        if intercomTalk >= 0 { intercomTalkRing.write(busBufs[intercomTalk], frames: n) }
         return n
     }
 

@@ -11,6 +11,23 @@ struct AudioChannelPick: Codable, Equatable, Hashable {
 
     var label: String { mono ? "\(first + 1)" : "\(first + 1)/\(first + 2)" }
 
+    /// From a label ("5", "13/14"); nil for anything else.
+    init?(label: String) {
+        let p = label.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
+        guard let a = p.first ?? nil, a > 0, a <= 4096, p.count == 1 || p.count == 2 && p[1] == a + 1 else { return nil }
+        self.init(first: a - 1, mono: p.count == 1)
+    }
+
+    /// Core Audio channel map for a stereo source that plays only on these outputs of a device (-1 = silent);
+    /// mono takes the left channel.
+    func outputMap(channels: Int) -> [Int32] {
+        var map = [Int32](repeating: -1, count: max(2, channels))
+        let f = min(first, map.count - 1)
+        map[f] = 0
+        if !mono, f + 1 < map.count { map[f + 1] = 1 }
+        return map
+    }
+
     /// The pairs (1/2, 3/4, …) and single channels a device with `channels` inputs offers.
     static func choices(channels: Int) -> (stereo: [AudioChannelPick], mono: [AudioChannelPick]) {
         let n = max(0, channels)

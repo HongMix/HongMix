@@ -52,5 +52,11 @@ check(out == [20, 30, 21, 31, 22, 32, 23, 33], "pair 3/4 → L = ch3, R = ch4")
 pick(AudioChannelPick(first: 4, mono: true))
 check(out == [40, 40, 41, 41, 42, 42, 43, 43], "mono 5 → L = R = ch5")
 
+check(AudioChannelPick(label: "5") == AudioChannelPick(first: 4, mono: true) && AudioChannelPick(label: "3/4") == AudioChannelPick(first: 2, mono: false), "labels are read back")
+check(["", "0", "a", "3/", "3/5", "1/2/3", "-1"].allSatisfy { AudioChannelPick(label: $0) == nil }, "other text is no pick")
+check(AudioChannelPick(first: 2, mono: false).outputMap(channels: 6) == [-1, -1, 0, 1, -1, -1], "outputs 3/4 only")
+check(AudioChannelPick(first: 4, mono: true).outputMap(channels: 6) == [-1, -1, -1, -1, 0, -1], "output 5 only")
+check(AudioChannelPick(first: 9, mono: false).outputMap(channels: 2) == [-1, 0], "fewer outputs than chosen: the last one")
+
 print(failures == 0 ? "audiochannels: all checks passed" : "audiochannels: \(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

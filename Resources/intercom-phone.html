@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0d1015"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>HongMix</title>
 <link rel="icon" href="data:,"><link rel="apple-touch-icon" href="data:,">
-<!--sdk--><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+q6jIy8VmdLKyY3ZHJ5yI/wy6WHOFWEKMVGCCuuxVN4=' https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js; style-src 'sha256-oZkFT1+OJDyYng8wtFP8TPJs0rrIdn7AJiBCVoYNFVY='; img-src data:; connect-src wss://wss.vdo.ninja https://turnservers.vdo.ninja; base-uri 'none'; form-action 'none'">
+<!--sdk--><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oEhpAsvtXWNlls1NoEr2G3WBsKFJqvCS/rjqS2hh9u8=' https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js; style-src 'sha256-oZkFT1+OJDyYng8wtFP8TPJs0rrIdn7AJiBCVoYNFVY='; img-src data:; connect-src wss://wss.vdo.ninja https://turnservers.vdo.ninja; base-uri 'none'; form-action 'none'">
 <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js" integrity="sha384-iXIABSAjT3iB+DUdaYjt8O02v1Qnggw0AevOH7rex+pKdKkhGEpgK18V796ri4Tf" crossorigin="anonymous"></script>
 <style>
 /* The look, all in one place. Blue = someone talks here, red = on air only, green = next only, yellow = someone calls only. */
@@ -1074,7 +1074,7 @@ function draw() {
         l.push(drawRow('s:' + s.id, s.num != null ? '' + s.num : 'crew', s.role || s.name || name, s.talk && s.on ? spoken : join(s.role ? s.name : '', state), !up ? 'o' : s.lost ? 'x' : s.on ? 'i' : 'o', name, s.talk && s.on, s.lost ? W.x : ''));
       }
     }
-    l.push(drawRow('pgm', 'tv', T('방송 소리', 'Program sound'), T('누가 말하면 자동으로 작아짐', 'Lower while someone speaks'), '', T('방송 소리', 'Program sound')));
+    l.push(drawRow('pgm', 'tv', st.pgm || T('방송 소리', 'Program sound'), T('누가 말하면 자동으로 작아짐', 'Lower while someone speaks'), '', st.pgm || T('방송 소리', 'Program sound')));
     for (const [k, r] of rows) if (!l.includes(k)) { r.e.remove(); rows.delete(k); if (talk.has(k)) { const s = new Set(talk); s.delete(k); talk = s; } }
     const box = E('aRows');
     l.forEach((k, i) => { const e = rows.get(k).e; if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); });

@@ -5885,5 +5885,8 @@
   "방송에 나가는 그림이 끊깁니다": "A picture on air will be interrupted",
   "이 맥의 리플레이가 메인 맥에서 방송에 나가고 있습니다. 지금 바꾸면 그 그림이 끊깁니다.": "This Mac's replay is on air on the main Mac. Changing this now takes that picture away.",
   "메인 맥의 카메라가 이 맥에서 방송에 나가고 있습니다. 지금 바꾸면 그 그림이 잠깐 끊깁니다.": "A camera of the main Mac is on air on this Mac. Changing this now interrupts that picture for a moment.",
-  "목록에서만 뺐습니다: %@. Video Cue가 쓰는 클립이라 파일은 남겼습니다": "Removed from the list only: %@. Video Cue uses this clip, so the file stays"
+  "목록에서만 뺐습니다: %@. Video Cue가 쓰는 클립이라 파일은 남겼습니다": "Removed from the list only: %@. Video Cue uses this clip, so the file stays",
+  "말하기 버튼을 누르는 동안 이 버스의 소리가 폰으로 갑니다.": "Phones hear this bus while you hold a talk key.",
+  "폰에서 듣는 방송 소리": "Program sound on phones",
+  "폰마다 켜고 볼륨을 정합니다. 처음에는 꺼져 있고, 누가 말하면 저절로 작아집니다.": "Each phone turns it on and sets its volume. It is off at first, and goes down by itself while someone speaks."
 }
