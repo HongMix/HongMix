@@ -1989,7 +1989,7 @@ export default [
 	{
 		"name": "AddInput",
 		"category": "Inputs",
-		"en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, MultiLayout, VideoCall|slot.",
+		"en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall|slot.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -4862,6 +4862,63 @@ export default [
 		]
 	},
 	{
+		"name": "TelestratorAdd",
+		"category": "Inputs",
+		"en": "Adds a video file to the clips the Telestrator presenter can call up.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file"
+			}
+		]
+	},
+	{
+		"name": "TelestratorMoment",
+		"category": "Inputs",
+		"en": "Saves the last seconds of the running recording (default 10, and 3 s of what follows) as a Telestrator clip.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "seconds[,name]"
+			}
+		]
+	},
+	{
+		"name": "TelestratorClear",
+		"category": "Inputs",
+		"en": "Clears the Telestrator drawing.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "TelestratorLock",
+		"category": "Inputs",
+		"en": "Locks the Telestrator presenter: no drawing or playing, the picture stays.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		]
+	},
+	{
 		"name": "AudioPlayerAdd",
 		"category": "Inputs",
 		"en": "Adds an audio file, or a folder's audio files (by name), to the end of the Audio Player list.",
@@ -4905,6 +4962,20 @@ export default [
 		"scope": "all",
 		"safe": true,
 		"args": []
+	},
+	{
+		"name": "ClipMarker",
+		"category": "Recording",
+		"en": "Puts a Clip Studio marker now on the running recording (the first record output): Value = a category's number in Clip Studio (1 = the first) or its name, optionally followed by a comma and a note (\"2,goal by 7\"). Empty = the first category. In a category set to begin / end, the first call begins the marker and the next one ends it. Saved next to the file as <file>.markers.json.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false
+			}
+		]
 	},
 	{
 		"name": "AudioPlayerStop",
@@ -5333,6 +5404,35 @@ export default [
 		"name": "VideoCueGroupGo",
 		"category": "Inputs",
 		"en": "Starts a group from its first cue.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Player",
+				"type": "number",
+				"optional": true,
+				"step": 1,
+				"format": "n",
+				"alt": [
+					"Input"
+				]
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "group name or number"
+			}
+		],
+		"state": [
+			"videoCue",
+			"videoCuePlayers"
+		]
+	},
+	{
+		"name": "VideoCueReady",
+		"category": "Inputs",
+		"en": "Puts a group next without starting it. While the input is off air it shows its first frame.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6989,6 +7089,9 @@ export default [
 					"multiview",
 					"ptz",
 					"statistics",
+					"clipstudio",
+					"telestrator",
+					"maclink",
 					"demo"
 				]
 			}
@@ -9513,6 +9616,39 @@ export default [
 		]
 	},
 	{
+		"name": "TelestratorTest",
+		"category": "System",
+		"en": "Answers with the state of the Telestrator (test hook).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"state",
+					"reset"
+				]
+			}
+		]
+	},
+	{
+		"name": "ClipStudioTest",
+		"category": "System",
+		"en": "Drives Clip Studio and answers with its state (test hook).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "state|live|play|seek:<s>|mark:<1-9>|playall|open:<file>|away:<item>|air[:<item>]|item[:play,restart,next,previous,<s>]|export|export916|fcpxml|xmeml"
+			}
+		]
+	},
+	{
 		"name": "StingerSettingsTab",
 		"category": "Stinger",
 		"en": "Opens Stinger settings on that tab (test hook).",
@@ -10664,6 +10800,21 @@ export default [
 				"type": "file",
 				"optional": false,
 				"format": "state|relay:on|relay:off|lab:ws address|sdk:path|page:local|link:number|inputs|demo:on|demo:off"
+			}
+		]
+	},
+	{
+		"name": "TestMacLink",
+		"category": "System",
+		"en": "Mac Link test hook (QC). Works only when HongMix was started with HONGMIX_MACLINK_TEST=1 (this Mac only, nothing announced) or 2 in its environment, and only as a direct call from this Mac: turns the link on, reads the state, sets and enters a PIN, chooses tools, cuts the connection.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "state|role:off, main or sub|port:number|pin:six digits|pair:host:port,PIN|unpair|remote:replay=on|allow:replay=off|remove|cut|stall"
 			}
 		]
 	},
