@@ -71,6 +71,7 @@ HongMix checks at every launch whether a new version is out and tells you.
 - **What it checks:** it fetches **only the latest version number** from GitHub. No server or account is needed, and nothing about your project or Mac is sent.
 - **When:** at every launch and on **Check again** in the Pre-show Check, only when you are not recording or streaming. With no internet it says "No internet connection — can't check for updates" and checks once more when the connection comes back.
 - **Where it shows:** as a yellow bar at the top of the **Pre-show Check**. There is no popup, and nothing is downloaded or installed before you click.
+- **Right after an update:** if a still newer version is out, its notice now shows together with the “Updated to …” bar (3.0.8).
 - **How to turn it off:** ✕ on the bar turns off the notice for this version only. Turn off **Settings › About › Updates › Check for updates** to stop checking. Turning off **Test internet speed** in the pre-show check also stops it.
 
 **Update Now**

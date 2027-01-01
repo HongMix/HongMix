@@ -196,6 +196,10 @@ HongMix 쪽 끊김과 소스 쪽 끊김을 나눠 보여 주고, 아주 짧은 �
 > [!WARNING]
 > **실험적 (오디오 끊김 메우기, 적응형 오디오 버퍼) — 실장비 확인 전, GitHub 이슈로 알려 주세요.**
 
+## 다른 맥에서 믹서 조작 (3.0.8)
+
+맥 두 대를 연결하면 서브 맥의 Audio Mixer 창에서 메인 맥의 믹서를 조작할 수 있습니다. [22장 맥 연결](22-mac-link.md)을 보세요.
+
 ---
 
 [← 6. 입력 설정](06-input-settings.md) · [목차](README.md) · [8. 타이틀과 MultiView →](08-titles-multiview.md)

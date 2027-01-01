@@ -158,6 +158,17 @@ ToolViewer 안의 도구는 자기 키를 그대로 씁니다 (Video Cue의 Spac
 
 같은 기능을 **MIDI**(**설정 › MIDI**), **Bitfocus Companion / Stream Deck**, HTTP·TCP API로도 실행할 수 있습니다 ([13장](13-external-control.md)). 전체 함수 이름은 [FUNCTIONS.md](../../FUNCTIONS.md)에 있습니다.
 
+## Clip Studio (3.0.8)
+
+| 키 | 동작 |
+|---|---|
+| Space | 재생 / 일시정지 |
+| ← / → (⇧와 함께) | 1초 (10초) 이동 |
+| , / . | 한 프레임 뒤로 / 앞으로 |
+| 1–9 | 그 분류의 마커 |
+| I / Esc | 클립 시작 / 취소 |
+| L | 라이브로 |
+
 ---
 
 [← 16. 문제 해결과 알려진 제한](16-troubleshooting.md) · [목차](README.md) · [18. 프로젝트와 백업 →](18-projects-and-backups.md)

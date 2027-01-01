@@ -2834,8 +2834,8 @@
   "name": "AddInput",
   "section": "Input",
   "params": "Value=Type|path",
-  "en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, MultiLayout, VideoCall|slot.",
-  "ko": "입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title|템플릿, Clock[|모드], VirtualSet, VideoCue, MultiLayout, VideoCall|슬롯.",
+  "en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall|slot.",
+  "ko": "입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title|템플릿, Clock[|모드], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall|슬롯.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": false,
@@ -6901,6 +6901,91 @@
   "safe": true
  },
  {
+  "name": "TelestratorAdd",
+  "section": "Lists & Media",
+  "params": "Value=file",
+  "en": "Adds a video file to the clips the Telestrator presenter can call up.",
+  "ko": "Telestrator 발표자가 불러올 수 있는 클립에 영상 파일을 추가합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.8",
+  "safe": true
+ },
+ {
+  "name": "TelestratorMoment",
+  "section": "Lists & Media",
+  "params": "Value=seconds[,name]",
+  "en": "Saves the last seconds of the running recording (default 10, and 3 s of what follows) as a Telestrator clip.",
+  "ko": "실행 중인 녹화의 지난 몇 초(기본 10초, 이어지는 3초 포함)를 Telestrator 클립으로 저장합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "seconds[,name]"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.8",
+  "safe": true
+ },
+ {
+  "name": "TelestratorClear",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Clears the Telestrator drawing.",
+  "ko": "Telestrator 그림을 지웁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.8",
+  "safe": true
+ },
+ {
+  "name": "TelestratorLock",
+  "section": "Lists & Media",
+  "params": "Value=on|off|toggle",
+  "en": "Locks the Telestrator presenter: no drawing or playing, the picture stays.",
+  "ko": "Telestrator 발표자를 잠급니다: 그리기와 재생이 멈추고 화면은 그대로 있습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.8",
+  "safe": true
+ },
+ {
   "name": "AudioPlayerAdd",
   "section": "Lists & Media",
   "params": "Value=file or folder",
@@ -6971,6 +7056,27 @@
   "category": "Inputs",
   "state": [],
   "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "ClipMarker",
+  "section": "Output & Recording",
+  "params": "Value",
+  "en": "Puts a Clip Studio marker now on the running recording (the first record output): Value = a category's number in Clip Studio (1 = the first) or its name, optionally followed by a comma and a note (\"2,goal by 7\"). Empty = the first category. In a category set to begin / end, the first call begins the marker and the next one ends it. Saved next to the file as <file>.markers.json.",
+  "ko": "실행 중인 녹화(첫 녹화 출력)의 지금 위치에 Clip Studio 마커를 넣습니다: Value = Clip Studio 분류 번호(1 = 첫째) 또는 분류 이름, 쉼표 뒤에 메모를 붙일 수 있습니다 (\"2,7번 골\"). 비우면 첫째 분류. 시작/끝 방식으로 설정한 분류는 첫 호출이 시작, 다음 호출이 끝입니다. 파일 옆 <파일>.markers.json에 저장됩니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false
+   }
+  ],
+  "category": "Recording",
+  "state": [],
+  "since": "3.0.8",
   "safe": true
  },
  {
@@ -7540,6 +7646,41 @@
    "videoCuePlayers"
   ],
   "since": "2.9.4",
+  "safe": true
+ },
+ {
+  "name": "VideoCueReady",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=group name or number",
+  "en": "Puts a group next without starting it. While the input is off air it shows its first frame.",
+  "ko": "그룹을 시작하지 않고 다음으로 둡니다. 입력이 방송 중이 아니면 첫 화면을 보여줍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "type": "number",
+    "optional": true,
+    "alt": [
+     "Input"
+    ],
+    "step": 1,
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "group name or number"
+   }
+  ],
+  "category": "Inputs",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "3.0.8",
   "safe": true
  },
  {
@@ -9929,7 +10070,7 @@
  {
   "name": "OpenWindow",
   "section": "Windows & UI",
-  "params": "Value=rundown|replay|scopes|remotestudio|avsync|videohub|hyperdeck|datasources|scripts|audiomixer|prompter|talentcue|videocue|multilayouts|toolviewer|videocall|multiview|ptz|statistics|demo",
+  "params": "Value=rundown|replay|scopes|remotestudio|avsync|videohub|hyperdeck|datasources|scripts|audiomixer|prompter|talentcue|videocue|multilayouts|toolviewer|videocall|multiview|ptz|statistics|clipstudio|telestrator|maclink|demo",
   "en": "Opens a tool window.",
   "ko": "도구 창을 엽니다.",
   "aliases": [],
@@ -9960,6 +10101,9 @@
      "multiview",
      "ptz",
      "statistics",
+     "clipstudio",
+     "telestrator",
+     "maclink",
      "demo"
     ]
    }
@@ -13486,6 +13630,53 @@
   "safe": false
  },
  {
+  "name": "TelestratorTest",
+  "section": "Test hooks",
+  "params": "Value=state|reset",
+  "en": "Answers with the state of the Telestrator (test hook).",
+  "ko": "Telestrator 상태를 답합니다 (시험용).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "state",
+     "reset"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.8",
+  "safe": false
+ },
+ {
+  "name": "ClipStudioTest",
+  "section": "Test hooks",
+  "params": "Value=state|live|play|seek:<s>|mark:<1-9>|playall|open:<file>|away:<item>|air[:<item>]|item[:play,restart,next,previous,<s>]|export|export916|fcpxml|xmeml",
+  "en": "Drives Clip Studio and answers with its state (test hook).",
+  "ko": "Clip Studio를 조작하고 상태를 답합니다 (시험용).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "state|live|play|seek:<s>|mark:<1-9>|playall|open:<file>|away:<item>|air[:<item>]|item[:play,restart,next,previous,<s>]|export|export916|fcpxml|xmeml"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.8",
+  "safe": false
+ },
+ {
   "name": "StingerSettingsTab",
   "section": "Test hooks",
   "params": "Value=1–4",
@@ -15076,6 +15267,28 @@
   "category": "System",
   "state": [],
   "since": "3.0.7",
+  "safe": false
+ },
+ {
+  "name": "TestMacLink",
+  "section": "Test hooks",
+  "params": "Value=state|role:off, main or sub|port:number|pin:six digits|pair:host:port,PIN|unpair|remote:replay=on|allow:replay=off|remove|cut|stall",
+  "en": "Mac Link test hook (QC). Works only when HongMix was started with HONGMIX_MACLINK_TEST=1 (this Mac only, nothing announced) or 2 in its environment, and only as a direct call from this Mac: turns the link on, reads the state, sets and enters a PIN, chooses tools, cuts the connection.",
+  "ko": "맥 연결 시험용(QC). HongMix를 환경 변수 HONGMIX_MACLINK_TEST=1(이 Mac 안에서만, 알리지 않음) 또는 2로 켰을 때만, 이 Mac에서 바로 부를 때만 됩니다: 맥 연결을 켜고, 상태를 읽고, 핀 번호를 정하고 넣고, 기능을 고르고, 연결을 끊습니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "state|role:off, main or sub|port:number|pin:six digits|pair:host:port,PIN|unpair|remote:replay=on|allow:replay=off|remove|cut|stall"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.8",
   "safe": false
  },
  {

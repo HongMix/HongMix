@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  🎉 <b>Happy New Year 2027!</b> 새해 복 많이 받으세요
+</p>
+
+<p align="center">
   <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download the latest release</b></a>
   &nbsp;·&nbsp; <a href="docs/manual/en/README.md">Manual</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
@@ -20,7 +24,14 @@
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-intro.mp4"><img src="docs/screenshots/3.0.8/intro.gif" width="720" alt="HongMix in 13 seconds: switching, MultiView, scoreboard, Replay, Mac Link and Telestrator"></a><br>
+  <a href="https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-intro.mp4"><b>▶️ Watch the intro video (94 s, with sound)</b></a>
+</p>
+
 > [!NOTE]
+> **HongMix 3.0.8 (2027-01-01)**: **Mac Link** (join two Macs with a PIN and share out Replay, audio and the prompter), **Clip Studio** (make clips while you record) and **Telestrator** (draw on the picture from a tablet). [What's new](CHANGELOG.md)
+>
 > **HongMix 3.0.7 (2026-12-31)**: an **intercom on phones** (talk, call, tally and the Program picture through a link, no app), **recording pause**, **OMT output**, **Status Light** and **Show Lock**, and four new demo shows. [What's new](CHANGELOG.md)
 >
 > **HongMix 3.0.6 (2026-12-29)**: RTMP and SRT streams use the whole bitrate you set, and on a slow line VBR streams lower their quality instead of skipping pictures. SRT inputs no longer repeat a picture now and then, and uneven USB camera pictures are shown in order (not yet measured with a real camera). [What's new](CHANGELOG.md)
@@ -35,7 +46,60 @@
 >
 > **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.7/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.7/hongmix-switcher-0.8.0.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.8/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.8/hongmix-switcher-0.9.0.tgz)
+
+## 3.0.8: share the show between two Macs
+
+### Mac Link
+
+Join two Macs running HongMix with a **PIN**. The main Mac does the switching while a second operator runs Replay, the audio mixer, the teleprompter, talent messages and Video Cue on the sub Mac. The windows are the ones you already know.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.8/maclink-main-en.png" width="420" alt="Main Mac"><br><b>Main Mac</b><br>Choose <b>This Mac Is Main</b> in <b>⋯ Tools › Mac Link…</b> to get a PIN.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.8/maclink-sub-en.png" width="420" alt="Sub Mac"><br><b>Sub Mac</b><br>Enter the PIN, then choose for each window whether it controls <b>This Mac</b> or the <b>main Mac</b>.</td>
+  </tr>
+</table>
+
+1. Open the same version of HongMix on both Macs, on the same network. Wired is best.
+2. Choose **This Mac Is Main** on one Mac and **This Mac Is Sub** on the other.
+3. Enter the PIN on the sub Mac. From then on they connect by themselves.
+
+<p align="center"><img src="docs/screenshots/3.0.8/replay-sub-en.png" width="100%" alt="The Replay window on the sub Mac"></p>
+
+<p align="center"><img src="docs/screenshots/3.0.8/videocue-sub-en.png" width="100%" alt="Video Cue on the sub Mac"></p>
+
+- Cuts, streams and recordings stay **on each Mac**.
+- If the link drops, the window says so at once. Buttons pressed while it is down are not saved up and run later.
+- For Replay, choose which Mac records. Clips made on the sub Mac are copied into the main Mac's clip list.
+
+### Clip Studio
+
+<p align="center"><img src="docs/screenshots/3.0.8/clipstudio-en.png" width="100%" alt="Clip Studio"></p>
+
+Scrub back through the recording while it keeps running, drop markers and export clips right away. Vertical 9:16 clips and markers for your editing app work too.
+
+### Telestrator
+
+<p align="center"><img src="docs/screenshots/3.0.8/telestrator-en.png" width="100%" alt="Telestrator"></p>
+
+A commentator plays a moment on a tablet and draws on it, live on air. Open **Window › Telestrator** and scan the QR code to start.
+
+### How much we tested
+
+Recording, a 3-minute delay, three Replay cameras, four streams, two intercom phones and Mac Link ran **all at once for 2 hours**.
+
+| In 2 hours | Result |
+|---|---|
+| Pictures lost on Program, in the recording and in the delay | **0** |
+| 12,232 commands from the sub side | **0 failed** (slowest answer 0.1 s) |
+| Mac Link cut on purpose 22 times | **Reconnected every time** |
+
+Measured on one M1 Max MacBook Pro with two copies of HongMix linked. Over the network we also checked NDI and OMT with a macOS virtual machine. We have not tested two physical Macs yet, so please rehearse before a show.
+
+Clip Studio, Telestrator, the Video Cue additions and the pairing idea behind Mac Link came from [@otiumvisuals](https://github.com/otiumvisuals) (Niels). Thank you.
+
+[Mac Link](docs/manual/en/22-mac-link.md) · [Clip Studio](docs/manual/en/10-replay-captions.md) · [Telestrator](docs/manual/en/03-inputs.md) · [What changed in 3.0.8](CHANGELOG.md)
 
 ## 3.0.7: an intercom on phones, and a calmer show
 

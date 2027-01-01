@@ -310,6 +310,10 @@ Start from an empty screen, or bring in a design file or an After Effects render
 > [!NOTE]
 > All of this is HongMix's own reading and drawing code (no new outside libraries). Imported files are copied into `title folder/Assets`, so moving the originals does not break the title.
 
+## Replay MultiView layout (3.0.8)
+
+MultiView has a new layout, **Replay: decks A·B large + CAM 1–4**. Replay decks and cameras can also be picked for cells of other layouts. In an older version, a project using this layout shows a different one (large cells on top).
+
 ---
 
 [← 7. Audio mixer](07-audio-mixer.md) · [Contents](README.md) · [9. Outputs →](09-outputs.md)

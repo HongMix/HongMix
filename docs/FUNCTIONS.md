@@ -43,14 +43,14 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 |---|---:|---:|---:|
 | [전환 (Transition)](#전환-transition) | 14 | 38 | 5 |
 | [오버레이 (Overlay)](#오버레이-overlay) | 6 | 49 | 0 |
-| [출력 · 녹화 (Output & Recording)](#출력--녹화-output--recording) | 33 | 35 | 20 |
+| [출력 · 녹화 (Output & Recording)](#출력--녹화-output--recording) | 34 | 36 | 21 |
 | [송출 (Streaming)](#송출-streaming) | 11 | 11 | 4 |
 | [오디오 (Audio)](#오디오-audio) | 39 | 41 | 14 |
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
 | [입력 (Input)](#입력-input) | 39 | 53 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
 | [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 84 | 86 | 54 |
-| [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 53 | 54 | 24 |
+| [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 58 | 59 | 29 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [멀티뷰 · 모니터 · MultiLayout (MultiView)](#멀티뷰--모니터--multilayout-multiview) | 15 | 17 | 12 |
@@ -61,8 +61,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 15 | 15 | 12 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 106 | 115 | 93 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 73 | 73 | 73 |
-| **합계** | **648** | **842** | **437** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 76 | 76 | 76 |
+| **합계** | **657** | **851** | **446** |
 
 ## 전환 (Transition)
 
@@ -131,6 +131,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DelayDump` <sup>HM</sup> |  | 지연 중인 출력의 지연분을 버리고 바로 실시간으로 내보냅니다. |
 | `Snapshot` | [Value=file] | Output을 PNG로 저장합니다 (기본 위치 ~/Pictures/HongMix). 다른 기기에서는 ~/Pictures/HongMix 안의 파일 이름만 씁니다. |
 | `SnapshotInput` | Input, [Value=file] | 입력 화면을 PNG로 저장합니다 (Snapshot과 같은 규칙). |
+| `ClipMarker` <sup>HM</sup> | Value | 실행 중인 녹화(첫 녹화 출력)의 지금 위치에 Clip Studio 마커를 넣습니다: Value = Clip Studio 분류 번호(1 = 첫째) 또는 분류 이름, 쉼표 뒤에 메모를 붙일 수 있습니다 ("2,7번 골"). 비우면 첫째 분류. 시작/끝 방식으로 설정한 분류는 첫 호출이 시작, 다음 호출이 끝입니다. 파일 옆 <파일>.markers.json에 저장됩니다. |
 
 ## 송출 (Streaming)
 
@@ -225,7 +226,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 
 | 함수 | 파라미터 | 동작 |
 |---|---|---|
-| `AddInput` | Value=Type\|path | 입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[\|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title\|템플릿, Clock[\|모드], VirtualSet, VideoCue, MultiLayout, VideoCall\|슬롯. |
+| `AddInput` | Value=Type\|path | 입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[\|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title\|템플릿, Clock[\|모드], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall\|슬롯. |
 | `RemoveInput` | Input | 입력을 삭제합니다. |
 | `MoveInput` | Input, Value=new number | 입력을 그 번호 자리로 옮깁니다. |
 | `SetInputName` | Input, Value=name | 입력 이름을 바꿉니다. |
@@ -414,6 +415,10 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `ListShuffle` | Input=list | 목록을 섞습니다. |
 | `NextPicture` | [Input] | 다음 사진·슬라이드로 넘깁니다. Input이 없으면 Program, 다음으로 Preview의 Photos·PDF 입력을 씁니다. |
 | `PreviousPicture` | [Input] | 이전 사진·슬라이드로 넘깁니다 (Input은 NextPicture와 같음). |
+| `TelestratorAdd` <sup>HM</sup> | Value=file | Telestrator 발표자가 불러올 수 있는 클립에 영상 파일을 추가합니다. |
+| `TelestratorMoment` <sup>HM</sup> | Value=seconds[,name] | 실행 중인 녹화의 지난 몇 초(기본 10초, 이어지는 3초 포함)를 Telestrator 클립으로 저장합니다. |
+| `TelestratorClear` <sup>HM</sup> |  | Telestrator 그림을 지웁니다. |
+| `TelestratorLock` <sup>HM</sup> | Value=on\|off\|toggle | Telestrator 발표자를 잠급니다: 그리기와 재생이 멈추고 화면은 그대로 있습니다. |
 | `AudioPlayerAdd` <sup>HM</sup> | Value=file or folder | 오디오 파일 또는 폴더의 오디오 파일(이름순)을 Audio Player 목록 끝에 추가합니다. |
 | `AudioPlayerPlay` <sup>HM</sup> | Value | Value = 보이는 재생목록의 곡 번호(1 = 첫 곡): 바로 재생(크로스페이드). 비우면 선택한(또는 첫) 곡을 재생하고, 일시정지 중이면 이어서 재생합니다. |
 | `AudioPlayerPause` <sup>HM</sup> |  | Audio Player를 일시정지합니다 (짧은 페이드). |
@@ -437,6 +442,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `VideoCueListLoad` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=file | 저장한 큐 목록을 새 탭으로 엽니다. |
 | `VideoCueGroupAdd` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=name,first-last[,0] | 큐 번호 범위로 그룹을 만듭니다 (0 = 이어서 재생 안 함). |
 | `VideoCueGroupGo` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=group name or number | 그룹의 첫 큐부터 시작합니다. |
+| `VideoCueReady` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=group name or number | 그룹을 시작하지 않고 다음으로 둡니다. 입력이 방송 중이 아니면 첫 화면을 보여줍니다. |
 | `VideoCueSwitch` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=start,on\|off or leave,nothing\|pause\|stop | 보이는 목록의 모든 큐: Program으로 가면 다음 큐 시작 여부, Program에서 빠질 때의 동작을 정합니다. |
 
 ## 웹 브라우저 (Browser)
@@ -605,7 +611,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 
 | 함수 | 파라미터 | 동작 |
 |---|---|---|
-| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|demo | 도구 창을 엽니다. |
+| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|clipstudio\|telestrator\|maclink\|demo | 도구 창을 엽니다. |
 | `CloseWindow` <sup>HM</sup> | Value=window title or OpenWindow id | 제목이나 id가 맞는 창을 ⌘W처럼 닫습니다. |
 | `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter\|audioPlayer\|macros | 메인 창에 모듈 열을 추가합니다. |
 | `ModuleClose` <sup>HM</sup> | Value=module | 모듈 열을 닫습니다. |
@@ -830,6 +836,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `OutputWindowSystemFullScreen` <sup>HM</sup> |  | 출력 창에 ⌃⌘F를 실행합니다. | 모든 기기 |
 | `OutputWindowExit` <sup>HM</sup> |  | 출력 창에 Esc를 실행합니다. | 모든 기기 |
 | `ColorMatchTest` <sup>HM</sup> | Input=reference, Value=targets[;chart\|scene\|face[;parade\|vector\|wave]] | 그 기준·대상으로 카메라 색 맞춤 창을 엽니다 (시험용). | 이 맥만 |
+| `TelestratorTest` <sup>HM</sup> | Value=state\|reset | Telestrator 상태를 답합니다 (시험용). | 이 맥만 |
+| `ClipStudioTest` <sup>HM</sup> | Value=state\|live\|play\|seek:<s>\|mark:<1-9>\|playall\|open:<file>\|away:<item>\|air[:<item>]\|item[:play,restart,next,previous,<s>]\|export\|export916\|fcpxml\|xmeml | Clip Studio를 조작하고 상태를 답합니다 (시험용). | 이 맥만 |
 | `StingerSettingsTab` <sup>HM</sup> | Value=1–4 | Stinger 설정을 그 탭으로 엽니다 (시험용). | 이 맥만 |
 | `DismissModal` <sup>HM</sup> | Value=1\|2 | 앱 모달 경고창에 답합니다 (버튼 1 또는 2). | 이 맥만 |
 | `TestCloseButton` <sup>HM</sup> |  | 스위처 창의 빨간 닫기 버튼을 누릅니다. | 이 맥만 |
@@ -863,4 +871,5 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestUpdate` <sup>HM</sup> | Value=state\|start\|cancel\|install\|later\|back | 업데이트 막대의 버튼과 같은 동작을 합니다. state는 업데이트 상태를 알려 줍니다. | 이 맥만 |
 | `HoldWindow` <sup>HM</sup> | Value=title,x,y[,seconds] | 그 창에서 마우스 버튼을 누르고 그 시간(초) 뒤에 놓습니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
 | `TestIntercom` <sup>HM</sup> | Value=state\|relay:on\|relay:off\|lab:ws address\|sdk:path\|page:local\|link:number\|inputs\|demo:on\|demo:off | 인터컴 시험용(QC). HongMix를 환경 변수 HONGMIX_INTERCOM_TEST=1로 켰을 때만, 이 Mac에서 바로 부를 때만 됩니다: 상태를 돌려주고, 중계 연결만 쓰게 하고, 인터넷 없이 시험할 서버와 SDK 파일을 정하고, 초대 링크를 돌려주고, 체험용 사람을 채웁니다. | 이 맥만 |
+| `TestMacLink` <sup>HM</sup> | Value=state\|role:off, main or sub\|port:number\|pin:six digits\|pair:host:port,PIN\|unpair\|remote:replay=on\|allow:replay=off\|remove\|cut\|stall | 맥 연결 시험용(QC). HongMix를 환경 변수 HONGMIX_MACLINK_TEST=1(이 Mac 안에서만, 알리지 않음) 또는 2로 켰을 때만, 이 Mac에서 바로 부를 때만 됩니다: 맥 연결을 켜고, 상태를 읽고, 핀 번호를 정하고 넣고, 기능을 고르고, 연결을 끊습니다. | 이 맥만 |
 | `TestShowSafety` <sup>HM</sup> | Value=on\|off\|state\|finish\|cancel\|light:ok\|light:watch\|light:act\|light:real | 방송 잠금을 켜고 끄거나 잠금 창에 답하고, 상태등에 예시를 띄웁니다. state는 둘의 상태를 알려 줍니다. | 이 맥만 |

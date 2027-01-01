@@ -513,6 +513,38 @@ Makes every **new** Teleprompter input start with **Never on air** on, so a pres
 **Common mistakes**
 - *"An old Teleprompter still goes on air."* The option only affects new inputs. Turn Never on air on in the old input's settings.
 
+## New in Video Cue (3.0.8)
+
+- **Video Cue controls under the monitors** (checkbox in the Video Cue window, off by default): while a Video Cue input is in Preview or Output, buttons appear under the monitor: **Restart**, play/pause, clip before/after, item picker, position bar and time left (red in the last 10 seconds). What one GO plays (a group that plays through, or one cue) is handled as one video. **It changes a video that is on air right away.**
+- **Start on Program** per group: on, it starts when the input goes on Program; off, it waits for GO.
+- Clips sent from [Clip Studio](10-replay-captions.md#clip-studio-308) arrive as items in the **Clip Studio** list.
+- A player's tab follows its input's name. Right-click › **Rename** also renames the switcher input.
+- API `VideoCueReady`: puts a group next without starting it.
+
+## Telestrator (3.0.8)
+
+A presenter plays clips and draws on them on a tablet or touch screen, and it shows in a HongMix input.
+
+**Set up**
+1. Open **Window › Telestrator** in the menu bar (or **File › Turn On Features…**).
+2. Click **Add as input**. You can also pick Telestrator in **Add Input**.
+3. If remote control is off, click **Enable remote control**.
+4. On the tablet, open the QR code or link in the window. **New link** breaks the old one.
+
+**Making clips**
+- Drop video files on the window or click **Add Files…**.
+- **Last 10 s**: cut from the running recording (REC; MOV or MP4, not TS). On the tablet's **Match** screen, choose the last 10, 20, 30 or 60 seconds and press **Save moment**. The 3 seconds that follow are included, and moments can be saved 3 seconds apart.
+- A clip is 3 minutes at most. Clips are kept in `Movies/HongMix/Telestrator`; removing one leaves the original file. The tablet can't remove a clip that is on air.
+- **Waiting, the show comes first…**: the encoders are full or pictures were lost, so making the clip waits and goes on by itself.
+
+**On the tablet**: pen, arrow, line, circle, spotlight, pointer, undo, clear, **Stays on**, speed (1×, ½, ¼), one frame back and forward, **Side by side** (two clips).
+
+**Operator**: **Clear Drawing**, **Lock Presenter** (drawing and playback stop, the picture stays). **AI slow motion** makes in-between frames for slow playback in the background (on supported Macs).
+
+A project with a Telestrator input does not open in HongMix 3.0.7 or older.
+
+API: `TelestratorAdd`, `TelestratorMoment`, `TelestratorClear`, `TelestratorLock`.
+
 ---
 
 [← 2. The main window](02-main-window.md) · [Contents](README.md) · [4. Switching scenes →](04-switching.md)

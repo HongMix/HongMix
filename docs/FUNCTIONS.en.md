@@ -43,14 +43,14 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 |---|---:|---:|---:|
 | [Transition](#transition) | 14 | 38 | 5 |
 | [Overlay](#overlay) | 6 | 49 | 0 |
-| [Output & Recording](#output--recording) | 33 | 35 | 20 |
+| [Output & Recording](#output--recording) | 34 | 36 | 21 |
 | [Streaming](#streaming) | 11 | 11 | 4 |
 | [Audio](#audio) | 39 | 41 | 14 |
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
 | [Input](#input) | 39 | 53 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
 | [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 84 | 86 | 54 |
-| [Lists, Media & Video Cue](#lists-media--video-cue) | 53 | 54 | 24 |
+| [Lists, Media & Video Cue](#lists-media--video-cue) | 58 | 59 | 29 |
 | [Browser](#browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [MultiView, Monitors & MultiLayout](#multiview-monitors--multilayout) | 15 | 17 | 12 |
@@ -61,8 +61,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 15 | 15 | 12 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 106 | 115 | 93 |
-| [Test hooks](#appendix-test-hooks) | 73 | 73 | 73 |
-| **Total** | **648** | **842** | **437** |
+| [Test hooks](#appendix-test-hooks) | 76 | 76 | 76 |
+| **Total** | **657** | **851** | **446** |
 
 ## Transition
 
@@ -131,6 +131,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `DelayDump` <sup>HM</sup> |  | Throws away the delayed part of every running delayed output and goes live. |
 | `Snapshot` | [Value=file] | Saves Program as PNG (default ~/Pictures/HongMix). From another device only a file name in ~/Pictures/HongMix. |
 | `SnapshotInput` | Input, [Value=file] | Saves the input's picture as PNG (same rules as Snapshot). |
+| `ClipMarker` <sup>HM</sup> | Value | Puts a Clip Studio marker now on the running recording (the first record output): Value = a category's number in Clip Studio (1 = the first) or its name, optionally followed by a comma and a note ("2,goal by 7"). Empty = the first category. In a category set to begin / end, the first call begins the marker and the next one ends it. Saved next to the file as <file>.markers.json. |
 
 ## Streaming
 
@@ -225,7 +226,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 
 | Function | Parameters | What it does |
 |---|---|---|
-| `AddInput` | Value=Type\|path | Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[\|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title\|template, Clock[\|mode], VirtualSet, VideoCue, MultiLayout, VideoCall\|slot. |
+| `AddInput` | Value=Type\|path | Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[\|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title\|template, Clock[\|mode], VirtualSet, VideoCue, Telestrator, MultiLayout, VideoCall\|slot. |
 | `RemoveInput` | Input | Removes the input. |
 | `MoveInput` | Input, Value=new number | Moves the input to that position. |
 | `SetInputName` | Input, Value=name | Renames the input. |
@@ -414,6 +415,10 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ListShuffle` | Input=list | Shuffles the list. |
 | `NextPicture` | [Input] | Next photo or slide; without Input the Photos / PDF input on Program, else in Preview. |
 | `PreviousPicture` | [Input] | Previous photo or slide (Input as NextPicture). |
+| `TelestratorAdd` <sup>HM</sup> | Value=file | Adds a video file to the clips the Telestrator presenter can call up. |
+| `TelestratorMoment` <sup>HM</sup> | Value=seconds[,name] | Saves the last seconds of the running recording (default 10, and 3 s of what follows) as a Telestrator clip. |
+| `TelestratorClear` <sup>HM</sup> |  | Clears the Telestrator drawing. |
+| `TelestratorLock` <sup>HM</sup> | Value=on\|off\|toggle | Locks the Telestrator presenter: no drawing or playing, the picture stays. |
 | `AudioPlayerAdd` <sup>HM</sup> | Value=file or folder | Adds an audio file, or a folder's audio files (by name), to the end of the Audio Player list. |
 | `AudioPlayerPlay` <sup>HM</sup> | Value | Value = track number in the shown playlist (1 = first): plays it now (crossfades). Empty: plays the selected (or first) track; resumes when paused. |
 | `AudioPlayerPause` <sup>HM</sup> |  | Pauses the Audio Player (short fade). |
@@ -437,6 +442,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `VideoCueListLoad` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=file | Opens a saved cue list as a new list. |
 | `VideoCueGroupAdd` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=name,first-last[,0] | Groups cues by number range (0 = no play-through). |
 | `VideoCueGroupGo` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=group name or number | Starts a group from its first cue. |
+| `VideoCueReady` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=group name or number | Puts a group next without starting it. While the input is off air it shows its first frame. |
 | `VideoCueSwitch` <sup>HM</sup> | [Player=n or Input=Video Cue], Value=start,on\|off or leave,nothing\|pause\|stop | For every cue of the shown list: start the next cue when the player goes to Program, and what to do when it leaves. |
 
 ## Browser
@@ -605,7 +611,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 
 | Function | Parameters | What it does |
 |---|---|---|
-| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|demo | Opens a tool window. |
+| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|clipstudio\|telestrator\|maclink\|demo | Opens a tool window. |
 | `CloseWindow` <sup>HM</sup> | Value=window title or OpenWindow id | Closes that window like ⌘W. |
 | `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter\|audioPlayer\|macros | Adds a module column to the main window. |
 | `ModuleClose` <sup>HM</sup> | Value=module | Closes the module column. |
@@ -830,6 +836,8 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `OutputWindowSystemFullScreen` <sup>HM</sup> |  | ⌃⌘F on the output window. | any device |
 | `OutputWindowExit` <sup>HM</sup> |  | Esc on the output window. | any device |
 | `ColorMatchTest` <sup>HM</sup> | Input=reference, Value=targets[;chart\|scene\|face[;parade\|vector\|wave]] | Opens Color Match with that reference and targets (test hook). | this Mac only |
+| `TelestratorTest` <sup>HM</sup> | Value=state\|reset | Answers with the state of the Telestrator (test hook). | this Mac only |
+| `ClipStudioTest` <sup>HM</sup> | Value=state\|live\|play\|seek:<s>\|mark:<1-9>\|playall\|open:<file>\|away:<item>\|air[:<item>]\|item[:play,restart,next,previous,<s>]\|export\|export916\|fcpxml\|xmeml | Drives Clip Studio and answers with its state (test hook). | this Mac only |
 | `StingerSettingsTab` <sup>HM</sup> | Value=1–4 | Opens Stinger settings on that tab (test hook). | this Mac only |
 | `DismissModal` <sup>HM</sup> | Value=1\|2 | Answers an app-modal alert (button 1 or 2). | this Mac only |
 | `TestCloseButton` <sup>HM</sup> |  | Clicks the switcher window's red close button. | this Mac only |
@@ -863,4 +871,5 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TestUpdate` <sup>HM</sup> | Value=state\|start\|cancel\|install\|later\|back | Does what the update bar's buttons do; state reports the updater's state. | this Mac only |
 | `HoldWindow` <sup>HM</sup> | Value=title,x,y[,seconds] | Presses the mouse button in that window and lets go after that many seconds (never moves the pointer). | this Mac only |
 | `TestIntercom` <sup>HM</sup> | Value=state\|relay:on\|relay:off\|lab:ws address\|sdk:path\|page:local\|link:number\|inputs\|demo:on\|demo:off | Intercom test hook (QC). Works only when HongMix was started with HONGMIX_INTERCOM_TEST=1 in its environment, and only as a direct call from this Mac: returns the state, forces relayed connections, sets the server and SDK file for offline tests, returns an invitation link, fills in a demo crew. | this Mac only |
+| `TestMacLink` <sup>HM</sup> | Value=state\|role:off, main or sub\|port:number\|pin:six digits\|pair:host:port,PIN\|unpair\|remote:replay=on\|allow:replay=off\|remove\|cut\|stall | Mac Link test hook (QC). Works only when HongMix was started with HONGMIX_MACLINK_TEST=1 (this Mac only, nothing announced) or 2 in its environment, and only as a direct call from this Mac: turns the link on, reads the state, sets and enters a PIN, chooses tools, cuts the connection. | this Mac only |
 | `TestShowSafety` <sup>HM</sup> | Value=on\|off\|state\|finish\|cancel\|light:ok\|light:watch\|light:act\|light:real | Turns Show Lock on or off, answers its question, or shows an example on the Status Light; state reports both. | this Mac only |

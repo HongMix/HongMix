@@ -46,6 +46,7 @@ The **Web features** list shows, for each page, the port, status, **Copy**, **Ne
 | **Teleprompter** | 8088 | Control page (connect with PIN). The view link is in the Teleprompter window | PIN |
 | **Video Cue inbox** | 8088 | Others upload video files and add them to the cue list | Link key |
 | **Tally** | 8088 | Red/green screen for camera operators, view only, no password | None (IP restriction applies) |
+| **Telestrator** | 8088 | A presenter draws on clips from a tablet ([chapter 3](03-inputs.md#telestrator-308)) | Link key |
 | **Backstage moderator link** | 8089 | Keeps the moderator link alive even if HongMix stops. Turn on or off in **Settings › General › Crash safety net** | Backstage |
 
 - **Copy**: copies that page's exact address (with its key). Use this button rather than typing the address by hand.

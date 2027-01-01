@@ -1,4 +1,4 @@
-# HongMix 3.0.5 Manual
+# HongMix 3.0.8 Manual
 
 HongMix is a free live production switcher for Apple Silicon Macs. It has the screen layout and shortcuts broadcast operators know, and an HTTP and TCP remote API that Bitfocus Companion and Stream Deck drive directly.
 
@@ -38,6 +38,7 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [19. Performance and diagnostics](19-performance-and-diagnostics.md) | Top-bar figures, Statistics and Health Graphs, black box, MultiView under load, logs, a test run, problem reports |
 | [20. Glossary](20-glossary.md) | Program/Preview, overlays, buses, ISO, NDI/SRT, 59.94 vs 60, p/i, LUT and the other terms the app uses |
 | [21. ME 2 (second M/E)](21-me2.md) | A second switcher: own Program, overlays, FTB and audio bus; destination per input, tally |
+| [22. Mac Link](22-mac-link.md) | Join two Macs with a PIN and share Replay, the audio mixer, Teleprompter, Talent Cue and Video Cue |
 
 **Appendices** (in chapter 16)
 - [Appendix A. Field checklist](16-troubleshooting.md#appendix-a-field-checklist)

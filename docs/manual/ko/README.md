@@ -1,4 +1,4 @@
-# HongMix 3.0.5 설명서
+# HongMix 3.0.8 설명서
 
 HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 방송 스위처에 익숙한 화면 구성과 단축키, HTTP·TCP 원격 API를 갖춰 Bitfocus Companion·Stream Deck으로 바로 조작할 수 있습니다.
 
@@ -38,6 +38,7 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 | [19. 성능과 진단](19-performance-and-diagnostics.md) | 위쪽 바 수치, 통계와 상태 그래프, 블랙박스, 부하가 높을 때의 MultiView, 로그, 장시간 시험, 문제 알리기 |
 | [20. 용어집](20-glossary.md) | Program/Preview, 오버레이, 버스, ISO, NDI·SRT, 59.94와 60, p/i, LUT 등 앱에서 쓰는 용어 |
 | [21. ME 2 (두 번째 M/E)](21-me2.md) | 두 번째 스위처: 자체 Program·오버레이·FTB·오디오 버스, 입력별 대상, 탤리 |
+| [22. 맥 연결](22-mac-link.md) | 맥 두 대를 핀 번호로 연결해 Replay, 오디오 믹서, 텔레프롬프터, Talent Cue, Video Cue를 나눠 맡기 |
 
 **부록** (16장에 있음)
 - [부록 A. 현장 체크리스트](16-troubleshooting.md#부록-a-현장-체크리스트)

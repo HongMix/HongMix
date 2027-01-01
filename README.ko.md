@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  🎉 <b>새해 복 많이 받으세요!</b> Happy New Year 2027
+</p>
+
+<p align="center">
   <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ 최신 버전 다운로드</b></a>
   &nbsp;·&nbsp; <a href="docs/manual/ko/README.md">설명서</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.ko.md">변경 내역</a>
@@ -20,7 +24,14 @@
   &nbsp;·&nbsp; <a href="README.md">English</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-intro.mp4"><img src="docs/screenshots/3.0.8/intro.gif" width="720" alt="13초로 보는 HongMix: 전환, MultiView, 점수판, 리플레이, 맥 연결, Telestrator"></a><br>
+  <a href="https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-intro.mp4"><b>▶️ 소개 영상 보기 (94초, 소리 있음, 영어)</b></a>
+</p>
+
 > [!NOTE]
+> **HongMix 3.0.8 (2027-01-01)**: **맥 연결**(맥 두 대를 핀 번호로 이어 리플레이·오디오·프롬프터를 나눠 맡기), **Clip Studio**(녹화 중에 클립 만들기), **Telestrator**(태블릿으로 화면에 그리기). [새 기능](CHANGELOG.ko.md)
+>
 > **HongMix 3.0.7 (2026-12-31)**: **폰 인터컴**(앱 설치 없이 링크로 말하기·호출·탈리·방송 화면), **녹화 일시정지**, **OMT 보내기**, **상태등**과 **방송 잠금**, 새 체험 프로그램 네 가지. [새 기능](CHANGELOG.ko.md)
 >
 > **HongMix 3.0.6 (2026-12-29)**: RTMP와 SRT 스트림이 설정한 비트레이트를 다 쓰고, 회선이 느리면 VBR 스트림은 화면을 건너뛰는 대신 화질을 낮춥니다. SRT 입력에서 가끔 화면이 반복되던 문제를 고쳤고, USB로 고르지 않게 들어오는 카메라 화면을 순서대로 보여 줍니다(실제 카메라로는 아직 재지 못함). [새 기능](CHANGELOG.ko.md)
@@ -35,7 +46,60 @@
 >
 > **업데이트 전에:** 녹화 파일이 최대 약 1.4배 커질 수 있고, 리플레이가 디스크에 30 GB를 남겨 두며, 이 맥에서 Companion을 함께 쓰면 모듈 0.7.0이 필요합니다.
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.7/HongMix-3.0.7.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.7/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.7/hongmix-switcher-0.8.0.tgz)
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.8/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.8/hongmix-switcher-0.9.0.tgz)
+
+## 3.0.8: 맥 두 대로 나눠 하는 방송
+
+### 맥 연결
+
+HongMix를 켠 맥 두 대를 **핀 번호**로 잇습니다. 메인 맥은 스위칭만 하고, 옆 사람이 서브 맥에서 리플레이, 오디오 믹서, 프롬프터, 출연자 메시지, Video Cue를 맡습니다. 같은 창을 그대로 쓰니 새로 배울 것이 없습니다.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.8/maclink-main-ko.png" width="420" alt="메인 맥"><br><b>메인 맥</b><br><b>⋯ 도구 › 맥 연결…</b>에서 <b>이 맥이 메인</b>을 고르면 핀 번호가 나옵니다.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.8/maclink-sub-ko.png" width="420" alt="서브 맥"><br><b>서브 맥</b><br>핀 번호를 넣고, 창마다 <b>이 맥</b>과 <b>메인 맥</b> 중 어디를 조작할지 고릅니다.</td>
+  </tr>
+</table>
+
+1. 두 맥에 같은 버전의 HongMix를 켜고 같은 네트워크에 연결합니다. 유선을 권장합니다.
+2. 메인 맥에서 **이 맥이 메인**, 서브 맥에서 **이 맥이 서브**를 고릅니다.
+3. 서브 맥에 핀 번호를 넣으면 끝입니다. 다음부터는 저절로 이어집니다.
+
+<p align="center"><img src="docs/screenshots/3.0.8/replay-sub-ko.png" width="100%" alt="서브 맥의 리플레이 창"></p>
+
+<p align="center"><img src="docs/screenshots/3.0.8/videocue-sub-ko.png" width="100%" alt="서브 맥의 Video Cue 창"></p>
+
+- 컷, 송출, 녹화는 **각 맥에서 따로** 합니다.
+- 연결이 끊기면 창이 바로 알려 줍니다. 끊긴 동안 누른 버튼이 나중에 한꺼번에 실행되지 않습니다.
+- 리플레이는 녹화할 맥을 고를 수 있고, 서브 맥에서 만든 클립이 메인 맥의 클립 목록으로 복사됩니다.
+
+### Clip Studio
+
+<p align="center"><img src="docs/screenshots/3.0.8/clipstudio-ko.png" width="100%" alt="Clip Studio"></p>
+
+녹화를 멈추지 않고 되감아 보면서 마커를 찍고, 바로 클립으로 내보냅니다. 세로 영상(9:16)과 편집 프로그램용 마커도 됩니다.
+
+### Telestrator
+
+<p align="center"><img src="docs/screenshots/3.0.8/telestrator-ko.png" width="100%" alt="Telestrator"></p>
+
+해설자가 태블릿으로 장면을 틀고 화면에 그리면 그대로 방송에 나갑니다. **윈도우 › Telestrator**에서 QR을 비추면 시작합니다.
+
+### 얼마나 시험했나요
+
+녹화, 3분 딜레이, 리플레이 카메라 3대, 송출 4개, 폰 인터컴 2대, 맥 연결을 **한꺼번에 켜고 2시간** 돌렸습니다.
+
+| 2시간 동안 | 결과 |
+|---|---|
+| 방송 화면, 녹화, 딜레이에서 빠진 그림 | **0장** |
+| 서브 쪽에서 보낸 조작 12,232번 | **실패 0** (가장 느린 응답 0.1초) |
+| 맥 연결을 일부러 끊은 22번 | **모두 다시 연결** |
+
+M1 Max 맥북 프로 한 대에서 HongMix 두 개를 이어 잰 결과입니다. macOS 가상 맥과도 네트워크로 이어 NDI와 OMT를 확인했습니다. 실제 맥 두 대로는 아직 시험하지 못했으니 방송 전에 꼭 리허설해 주세요.
+
+Clip Studio, Telestrator, Video Cue 추가 기능과 맥 연결의 페어링 아이디어는 [@otiumvisuals](https://github.com/otiumvisuals)(Niels) 님이 보내 주셨습니다. 고맙습니다.
+
+[맥 연결](docs/manual/ko/22-mac-link.md) · [Clip Studio](docs/manual/ko/10-replay-captions.md) · [Telestrator](docs/manual/ko/03-inputs.md) · [3.0.8 변경 내역](CHANGELOG.ko.md)
 
 ## 3.0.7: 폰 인터컴과 더 안심되는 방송
 

@@ -168,6 +168,26 @@ Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one
 - *It cut instead.* Another transition or the T-bar was already moving ("Another transition was running, so it cut instead"), or the stinger has no media ("no media" next to it). Load the stinger in Tools › Stinger Settings.
 - *Your own CUT / AUTO is never cancelled by a replay arriving*: the replay waits until your take finishes.
 
+## Clip Studio (3.0.8)
+
+While a recording runs (or afterwards), scrub the recording file, mark moments and export clips. It only reads the file, so Program and the recording are not touched. Open it from **Window › Clip Studio** in the menu bar (or **File › Turn On Features…**).
+
+1. In **Choose File**, pick a file under **Recording now**, or **Open Recording…**. MOV and MP4 only: TS recordings don't open.
+2. While watching, mark with **number keys 1–9** (or the category buttons). Press **I** (clip start), then a number key, to make a clip from the start to now. Change the categories with **Edit Categories**.
+3. Tick markers in the list and add notes. **Play All** plays them one after another in this window.
+4. Export: **As recorded** (not re-encoded) or **9:16**, with the seconds before and after each marker. Clips go to the `Clips` folder next to the recording.
+
+- **9:16** uses this Mac's video encoder. It asks first while a stream, recording or Replay runs.
+- **Markers for Editing**: Final Cut Pro (FCPXML), Premiere Pro / DaVinci Resolve (XML).
+- **To Item…**: makes the clips an item in the Video Cue input **Clip Studio**. Nothing goes on air by itself. Choose **When switched to Program** or **Operator presses GO**.
+- Another Mac can open the recording folder over the network. Turn on **Receive from Other Mac** on the Mac that records, and items sent to it go into its Video Cue.
+- Sound is heard only on the audio mixer's **Headphones** output.
+- Markers are saved in `<file>.markers.json`. For a Stream Deck button use the API function `ClipMarker`.
+
+## Replay with two Macs (3.0.8)
+
+Another Mac can operate Replay, or do the recording. See [chapter 22, Mac Link](22-mac-link.md#sharing-replay).
+
 ---
 
 [← 9. Outputs](09-outputs.md) · [Contents](README.md) · [11. On-air safety →](11-on-air-safety.md)

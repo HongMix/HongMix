@@ -196,6 +196,10 @@ Tells HongMix's own audio gaps apart from the source's, and can hide very short 
 > [!WARNING]
 > **Experimental (Fill short audio gaps, Adaptive audio buffer) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
+## Operating the mixer from another Mac (3.0.8)
+
+With two Macs linked, the sub Mac's Audio Mixer window can operate the main Mac's mixer. See [chapter 22, Mac Link](22-mac-link.md).
+
 ---
 
 [← 6. Input settings](06-input-settings.md) · [Contents](README.md) · [8. Titles and MultiView →](08-titles-multiview.md)

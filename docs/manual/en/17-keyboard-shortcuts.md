@@ -158,6 +158,17 @@ Shortcuts that change the picture, such as cuts, transitions and overlays, run o
 
 The same functions can be run from **MIDI** (**Settings › MIDI**), **Bitfocus Companion / Stream Deck** and the HTTP / TCP API ([Chapter 13](13-external-control.md)). The full list of function names is in [FUNCTIONS.md](../../FUNCTIONS.en.md).
 
+## Clip Studio (3.0.8)
+
+| Key | Action |
+|---|---|
+| Space | Play / pause |
+| ← / → (with ⇧) | Move 1 s (10 s) |
+| , / . | One frame back / forward |
+| 1–9 | Marker of that category |
+| I / Esc | Clip start / cancel |
+| L | To live |
+
 ---
 
 [← 16. Troubleshooting and known limits](16-troubleshooting.md) · [Contents](README.md) · [18. Projects and backups →](18-projects-and-backups.md)
