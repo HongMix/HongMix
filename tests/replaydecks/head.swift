@@ -4,7 +4,9 @@ import CoreVideo
 import QuartzCore
 
 let MC_STATE_RUNNING = 2
+#if !FILES
 struct ReplayReturn {}
+#endif
 typealias AnyCancellable = AnyObject
 final class VideoSlot {
     nonisolated(unsafe) static var renderTickID: UInt64 = 0
@@ -40,7 +42,9 @@ enum ReplayTrace {
 }
 struct ReplaySettings { static let maxCameras = 4; static func codecKind(_ c: String) -> Int { 0 } }
 final class FrameBlender { func blend(_ a: CVPixelBuffer, _ b: CVPixelBuffer, phase: Double, into: CVPixelBuffer) -> Bool { false } }
-final class AIInterpolator { func interpolate(_ a: CVPixelBuffer, _ b: CVPixelBuffer, phases: [Float], bgraPool: CVPixelBufferPool) -> [CVPixelBuffer]? { nil } }
+func L(_ s: String) -> String { s }
+func Lf(_ s: String, _ a: String...) -> String { a.reduce(s) { $0.replacingOccurrences(of: "%@", with: $1, range: $0.range(of: "%@")) } }
+final class AIInterpolator { let width = 0, height = 0; func interpolate(_ a: CVPixelBuffer, _ b: CVPixelBuffer, phases: [Float], bgraPool: CVPixelBufferPool) -> [CVPixelBuffer]? { nil } }
 enum PixelBufferFactory {
     static func makePool(width: Int, height: Int, minimumCount: Int) -> CVPixelBufferPool? {
         var p: CVPixelBufferPool?

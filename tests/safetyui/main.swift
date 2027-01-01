@@ -104,9 +104,9 @@ check(K.windowFirst("space", window: "replay", first: false) && !K.windowFirst("
 func shared(_ k: String, shift: Bool = false, command: Bool = false) -> [String] {
     K.shared(k, command: command, shift: shift, option: false, control: false, deskFKeys: true)
 }
-check(shared("i") == ["replay", "ptz"], "I: Replay and PTZ, got \(shared("i"))")
-check(shared("b") == ["prompter"] && shared("I") == ["replay", "ptz"], "letters in either case")
-check(shared("i", shift: true) == ["ptz"], "⇧I leaves Replay alone")
+check(shared("i") == ["replay", "ptz", "clipstudio"], "I: Replay, PTZ and Clip Studio, got \(shared("i"))")
+check(shared("b") == ["prompter"] && shared("I") == ["replay", "ptz", "clipstudio"], "letters in either case")
+check(shared("i", shift: true) == ["ptz", "clipstudio"], "⇧I leaves Replay alone")
 check(shared("1", command: true).isEmpty && shared("g").isEmpty && shared("").isEmpty, "no note without a shared key")
 
 // named keys: what the editor stores must match what the monitor reads (3.0.4: "F1" never equaled "f1")

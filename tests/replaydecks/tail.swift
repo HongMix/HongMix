@@ -4,7 +4,7 @@ final class ReplayEngine {
     private static let audioStream = Int32(4)
     private static func camAudioStream(_ k: Int) -> Int32 { Int32(5 + k) }
     struct Format { var width = 16, height = 16 }
-    final class Stress { func programStressed(within: Double) -> Bool { false } }
+    final class Stress { var lastMessage = ""; func programStressed(within: Double) -> Bool { false } }
     private let engine: Stress? = nil
     private let lock = NSLock()
     private var ch = [ChannelState(), ChannelState()]

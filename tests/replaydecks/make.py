@@ -17,7 +17,7 @@ engine += t[i:t.index("\n    }\n", i) + 7]
 i = t.index("    private func closeDecoders() {")
 engine += t[i:t.index("\n    }\n", i) + 7]
 engine += re.search(r"    private func firstFrame\(.*\n", t).group(0)
-text = open(here + "/head.swift").read() + region("struct ReplayLate: Equatable {", "struct ReplayStatus", must=False) \
+text = open(here + "/head.swift").read() + region("struct ReplayLate: Equatable", "struct ReplayStatus", must=False) \
     + region("final class ReplayInput: InputSource {", "/// QC only (API TestReplayTrace)") \
     + open(here + "/tail.swift").read().replace("    // ENGINE\n", engine)
 open(out, "w").write(text)

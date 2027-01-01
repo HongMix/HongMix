@@ -5,7 +5,21 @@ import Foundation
 var bad = 0; func check(_ ok: Bool, _ t: String) { print((ok ? "PASS " : "FAIL ") + t); if !ok { bad += 1 } }
 let ctx = CIContext(), ext = CGRect(x: 0, y: 0, width: 1920, height: 1080)
 func c(_ r: Double, _ g: Double, _ b: Double) -> CIImage { CIImage(color: CIColor(red: r, green: g, blue: b)) }
-func pixels(_ i: CIImage) -> [UInt8] { var d = [UInt8](repeating: 0, count: 1920 * 1080 * 4); ctx.render(i, toBitmap: &d, rowBytes: 7680, bounds: ext, format: .RGBA8, colorSpace: nil); return d }
+/// macOS cancels GPU work of a busy Mac now and then ("Impacting Interactivity"); the picture then stays empty. That is not the
+/// outline's doing, so a cancelled picture is drawn again (at most 5 times), and said.
+func pixels(_ i: CIImage) -> [UInt8] {
+    var d = [UInt8](repeating: 0, count: 1920 * 1080 * 4)
+    for n in 1...5 {
+        let e: Error? = d.withUnsafeMutableBytes { b in
+            let t = CIRenderDestination(bitmapData: b.baseAddress!, width: 1920, height: 1080, bytesPerRow: 7680, format: .RGBA8)
+            t.colorSpace = nil
+            do { _ = try ctx.startTask(toRender: i, from: ext, to: t, at: .zero).waitUntilCompleted(); return nil } catch { return error }
+        }
+        guard let e else { return d }
+        print("macOS cancelled the drawing (\(n)): \(e.localizedDescription)")
+    }
+    fatalError("drawing was cancelled 5 times")
+}
 let body = CGRect(x: 700, y: 0, width: 500, height: 800), arm = CGRect(x: 1190, y: 400, width: 300, height: 90)
 func mask(_ grow: CGFloat) -> CIImage {
     let m = c(0.6, 0.6, 0.6).cropped(to: arm).composited(over: c(1, 1, 1).cropped(to: body.insetBy(dx: -grow, dy: -grow))).composited(over: c(0, 0, 0)).cropped(to: ext)

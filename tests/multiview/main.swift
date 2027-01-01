@@ -9,14 +9,14 @@ func check(_ ok: Bool, _ msg: String) { if !ok { failures += 1; print("FAIL: \(m
 
 let W: CGFloat = 1920, H: CGFloat = 1080
 let expectedCells: [MultiViewLayoutKind: Int] = [.bigTop: 10, .bigBottom: 10, .bigLeft: 10, .bigRight: 10, .fourBig: 4,
-                                                  .grid9: 9, .grid16: 16, .me2: 6]
+                                                  .grid9: 9, .grid16: 16, .me2: 6, .replay: 6]
 
 for l in MultiViewLayoutKind.allCases {
     let r = l.rects(width: W, height: H)
     check(r.count == expectedCells[l], "\(l): \(r.count) cells")
     // the cells tile the canvas exactly: total area matches and no two overlap
     let area = r.reduce(0) { $0 + $1.width * $1.height }
-    check(abs(area - W * H) < 1, "\(l): area \(area)")
+    check(abs(area - W * H * (l == .replay ? 0.75 : 1)) < 1, "\(l): area \(area)")
     for i in r.indices { for j in r.indices where j > i {
         check(r[i].intersection(r[j]).width * r[i].intersection(r[j]).height < 0.5, "\(l): cells \(i) and \(j) overlap")
     } }
@@ -173,6 +173,20 @@ do {
     // layout change keeps specials of cells that still exist
     var g = mv; g.setLayout(.fourBig)
     check(g.specials.count <= 4 && g.special(3)?.scope == .vector && !g.meterCells.contains { $0 >= 4 }, "layout change")
+}
+
+do {   // 3.0.8: the Replay layout
+    var m = MultiViewConfig(name: "R"); m.setLayout(.replay)
+    check((0..<6).map { m.special($0)?.target } == ["deckA", "deckB", "cam1", "cam2", "cam3", "cam4"], "Replay cells")
+    check(MultiViewConfig(name: "R", layout: .replay).special(5)?.target == "cam4", "a new one has them too")
+    let back = try! JSONDecoder().decode(MultiViewConfig.self, from: JSONEncoder().encode(m))
+    check(back == m, "Replay round trip")
+    m.setSpecial(nil, at: 3); check(m.special(3) == nil && m.special(4) != nil, "one cell emptied")
+    m.resetCells(); check(m.special(3)?.target == "cam2", "back to the defaults")
+    m.setLayout(.bigTop); check(m == MultiViewConfig(id: m.id, name: "R") || (m.specials.isEmpty && m.slot(0) == .preview && m.slot(2) == .auto), "leaving it leaves nothing")
+    var g = MultiViewConfig(name: "G", layout: .grid9)
+    g.slots = [.empty]; g.setSpecial(MultiViewSpecial(kind: .scope), at: 0)
+    g.setLayout(.replay); check(g.special(0)?.kind == .scope && g.special(1)?.target == "deckB", "a chosen scope stays")
 }
 
 if failures == 0 { print("multiview: all checks passed") } else { print("multiview: \(failures) failed"); exit(1) }

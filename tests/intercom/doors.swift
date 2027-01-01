@@ -1,4 +1,5 @@
 import Foundation
+setvbuf(stdout, nil, _IOLBF, 0)      // a test that ends early still shows how far it came
 // The router's part (IntercomDoors) against pretend routers on this Mac: what is asked, what is closed, and what a bad answer may do. Nothing leaves this Mac.
 var bad = 0
 func check(_ ok: Bool, _ what: String) { print((ok ? "PASS: " : "FAIL: ") + what); if !ok { bad += 1 } }
@@ -8,14 +9,20 @@ func until(_ s: Double, _ f: () -> Bool) -> Bool { let e = Date().addingTimeInte
 final class Router {
     var outside = "203.0.113.7", taken = Set<Int>(), refuse = 0, place = "", control = "/ctl", keepOpen = false
     private(set) var asked: [String] = [], maps: [Int: String] = [:], port: UInt16 = 0
-    private let udp = socket(AF_INET, SOCK_DGRAM, 0), tcp = socket(AF_INET, SOCK_STREAM, 0), lock = NSLock()
+    private var udp: Int32 = -1, tcp: Int32 = -1; private let lock = NSLock()
     init() {
-        for s in [udp, tcp] {
-            var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_addr.s_addr = inet_addr("127.0.0.1"); a.sin_port = port.bigEndian
-            withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = bind(s, $0, 16) } }
-            var l = socklen_t(16); withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = getsockname(s, $0, &l) } }
-            port = UInt16(bigEndian: a.sin_port)
+        // one number for both sides: if another program has it on the TCP side, the next one
+        for _ in 0..<50 {
+            udp = socket(AF_INET, SOCK_DGRAM, 0); tcp = socket(AF_INET, SOCK_STREAM, 0); port = 0; var ok = true
+            for s in [udp, tcp] {
+                var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_addr.s_addr = inet_addr("127.0.0.1"); a.sin_port = port.bigEndian
+                withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { ok = bind(s, $0, 16) == 0 && ok } }
+                var l = socklen_t(16); withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = getsockname(s, $0, &l) } }
+                port = UInt16(bigEndian: a.sin_port)
+            }
+            if ok { break }; close(udp); close(tcp); port = 0
         }
+        guard port != 0 else { print("FAIL: no free port for the pretend router"); exit(1) }
         listen(tcp, 8)
         Thread.detachNewThread { [self] in while true { var b = [UInt8](repeating: 0, count: 2048), a = sockaddr(), l = socklen_t(16)
             guard recvfrom(udp, &b, 2048, 0, &a, &l) > 0 else { return }
@@ -47,6 +54,7 @@ do { let r = Router(); r.taken = [41002]; let (d, s, o) = make(r)
     check(until(3) { s() == .open }, "a router that answers is ready")
     d.open("a", port: 41001); d.open("b", port: 41002); d.open("low", port: 80); d.open("a", port: 41009)
     check(until(3) { o().count == 2 } && r.now().0.count == 2, "two ways, a low port and a second one of the same name are not asked for")
+    guard o().count == 2 else { print("FAIL: ways opened: \(o()), state \(s()), asked \(r.now().1)"); exit(1) }
     check(o()[0] == "a 203.0.113.7 41001" && r.now().0[41001] == "127.0.0.1:41001", "the same number outside, only to this Mac")
     let other = Int(o()[1].split(separator: " ")[2]) ?? 0
     check(other != 41002 && r.now().0[other] == "127.0.0.1:41002", "a number that is taken: another one, and the phone gets to know it")
