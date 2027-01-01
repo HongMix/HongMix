@@ -50,7 +50,7 @@ def rec(area, name, passed, detail=""):
 
 def pid():
     out = subprocess.run(["pgrep", "-x", "HongMix"], capture_output=True, text=True).stdout.split()
-    return [int(x) for x in out]
+    return [int(x) for x in out if "/two/sub/" not in subprocess.run(["ps", "-o", "command=", "-p", x], capture_output=True, text=True).stdout]   # the linked second test copy (hm308 ops.py) is ours too
 
 def ours_only():
     """Every running HongMix must be our test build."""
@@ -90,7 +90,9 @@ def launch(wait=60):
     if fake: os.makedirs(fake + "/Library/Preferences", exist_ok=True)
     # HONGMIX_HIDDEN=1 (offscreen SnapshotView shots only): launch hidden too, so no window shows up on the operator's screen
     hidden = ["-j"] if os.environ.get("HONGMIX_HIDDEN") == "1" else []
-    subprocess.run(["open", "-g", "-n"] + hidden + env + [APP])
+    # HONGMIX_STDERR=file: what macOS writes there says why an AppKit exception ended the app
+    err = ["--stderr", os.environ["HONGMIX_STDERR"]] if os.environ.get("HONGMIX_STDERR") else []
+    subprocess.run(["open", "-g", "-n"] + hidden + err + env + [APP])
     t0 = time.time()
     while time.time() - t0 < wait:
         if api(timeout=3)[0] == 200:

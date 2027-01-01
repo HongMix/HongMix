@@ -82,7 +82,7 @@ if saved:
     rec("next launch: Chromium loaded by the app itself", wait_mode("engine") and level() > .05 and not hosts(), f"{cap()} {hosts()}")
     tlib.quit_app(); time.sleep(2)
 # helper that cannot start
-empty(); os.rename(HOST, HOST + ".off"); shutil.copy("/usr/bin/false", HOST)
+empty(); os.rename(HOST, HOST + ".off"); subprocess.run(["cc", "-x", "c", "-", "-o", HOST], input=b"int main(void) { return 1; }", check=True)   # not /usr/bin/false: macOS kills that copy and writes a crash report
 try:
     assert tlib.launch()
     api("AddInput", value="Browser|file://" + PAGE)

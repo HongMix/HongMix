@@ -28,7 +28,7 @@ ROUTED_FILES = {
     "guestcall": "Engine/GuestCall.swift", "toolviewer": "UI/ToolViewer.swift", "script": "Engine/Scripts.swift",
     "videohub": "Engine/Videohub.swift", "hyperdeck": "Engine/HyperDeck.swift", "prompter": "Engine/Prompter.swift",
     "remotestudio": "Engine/RemoteLink.swift", "ptz": "Engine/PTZ.swift", "ccu": "Engine/CCUAPI.swift", "audioplayer": "Engine/AudioPlayer.swift",
-    "intercom": "Engine/Intercom.swift", "virtualptz": "Engine/VirtualPTZ.swift", "macro": "Engine/MacroPanel.swift",
+    "intercom": "Engine/Intercom.swift", "virtualptz": "Engine/VirtualPTZ.swift", "macro": "Engine/MacroPanel.swift", "telestrator": "Engine/Telestrator.swift",
 }
 
 SECTIONS = [  # (key, English heading, Korean heading)

@@ -808,7 +808,7 @@ class Runner:
         return pct
 
     def check_recordings(self):
-        files = sorted(os.path.join(self.rec_dir, f) for f in os.listdir(self.rec_dir) if not f.startswith("."))
+        files = sorted(os.path.join(self.rec_dir, f) for f in os.listdir(self.rec_dir) if not f.startswith(".") and not f.endswith(".markers.json"))   # Clip Studio sidecar, not a recording
         res, errors = [], 0
         for f in files:
             pr = subprocess.run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate:format=duration",

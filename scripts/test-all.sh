@@ -68,6 +68,7 @@ for f in tests/*/run.sh; do
   # ptz drives a fake camera over real UDP/TCP with millisecond sleeps (throttle, dead-man)
   if [ "$d" = ptz ] && [ $TIMED = 0 ]; then skip ptz; continue; fi
   if [ "$d" = replaydecks ] && [ $TIMED = 0 ]; then skip replaydecks; continue; fi      # real time, 75 s
+  if [ "$d" = replayextclip ] && [ $TIMED = 0 ]; then skip replayextclip; continue; fi  # real time, 80 s
   run "$d" bash "$f" "$OUT/$d"
 done
 run core bash scripts/test-core.sh
