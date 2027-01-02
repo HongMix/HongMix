@@ -11,9 +11,9 @@ def func(s, head):
     i = s.index(head); j = s.index("\n    }\n", i); return s[i:j]
 se = src("SwitcherEngine.swift")
 print("Engine (source)")
-for f, swap in [("private func performCut(", ".cut()"), ("private func performCutDirect(", "cutDirect(id)"), ("func autoTransition(", "startAuto("),
+for f, swap in [("private func performCut(", ".cut(over: over)"), ("private func performCutDirect(", "cutDirect(id, over: over)"), ("func autoTransition(", "startAuto("),
                 ("func setTBar(", "manualT = v"), ("func overlayIn(_", ".overlayIn(c, id)"), ("func masterOverlayIn(", "overlays[c].id = id"),
-                ("func me2OverlayIn(", "$0.overlayIn(c, id)"), ("func applyME2Cut()", "$0.cut()"), ("func applyME2CutDirect(", "$0.cutDirect(id)"),
+                ("func me2OverlayIn(", "$0.overlayIn(c, id)"), ("func applyME2Cut()", "$0.cut(over: over)"), ("func applyME2CutDirect(", "$0.cutDirect(id, over: over)"),
                 ("func applyME2Auto(", "startAuto(")]:
     b = func(se, f)
     check("takeTitles(" in b and b.index("takeTitles(") < b.index(swap), f"{f}…: titles start their In before the picture changes")

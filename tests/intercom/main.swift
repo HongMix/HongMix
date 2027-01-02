@@ -141,6 +141,8 @@ do {
     check(abs((w.room.mix(for: "a")["pgm"] ?? 0) - IntercomRoom.duck) < 0.001, "program sound is lower while someone speaks")
     w.room.mac.talk = []; check(w.room.mix(for: "a")["pgm"] == 1, "and comes back")
     check(w.room.mix(for: "mac")["pgm"] == nil, "the window has no program sound")
+    check(w.room.state(for: "a")?["pgm"] == nil, "Master: phones use their own word for it")
+    w.room.programName = "Bus A"; check(w.room.state(for: "a")?["pgm"] as? String == "Bus A", "a bus: phones show its name"); w.room.programName = ""
     // dropped with an open key
     w.say(a, ["t": "talk", "to": ["dir"]]); w.room.closed("a", now: t0)
     check(w.room.gain(from: "a", to: "mac") == 0 && w.room.person(on: one.id)?.gone != nil, "dropped: silent, shown as lost")

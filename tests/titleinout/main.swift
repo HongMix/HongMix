@@ -426,5 +426,50 @@ do {
     check(read("a_2") == "1\n00:00:00,000 --> 00:00:00,500\nx\n\n" && read("a").contains("First."), "started again in the same second: a file of its own")
 }
 
+print("CUT: complete at once, or over the picture before")
+do {
+    var d = TitleDocument(template: .lowerThird)
+    d.fields = [TitleField(id: "Bg", x: 0, y: 0, w: 1, h: 1), TitleField(id: "T", x: 0.1, y: 0.1, w: 0.5, h: 0.1)]
+    d.fields[0].kind = .shape; d.animateSeconds = 0.6
+    check(d.cutIn == .over, "a new title comes in over the picture before")
+    var o = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(d)) as! [String: Any]
+    o.removeValue(forKey: "cutIn")
+    check(try! JSONDecoder().decode(TitleDocument.self, from: JSONSerialization.data(withJSONObject: o)).cutIn == .over, "a project without the setting: no black on a CUT")
+    o["cutIn"] = "later"; check(try! JSONDecoder().decode(TitleDocument.self, from: JSONSerialization.data(withJSONObject: o)).cutIn == .over, "an unknown value: no black")
+    d.cutIn = .play; check(try! JSONDecoder().decode(TitleDocument.self, from: JSONEncoder().encode(d)).cutIn == .play, "the setting is saved")
+    var l = TitleLife(); l.takeComplete(100, settled: TitleTimeline.settled(d))
+    check(l.amount(100, seconds: 0.6) == 1 && l.taken && !l.leaving && !l.clock(100).rest, "complete: all in on the first frame, and on air")
+    l.out(103, seconds: 0.6, settled: TitleTimeline.settled(d)); check(l.leaving && abs(l.amount(103.3, seconds: 0.6) - 0.5) < 1e-6, "... its Out is the normal one")
+    check(abs(TitleTimeline.covers(d) - 0.6) < 1e-9, "covers: after the whole-title In")
+    d.fields[1].inDelay = 4; d.fields[1].inDuration = 1; d.fields[0].inDuration = 0.5
+    check(abs(TitleTimeline.covers(d) - 0.5) < 1e-9 && TitleTimeline.settled(d) >= 5, "covers: when the full-frame field is in, not the last text")
+    l = TitleLife(); l.takeComplete(100, settled: TitleTimeline.settled(d))
+    check(d.fields.allSatisfy { TitleTimeline.presence($0, d, l.clock(100)).amount == 1 }, "fields with their own delay are in at once")
+    d.fields[0].animIn = "none"; check(TitleTimeline.covers(d) == 0, "covers: a full-frame field that cuts in covers at once")
+    var v = TitleField(id: "V", x: 0, y: 0, w: 1, h: 1); v.kind = .video; v.inDelay = 0
+    check(abs((TitleTimeline.mediaTime(v, l.clock(100), duration: 10) ?? -1)) < 1e-6 && abs((TitleTimeline.mediaTime(v, l.clock(102), duration: 10) ?? -1) - 2) < 1e-6, "a movie in it starts at its beginning")
+    v.inDelay = 2; check(abs((TitleTimeline.mediaTime(v, l.clock(100.5), duration: 10) ?? -1) - 0.5) < 1e-6, "... also one with a delay")
+    v.inDelay = 0; v.mediaInEnd = 1; check(abs((TitleTimeline.mediaTime(v, l.clock(100), duration: 10) ?? -1) - 1) < 1e-6, "... one with an In part stands at its end")
+}
+
+print("... what covers, and the auto-out")
+do {
+    func doc(_ f: TitleField, _ edit: (inout TitleField) -> Void) -> TitleDocument {
+        var f = f; f.inDuration = 0.5; edit(&f); var t = TitleField(id: "T", x: 0.1, y: 0.1, w: 0.5, h: 0.1); t.inDelay = 2; t.inDuration = 1
+        var d = TitleDocument(template: .blank); d.fields = [f, t]; return d
+    }
+    let bg = TitleField(id: "B", kind: .shape, color: "#101010", x: 0, y: 0, w: 1, h: 1)
+    check(TitleTimeline.covers(doc(bg) { _ in }) == 0.5, "an opaque background covers when it is in")
+    for (n, e) in [("half transparent", { $0.color = "#10101080" }), ("transparent end colour", { $0.color2 = "#FFFFFF00" }), ("opacity", { $0.opacity = 0.9 }), ("round corners", { $0.cornerRadius = 0.1 }),
+                   ("a movie", { $0.kind = .video }), ("a Lottie", { $0.kind = .lottie; $0.mediaInEnd = 1.5 }), ("an image", { $0.kind = .image })] as [(String, (inout TitleField) -> Void)] {
+        check(TitleTimeline.covers(doc(bg, e)) == 3, "\(n): until all is in")
+    }
+    var ae = TitleDocument(template: .blank); var l = TitleField(id: "L", kind: .lottie, x: 0, y: 0, w: 1, h: 1); l.mediaInEnd = 1.8; ae.fields = [l]
+    check(TitleTimeline.covers(ae) == 1.8, "an After Effects title: until its In marker")
+    let d = doc(bg) { $0.showUntil = 1 }; var k = TitleLife(); k.takeComplete(100, settled: TitleTimeline.settled(d))
+    check(TitleTimeline.presence(d.fields[0], d, k.clock(100.9)).amount == 1, "complete: an auto-out after 1 s is still seen for 1 s")
+    check(TitleTimeline.presence(d.fields[0], d, k.clock(102)).amount == 0, "... and goes then")
+}
+
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
