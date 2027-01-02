@@ -804,7 +804,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `SnapshotView` <sup>HM</sup> | Value=name,path | 화면 밖에서 뷰를 그려 저장합니다 (잠긴 화면에서도). | 이 맥만 |
 | `SnapshotMultiView` <sup>HM</sup> | Value=on\|off\|path | on: 출력 없이 Output 2를 그립니다. 경로: 첫 MultiView를 PNG로 저장. off: 멈춤. | 이 맥만 |
 | `MainWindowSize` <sup>HM</sup> | Value=width,height[,window] | 스위처 창(또는 ID·제목으로 고른 도구 창)의 내용 크기를 정합니다 (화면 크기 제한 없음). | 이 맥만 |
-| `SetLanguage` <sup>HM</sup> | Value=ko\|en\|nl\|fr\|es | 설정 › 일반처럼 HongMix 언어를 바꿉니다. | 이 맥만 |
+| `SetLanguage` <sup>HM</sup> | Value=ko\|en\|nl\|fr\|es\|pl\|hi | 설정 › 일반처럼 HongMix 언어를 바꿉니다. | 이 맥만 |
 | `DataSourceSet` <sup>HM</sup> | Value=Name,key,value | 데이터 소스 설정(format, path, header, transpose, poll, autonextseconds, url)을 바꾸고 다시 읽습니다. | 이 맥만 |
 | `DataSourceRemove` <sup>HM</sup> | Value=Name | 데이터 소스와 그 연결을 지웁니다. | 이 맥만 |
 | `DataSourceDump` <sup>HM</sup> | Value=Name,file | 데이터 소스의 제목·행·선택 행·상태를 JSON으로 씁니다. | 이 맥만 |

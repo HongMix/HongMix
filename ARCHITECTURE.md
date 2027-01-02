@@ -31,7 +31,7 @@ The engine is not yet UI-free (some engine files import SwiftUI/AppKit); this is
 - Audio: `AudioMixer.swift` (strips, 8 bus routes, headphone monitor, one AVAudioEngine per output device), `AudioDSP.swift`, `AudioDeviceHub.swift`, `AudioChannels.swift`, `StereoResampler.swift`.
 - Control: `ControlAPI.swift` (HTTP 8088 + TCP 8099, off by default), `APIFunctions.swift` (the function list, vMix-style, documented in `docs/FUNCTIONS.md`), `APIRules.swift` (access rules), `WebRemote.swift`, `MIDIControl.swift`, `Shortcuts.swift`, `Triggers.swift`, `Scheduler.swift`, `Rundown.swift`, `PTZ.swift`.
 - Safety/monitoring: `Preflight.swift`, `SystemHealth.swift`, `HealthHistory.swift`, `DiskSpeed.swift`, `FocusGuard.swift`.
-- `Localization.swift`: `L("한국어")` lookup in `Resources/en.json` (or `nl`, `fr`, `es`; English where one lacks a text).
+- `Localization.swift`: `L("한국어")` lookup in `Resources/en.json` (or `nl`, `fr` …; English where one lacks a text).
 
 ### UI (`Sources/App/UI/`)
 `ContentView.swift` (main window), `SwitcherPanels.swift` (panels), one file per sheet/window (`OutputsSheet`, `ReplayView`, `PTZPanel`, `MonitorView`, ...).

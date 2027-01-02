@@ -20,7 +20,7 @@ struct TelestratorWindow: View {
             Divider()
             VStack(spacing: 0) {
                 HStack {
-                    Text(AppLanguage.pick(ko: "클립", en: "Clips", nl: "Clips", fr: "Clips", es: "Clips")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+                    Text(AppLanguage.pick(ko: "클립", en: "Clips", [.pl: "Klipy", .hi: "क्लिप"])).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
                     Spacer()
                     Button(L("지난 10초")) { tele.moment(10) }.cueKey()
                         .help(L("실행 중인 녹화의 지난 10초를 클립으로 저장합니다"))

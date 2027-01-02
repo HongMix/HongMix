@@ -804,7 +804,7 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `SnapshotView` <sup>HM</sup> | Value=name,path | Offscreen render of a view (works on a locked screen). | this Mac only |
 | `SnapshotMultiView` <sup>HM</sup> | Value=on\|off\|path | on: renders Output 2 without an output; path: saves the first MultiView as PNG; off: stops. | this Mac only |
 | `MainWindowSize` <sup>HM</sup> | Value=width,height[,window] | Sets the content size of the switcher window, or of the tool window named by id or title (not limited to the screen). | this Mac only |
-| `SetLanguage` <sup>HM</sup> | Value=ko\|en\|nl\|fr\|es | Switches the HongMix language like Settings › General. | this Mac only |
+| `SetLanguage` <sup>HM</sup> | Value=ko\|en\|nl\|fr\|es\|pl\|hi | Switches the HongMix language like Settings › General. | this Mac only |
 | `DataSourceSet` <sup>HM</sup> | Value=Name,key,value | Changes a data source setting (format, path, header, transpose, poll, autonextseconds, url) and reloads it. | this Mac only |
 | `DataSourceRemove` <sup>HM</sup> | Value=Name | Removes a data source and its bindings. | this Mac only |
 | `DataSourceDump` <sup>HM</sup> | Value=Name,file | Writes a data source's headers, rows, selected row and status as JSON. | this Mac only |

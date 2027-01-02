@@ -9170,7 +9170,9 @@ export default [
 					"en",
 					"nl",
 					"fr",
-					"es"
+					"es",
+					"pl",
+					"hi"
 				]
 			}
 		]

@@ -5,7 +5,7 @@ Korean texts of the C core (status messages, Sources/Core) are looked up like th
 Localization.swift): the exact text, or a "%@" template that matches it.
 2.9.5, the other way: every Korean key in en.json must still be used — each Korean piece of it (split at %@ / %s /
 %d … placeholders) must appear somewhere in Sources/ or Resources/ — so the file doesn't grow back with dead text.
-Resources/nl.json, fr.json and es.json have the keys of en.json. A text they lack is shown in English, so that is only
+The other languages (Resources/nl.json, fr.json …) have the keys of en.json. A text they lack is shown in English, so that is only
 counted here; wrong placeholders and keys en.json no longer has are errors (--tidy removes those keys).
 Run by build-cli.sh; exit 1 = missing translations, cached L() or stale keys (listed)."""
 import json, os, re, sys
@@ -84,7 +84,7 @@ for k in en:
 # the other languages
 used = lambda t: [p for p in placeholder.findall(t) if " " not in p]      # not "50% for"
 wrong = []
-for code in ("nl", "fr", "es"):
+for code in sorted(f[:2] for f in os.listdir(os.path.join(root, "Resources")) if re.fullmatch(r"(?!en)[a-z]{2}\.json", f)):
     path = os.path.join(root, f"Resources/{code}.json")
     other = json.load(open(path, encoding="utf-8"))
     gone = [k for k in other if k not in en]

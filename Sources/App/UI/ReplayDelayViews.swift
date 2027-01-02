@@ -12,9 +12,9 @@ private func koEn(_ ko: String, _ en: String) -> String { AppLanguage.current ==
 enum ReplayDelayUnits {
     static let seconds: [Double] = [1, 60, 3600]
     static var names: [String] { [
-        AppLanguage.pick(ko: "초", en: "Seconds", nl: "Seconden", fr: "Secondes", es: "Segundos"),
-        AppLanguage.pick(ko: "분", en: "Minutes", nl: "Minuten", fr: "Minutes", es: "Minutos"),
-        AppLanguage.pick(ko: "시간", en: "Hours", nl: "Uren", fr: "Heures", es: "Horas")] }
+        AppLanguage.pick(ko: "초", en: "Seconds", [.nl: "Seconden", .fr: "Secondes", .es: "Segundos", .pl: "Sekundy", .hi: "सेकंड"]),
+        AppLanguage.pick(ko: "분", en: "Minutes", [.nl: "Minuten", .es: "Minutos", .pl: "Minuty", .hi: "मिनट"]),
+        AppLanguage.pick(ko: "시간", en: "Hours", [.nl: "Uren", .fr: "Heures", .es: "Horas", .pl: "Godziny", .hi: "घंटे"])] }
 
     /// The value as typed in that unit (no trailing ".0"; at most two decimals).
     static func text(_ seconds: Double, unit: Int) -> String {

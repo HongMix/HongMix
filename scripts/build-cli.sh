@@ -163,11 +163,11 @@ sed -e 's/$(EXECUTABLE_NAME)/HongMix/' -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/com.ho
     -e 's/$(PRODUCT_NAME)/HongMix/' -e 's/$(MACOSX_DEPLOYMENT_TARGET)/14.0/' \
     Resources/Info.plist > "$APP/Contents/Info.plist"
 cp Sources/Shaders/Mixer.metal "$APP/Contents/Resources/"
-cp Resources/{en,nl,fr,es}.json "$APP/Contents/Resources/"
+cp Resources/??.json "$APP/Contents/Resources/"
 cp docs/api/functions.json "$APP/Contents/Resources/"          # Macro Panel: the function list in the key editor
 # The localizations: macOS uses them for its own menus (Edit, Window, Services…) and the
 # open / save panels — without them every Mac showed those in Korean (GitHub #7).
-for L in en ko nl fr es; do
+for L in ko $(cd Resources; ls ??.json | cut -c1-2); do
   mkdir -p "$APP/Contents/Resources/$L.lproj"
   printf '"CFBundleName" = "HongMix";\n' > "$APP/Contents/Resources/$L.lproj/InfoPlist.strings"
 done
@@ -231,7 +231,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 BS="$APP/Contents/Helpers/HongMix Backstage.app"
 rm -rf "$BS"; mkdir -p "$BS/Contents/MacOS" "$BS/Contents/Resources"
 cp "$APP/Contents/MacOS/HongMix" "$BS/Contents/MacOS/HongMix Backstage"
-cp Resources/{en,nl,fr,es}.json "$BS/Contents/Resources/"
+cp Resources/??.json "$BS/Contents/Resources/"
 cat > "$BS/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

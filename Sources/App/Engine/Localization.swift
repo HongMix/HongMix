@@ -4,7 +4,7 @@ import Foundation
 /// languages from Resources/<code>.json with the same keys. A text one of those lacks is shown in English.
 /// Switchable at runtime from Settings › General — views rebuild, no restart needed.
 enum AppLanguage: String, CaseIterable, Identifiable {
-    case ko, en, nl, fr, es
+    case ko, en, nl, fr, es, pl, hi
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -13,11 +13,13 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .nl: return "Nederlands"
         case .fr: return "Français"
         case .es: return "Español"
+        case .pl: return "Polski"
+        case .hi: return "हिन्दी"
         }
     }
     /// For dates and names of languages.
     var locale: Locale {
-        Locale(identifier: [.ko: "ko_KR", .en: "en_US", .nl: "nl_NL", .fr: "fr_FR", .es: "es_ES"][self] ?? "en_US")
+        Locale(identifier: [.ko: "ko_KR", .en: "en_US", .nl: "nl_NL", .fr: "fr_FR", .es: "es_ES", .pl: "pl_PL", .hi: "hi_IN@numbers=latn"][self] ?? "en_US")
     }
 
     static let defaultsKey = "appLanguage"
@@ -51,7 +53,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     static let english = load("en")
-    private static let dutch = complete("nl"), french = complete("fr"), spanish = complete("es")
+    private static let dutch = complete("nl"), french = complete("fr"), spanish = complete("es"),
+                       polish = complete("pl"), hindi = complete("hi")
     private static func complete(_ code: String) -> [String: String] { english.merging(load(code)) { $1 } }
     private static func load(_ code: String) -> [String: String] {
         guard let url = Bundle.main.url(forResource: code, withExtension: "json"),
@@ -67,12 +70,14 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .nl: return Self.dutch
         case .fr: return Self.french
         case .es: return Self.spanish
+        case .pl: return Self.polish
+        case .hi: return Self.hindi
         }
     }
     func text(_ key: String) -> String { table[key] ?? key }
     /// For the few labels whose Korean already means something else in the string table.
-    static func pick(ko: String, en: String, nl: String, fr: String, es: String) -> String {
-        switch current { case .ko: return ko; case .en: return en; case .nl: return nl; case .fr: return fr; case .es: return es }
+    static func pick(ko: String, en: String, _ other: [AppLanguage: String] = [:]) -> String {
+        current == .ko ? ko : other[current] ?? en
     }
 }
 
@@ -97,8 +102,8 @@ extension AppLanguage {
     }
     /// From a text in one language back to its Korean key, and from there to this Mac's language.
     private struct Back {
-        static let en = Back(.en), nl = Back(.nl), fr = Back(.fr), es = Back(.es)
-        static func of(_ l: AppLanguage) -> Back { switch l { case .nl: return nl; case .fr: return fr; case .es: return es; default: return en } }
+        static let en = Back(.en), nl = Back(.nl), fr = Back(.fr), es = Back(.es), pl = Back(.pl), hi = Back(.hi)
+        static func of(_ l: AppLanguage) -> Back { switch l { case .nl: return nl; case .fr: return fr; case .es: return es; case .pl: return pl; case .hi: return hi; default: return en } }
         let exact: [String: String]
         /// Templates with enough text of their own to be told apart, the longest first.
         let filled: [(parts: [String], ko: String)]

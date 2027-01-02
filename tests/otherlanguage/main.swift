@@ -23,8 +23,8 @@ check(from(filled.replacingOccurrences(of: "2", with: "카메라 둘"), .ko) == 
 check(from(filled.replacingOccurrences(of: "2", with: "Recording"), .ko) == "Stinger Recording: 미디어 입력이 지정되지 않음", "a name that is also a word of the app stays")
 check(from("Operation not permitted xyz", .ko) == "Operation not permitted xyz", "a text of macOS stays as it came")
 check(from("", .ko) == "" && from("카메라", .ko) == "카메라", "empty and own language stay")
-// Dutch, French and Spanish
-for l in [AppLanguage.nl, .fr, .es] {
+// the other languages
+for l in AppLanguage.allCases where l != .ko && l != .en {
     let own = l.table, lost = keys.filter { k in en[k] != nil && (from(en[k]!, l) != own[k] || from(k, l) != own[k] || from(own[k]!, l) != own[k] || en[from(own[k]!, .ko)] == nil) }
     check(own.count == en.count && own["취소"] != "Cancel" && own["취소"] != nil, "\(l.rawValue): \(own.count) texts")
     check(lost.isEmpty, "\(l.rawValue): texts of the main Mac, from and to Korean and English \(lost.prefix(3))")
