@@ -472,6 +472,11 @@ def main():
                     problems.append(f"entry {e['name']}: 'since' missing or not a version")
             elif e.get(k) != v:
                 problems.append(f"entry {e['name']}: '{k}' is stale (run scripts/gen-functions.py --type)")
+    # a feature missing here makes its Companion key do nothing
+    features = re.findall(r'Feature\(id: "(\w+)"', read(os.path.join(APP, "Engine", "FeatureCatalog.swift")))
+    for e in entries:
+        if e["name"] in ("FeatureOn", "FeatureOpen") and e["args"][0].get("values") != features:
+            problems.append(f"entry {e['name']}: Value is not the list of FeatureCatalog.swift")
     if problems:
         print(f"gen-functions: {len(problems)} problem(s)")
         for p in problems:
