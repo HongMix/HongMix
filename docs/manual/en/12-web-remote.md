@@ -168,6 +168,9 @@ Camera operators and other directors talk to the director and see their tally on
 3. **Tally**: choose for each number where its on-air signal comes from: **HongMix, ATEM, TSL** or **Number only**. You can mix them.
    - **TSL** keeps the last color it received, because many switchers send only when something changes. To see whether a cable came out, look at **Last signal 2 min ago** in the setup and the Intercom window. If your switcher repeats its signal all the time, you can switch on **Show unknown when the signal stops for 30 s** in **TSL Setup**. Leave it off for a switcher that sends only changes: its tally would turn unknown on air.
 4. **Sound and Video**: choose this Mac's microphone, where you listen, and the picture for phones.
+   - On an audio interface, choose the **Channel** too: one input or output, or a pair such as 3/4.
+   - Instead of a microphone you can choose **Master** or a **bus** of the Audio Mixer, for example to speak through a mixer channel with its own sound processing. Phones hear it only while you hold a talk key.
+   - **Program sound on phones**: choose Master or a bus. Each phone turns it on and sets its volume.
 
 **Start and invite**
 1. Press **Start Intercom**. Before that it uses no network and no CPU.

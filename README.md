@@ -30,6 +30,8 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.9 (2027-01-02)**: **cut to a full-screen title without black frames**, and work **the main Mac's plugins from the sub Mac**. [What's new](CHANGELOG.md)
+>
 > **HongMix 3.0.8 (2027-01-01)**: **Mac Link** (join two Macs with a PIN and share out Replay, audio and the prompter), **Clip Studio** (make clips while you record) and **Telestrator** (draw on the picture from a tablet). [What's new](CHANGELOG.md)
 >
 > **HongMix 3.0.7 (2026-12-31)**: an **intercom on phones** (talk, call, tally and the Program picture through a link, no app), **recording pause**, **OMT output**, **Status Light** and **Show Lock**, and four new demo shows. [What's new](CHANGELOG.md)
@@ -46,7 +48,24 @@
 >
 > **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.8/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.8/hongmix-switcher-0.9.0.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.9/HongMix-3.0.9.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.9/HongMix-3.0.9.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.9/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.9/hongmix-switcher-0.9.1.tgz)
+
+## 3.0.9: title cuts without black
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/title-cut-en.png" width="420" alt="When Cut to Program"><br><b>When Cut to Program</b><br>A full-screen title cut to Program showed 2 to 4 black frames first. Now there are none, with nothing to set, and each title can choose its way.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/plugin-en.png" width="420" alt="Plugin settings on the sub Mac"><br><b>The main Mac's plugins on the sub Mac</b><br>Open plugin settings, the Plugin Manager and the Audio Matrix from the sub Mac's Audio Mixer.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/clip-en.png" width="420" alt="Clip Studio on the sub Mac"><br><b>Clips from the sub Mac</b><br>The main Mac's running recording opens by itself, and your items go to its Video Cue.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/intercom-sound-en.png" width="420" alt="Intercom sound and video"><br><b>Choose the intercom's sound</b><br>Channels of an audio interface, the bus you speak through, and the bus phones hear.</td>
+  </tr>
+</table>
+
+Clip Studio on the sub Mac and the intercom choices were made by [@otiumvisuals](https://github.com/otiumvisuals) (Niels). Thank you!
+
+[Titles](docs/manual/en/08-titles-multiview.md) · [Mac Link](docs/manual/en/22-mac-link.md) · [What changed in 3.0.9](CHANGELOG.md)
 
 ## 3.0.8: share the show between two Macs
 

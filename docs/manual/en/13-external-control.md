@@ -44,6 +44,8 @@ In Companion, use the **HongMix module** (hongmix-switcher). Every HongMix funct
 >
 > **0.7.2 (3.0.5):** reconnects by itself, and input numbers follow the project. Install the new module from the release.
 >
+> **0.9.1 (3.0.9):** words on the ready-made keys are no longer broken, and intercom keys show OFFLINE instead of `$NA` while there are no numbers. The keys that open Macro Panel and Intercom work, and there are new ones for Clip Studio, Telestrator and Mac Link.
+>
 > **0.9.0 (3.0.8):** adds the Telestrator functions (add a clip, save a moment, clear the drawing, lock the presenter), `ClipMarker` and `VideoCueReady`. Install module 0.9.0 from the release to use them.
 >
 > **0.8.0 (3.0.7):** adds buttons for the intercom (talk to one number, talk to all, call) and recording pause. Install module 0.8.0 from the release to use them.

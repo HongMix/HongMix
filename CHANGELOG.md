@@ -2,6 +2,32 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.9 — Title cuts, plugins from the sub Mac
+
+_2027-01-02_
+
+**New**
+- **No black frames when a title is cut to Program:** a full-screen title showed 2 to 4 black frames first. Now it does not, with nothing to set. Each title can also choose its way (H Title Editor › Animation › When Cut to Program).
+  - **Animate over Previous Picture:** the title comes in over what was on Program (default, also for titles in older projects). A clip below it plays on until it is covered. Below a title that leaves part of the picture free, such as a lower third, the previous picture and its sound stay for as long as the title is on Program.
+  - **Complete at Once:** the finished title from the first frame.
+  - **Play In Animation:** the way up to 3.0.8. It starts from black.
+- **Clip Studio on the sub Mac opens the main Mac's recording:** the running recording opens by itself from the shared folder, and the items you make go to the main Mac's Video Cue. It says when they are ready, or why not.
+- **Choose the intercom's sound:** the input and output channels of an audio interface, speaking through a mixer bus, and the bus phones hear. Nothing changes until you choose.
+- **The main Mac's plugins from the sub Mac's mixer:** plugin settings (as a list of values), the plugin manager and a separate Audio Matrix window. The main Mac needs 3.0.9 too.
+
+Clip Studio on the sub Mac and the intercom choices come from @otiumvisuals (Niels), PRs #165 and #166. Thank you!
+
+**Fixed**
+- **Stinger right after a cut:** pressed within 0.1 seconds of a cut to an input with sound, the stinger played but Program did not change. It now brings the Preview input (also in 3.0.8).
+- **Mac Link:** messages from the main Mac appear in the sub Mac's language.
+- **Companion module 0.9.1:** the words on the ready-made keys (INTERCOM, DIRECTORS, CAPTIONS) are no longer broken, and intercom keys show OFFLINE instead of `$NA` while there are no numbers. The keys that open Macro Panel and Intercom work again, and there are new ones for Clip Studio, Telestrator and Mac Link.
+- **English screens:** the Redo button in the title editor was labeled Relaunch.
+- **Video Cue over Mac Link:** when the main Mac's picture stops, the window says so after 0.3 seconds. It used to look live for more than a second.
+
+**Good to know**
+- A lower third brought to Program with a mix or a stinger still goes over black, as before. Cut to it, or use it as an overlay.
+- On the sub Mac a plugin shows a list of values, not its maker's own window.
+
 ## 3.0.8 — Mac Link, Clip Studio and Telestrator
 
 _2027-01-01_

@@ -272,6 +272,7 @@ Start from an empty screen, or bring in a design file or an After Effects render
 - **Drop on the preview**: drop a file on the preview to add it to the current title.
 - **▶ Preview In / Preview Out** (Space): plays only inside the editor. The on-air picture is unchanged.
 - **Timeline**: one bar per field. Drag a bar to set its start, drag its right end to set its length.
+- **When Cut to Program**: what a title does when you cut it to Program as the whole picture. **Animate over Previous Picture** (default) plays the In animation over the picture before. Behind a title that leaves part of the picture free, such as a lower third, that picture and its sound stay. **Complete at Once** shows the finished title from the first frame. **Play In Animation** is the way up to 3.0.8 and starts from black. In all other cases the previous input's sound stops at the cut. Mix, Stinger and overlays always play the In animation.
 - **Animation — (this field only)**: shows up when you pick a field. Set In and Out effects, delay, length and auto Out per field. Leave it empty and the field uses the title-wide setting, as before.
   - **Loop**: while on air — pulse, blink or float.
   - **When the data changes**: when the text changes (data or SetText) the old text goes out and the new text comes in (an effect, or **crossfade**).

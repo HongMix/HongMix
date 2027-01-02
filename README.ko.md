@@ -30,6 +30,8 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.9 (2027-01-02)**: 전체 화면 **타이틀을 컷으로 내도 검은 화면이 없습니다**. 서브 맥에서 **메인 맥의 플러그인**을 다룹니다. [변경 내역](CHANGELOG.ko.md)
+>
 > **HongMix 3.0.8 (2027-01-01)**: **맥 연결**(맥 두 대를 핀 번호로 이어 리플레이·오디오·프롬프터를 나눠 맡기), **Clip Studio**(녹화 중에 클립 만들기), **Telestrator**(태블릿으로 화면에 그리기). [새 기능](CHANGELOG.ko.md)
 >
 > **HongMix 3.0.7 (2026-12-31)**: **폰 인터컴**(앱 설치 없이 링크로 말하기·호출·탈리·방송 화면), **녹화 일시정지**, **OMT 보내기**, **상태등**과 **방송 잠금**, 새 체험 프로그램 네 가지. [새 기능](CHANGELOG.ko.md)
@@ -46,7 +48,24 @@
 >
 > **업데이트 전에:** 녹화 파일이 최대 약 1.4배 커질 수 있고, 리플레이가 디스크에 30 GB를 남겨 두며, 이 맥에서 Companion을 함께 쓰면 모듈 0.7.0이 필요합니다.
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.8/HongMix-3.0.8.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.8/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.8/hongmix-switcher-0.9.0.tgz)
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.9/HongMix-3.0.9.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.9/HongMix-3.0.9.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.9/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.9/hongmix-switcher-0.9.1.tgz)
+
+## 3.0.9: 검은 화면 없는 타이틀 컷
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/title-cut-ko.png" width="420" alt="컷으로 낼 때의 방식"><br><b>컷으로 낼 때</b><br>전체 화면 타이틀을 컷하면 검은 그림이 2~4장 먼저 나왔습니다. 이제 설정하지 않아도 나오지 않고, 타이틀마다 방식을 고를 수 있습니다.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/plugin-ko.png" width="420" alt="서브 맥의 플러그인 설정"><br><b>서브 맥에서 메인 맥의 플러그인</b><br>플러그인 설정, 플러그인 관리, 오디오 매트릭스를 서브 맥의 Audio Mixer에서 엽니다.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/clip-ko.png" width="420" alt="서브 맥의 Clip Studio"><br><b>서브 맥에서 클립 만들기</b><br>메인 맥이 녹화 중인 파일이 저절로 열리고, 만든 항목은 메인 맥의 Video Cue로 갑니다.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.9/intercom-sound-ko.png" width="420" alt="인터컴 소리와 화면"><br><b>인터컴 소리 고르기</b><br>오디오 인터페이스의 채널, 말할 버스, 폰에서 들을 버스를 고릅니다.</td>
+  </tr>
+</table>
+
+서브 맥의 Clip Studio와 인터컴 소리 고르기는 [@otiumvisuals](https://github.com/otiumvisuals)(Niels) 님이 만들어 주셨습니다. 고맙습니다.
+
+[타이틀](docs/manual/ko/08-titles-multiview.md) · [맥 연결](docs/manual/ko/22-mac-link.md) · [3.0.9 변경 내역](CHANGELOG.ko.md)
 
 ## 3.0.8: 맥 두 대로 나눠 하는 방송
 
