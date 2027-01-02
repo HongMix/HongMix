@@ -17,14 +17,19 @@ const expr = (value) => ({ isExpression: true, value })
 const simple = (name, text, actionId, options = {}, feedbacks = [], size = '14', localVariables) => ({
 	type: 'simple',
 	name,
-	style: { text, size, color: WHITE, bgcolor: DARK },
+	style: { text, size: noBreak(text, size), color: WHITE, bgcolor: DARK },
 	steps: [{ down: [{ actionId, options }], up: [] }],
 	feedbacks,
 	...(localVariables ? { localVariables } : {}),
 })
+export const units = (w) => [...w].reduce((n, c) => n + (/[MWmw]/.test(c) ? 1.35 : /[A-Z]/.test(c) ? 1.15 : /[iljtfr/ ]/.test(c) ? 0.6 : 1), 0)
+/** The size asked for, or a smaller one where a word of the label itself would be broken ("INTERCO-M"). */
+export function noBreak(text, size) {
+	const words = text.replace(/\$\([^)]*\)/g, '').split(/\s+/)
+	return size !== 'auto' && words.some((w) => units(w) * (Number(size) || 14) > 110) ? fitSize(words.join(' ')) : size
+}
 /** Font size for a long label: no word breaks in the middle and all lines fit on a 72 px key. */
 export function fitSize(text) {
-	const units = (w) => [...w].reduce((n, c) => n + (/[MWmw]/.test(c) ? 1.35 : /[A-Z]/.test(c) ? 1.15 : /[iljtfr/ ]/.test(c) ? 0.6 : 1), 0)
 	const words = text.split(/\s+/)
 	for (const size of [14, 13, 12, 11, 10, 9, 8]) {
 		const wide = 110 / size // what fits on one line

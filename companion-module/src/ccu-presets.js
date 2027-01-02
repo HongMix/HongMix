@@ -42,7 +42,7 @@ function stepKey(control, dir, label, color = WHITE) {
 		name: `${label} ${dir === 'up' ? '▲' : '▼'}`,
 		style: {
 			text: v ? `${label}\n$(hongmix:${v})` : label,
-			size: label.split(' ').some((w) => w.length > 6) ? '12' : '14',
+			size: label.split(' ').some((w) => w.length > 6) ? '12' : /^GAMMA /.test(label) ? '13' : '14', // one line: the arrow is above it
 			color,
 			bgcolor: KEY,
 			alignment: 'center:bottom',

@@ -191,7 +191,7 @@ export function variableDefinitions(state) {
 		recording_paused: { name: 'Recording pause: "PAUSED 1:05", "2 PAUSED" or empty' },
 		multicorder_paused: { name: 'MultiCorder pause: "PAUSED 1:05", "2 PAUSED" or empty' },
 	})
-	for (const s of state?.intercom?.seats ?? []) {
+	for (const s of intercomSeats(state)) {
 		if (!(s.number > 0)) continue
 		const id = `intercom_${s.number}`, who = `Intercom ${s.number}`
 		defs[`${id}_name`] = { name: `${who}: name (or role)` }
@@ -344,19 +344,19 @@ export function variableValues(state) {
 	v.intercom_calls = ic?.calls ?? 0
 	v.intercom_calling_number = ic?.calling || ''
 	v.intercom_calling_name = ic?.callingName ?? ''
-	for (const s of ic?.seats ?? []) {
+	for (const s of intercomSeats(state)) {
 		if (!(s.number > 0)) continue
 		const id = `intercom_${s.number}`
 		v[`${id}_name`] = s.name || s.role || ''
 		v[`${id}_role`] = s.role ?? ''
-		v[`${id}_status`] = intercomStatus(s, ic.on)
+		v[`${id}_status`] = intercomStatus(s, ic?.on)
 		v[`${id}_connected`] = String(!!s.connected)
 		v[`${id}_talking`] = String(!!s.speaking)
 		v[`${id}_calling`] = String(!!s.calling)
 		v[`${id}_muted`] = String(!!s.muted)
 		v[`${id}_tally`] = s.tally ?? ''
 		v[`${id}_ping`] = s.ping >= 0 ? s.ping : ''
-		v[`${id}_volume`] = s.volume ?? ''
+		v[`${id}_volume`] = s.volume ?? '–'
 	}
 	v.recording_paused = pausedText(state.recordingPaused, state.recordingPausedCount, state.recordingPausedSeconds)
 	v.multicorder_paused = pausedText(state.multiCorderPaused, state.multiCorderPausedCount, state.multiCorderPausedSeconds)
@@ -601,6 +601,11 @@ export const BLINK_MS = 500
 /** Someone calls the director. */
 export const intercomCalls = (state) => !!state.intercom?.on && (state.intercom.calls > 0 || !!state.intercom.callingName)
 
+/** The numbers of HongMix; without any, 1–4 as on the ready-made keys, which would show $NA otherwise. */
+export function intercomSeats(state) {
+	const l = (state?.intercom?.seats ?? []).filter((s) => s.number > 0)
+	return l.length ? l : [1, 2, 3, 4].map((number) => ({ number }))
+}
 /** One word for a key, the most urgent first (the color never stands alone). */
 export function intercomStatus(s, on = true) {
 	if (!on || !s?.connected) return 'OFFLINE'

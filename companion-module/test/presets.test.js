@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { presetDefinitions } from '../src/presets.js'
+import { noBreak, presetDefinitions } from '../src/presets.js'
+import { variableDefinitions, variableValues } from '../src/state.js'
 import { actionDefinitions } from '../src/actions.js'
 import { feedbackDefinitions } from '../src/feedbacks.js'
 
@@ -122,4 +123,17 @@ test('Macro Panel: a press that waited too long is dropped, letting go is always
 	await Promise.all(all)
 	assert.deepEqual(sent.filter(([, v]) => v === '1/5').map(([f]) => f), ['MacroPress', 'MacroPanelOff', 'MacroPanelOff'])
 	assert.equal(sent.findIndex(([, v]) => v === '1/6'), 1, 'another key does not wait')
+})
+
+test('no word of a label is broken on a key', () => {
+	assert.equal(noBreak('CUT', '18'), '18')
+	assert.equal(noBreak('CALL\nALL', '14'), '14')
+	assert.equal(noBreak('ENCODER\n$(hongmix:encoder_load) %', 'auto'), 'auto')
+	for (const w of ['INTERCOM\n$(hongmix:intercom_connected) IN', 'TALK\nDIRECTORS', 'CAPTIONS\nCLEAR']) assert.ok(Number(noBreak(w, '14')) < 14, w)
+})
+
+test('intercom keys show no $NA while HongMix has no numbers', () => {
+	const values = variableValues({ inputs: [] }), defs = variableDefinitions({ inputs: [] })
+	for (const n of [1, 2, 3, 4]) for (const k of ['name', 'status', 'volume']) assert.ok(defs[`intercom_${n}_${k}`] && values[`intercom_${n}_${k}`] !== undefined, `${n} ${k}`)
+	assert.equal(values.intercom_1_status, 'OFFLINE')
 })
