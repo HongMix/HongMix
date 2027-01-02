@@ -23,7 +23,7 @@ Read `ARCHITECTURE.md` first. HongMix is used live: a regression during a show i
 - Each improvement bumps the last version digit (user chooses the number).
 
 ## Strings
-- New UI text: `L("한국어")` plus an English entry in `Resources/en.json`. US spelling. `scripts/check-i18n.py` must pass.
+- New UI text: `L("한국어")` plus an English entry in `Resources/en.json`. `nl.json`, `fr.json` and `es.json` may follow later: a missing text is shown in English. US spelling. `scripts/check-i18n.py` must pass.
 - Read new English strings in every build; take Korean and English screenshots separately for releases.
 
 ## Process

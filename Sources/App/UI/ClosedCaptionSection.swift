@@ -10,11 +10,11 @@ struct ClosedCaptionSection: View {
     var compact = false
 
     static func languageName(_ id: String) -> String {
-        // English UI: plain English names ("Korean", not the picker's "한국어 (Korean)")
-        if AppLanguage.current == .en {
-            let en = Locale(identifier: "en")
-            let n = id.contains("-Han") ? en.localizedString(forIdentifier: id)       // Chinese, Simplified / Traditional
-                : en.localizedString(forLanguageCode: String(id.split(separator: "-").first ?? ""))
+        // Other than Korean: plain names in that language ("Korean", not the picker's "한국어 (Korean)")
+        if AppLanguage.current != .ko {
+            let here = AppLanguage.current.locale
+            let n = id.contains("-Han") ? here.localizedString(forIdentifier: id)       // Chinese, Simplified / Traditional
+                : here.localizedString(forLanguageCode: String(id.split(separator: "-").first ?? ""))
             if let n { return n }
         }
         if let n = CaptionEngine.languages.first(where: { $0.0 == id })?.1 { return n }

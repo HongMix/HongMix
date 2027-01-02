@@ -556,7 +556,7 @@ body.control #side{display:block}
 <div id="pairbox"><div id="pinmsg"></div><input id="pin" inputmode="numeric" maxlength="9" autocomplete="off"><button id="pairb"></button></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),MODE='__MODE__',PR='__PROFILE__';
-const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
+const lang=document.documentElement.lang,t=k=>T[k][__LANGS__.indexOf(lang)]||T[k][1];
 const K=Q.get('key')||'';let S=localStorage.getItem('hmPrompterSession')||'';
 if(MODE=='control')document.body.classList.add('control');
 // control view: straight, names on, a reading line

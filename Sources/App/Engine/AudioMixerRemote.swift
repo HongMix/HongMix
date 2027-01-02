@@ -123,7 +123,7 @@ button.on{background:#d12b2b;color:#fff}button.so.on{background:#c9a227;color:#0
 <div class="row" id="row"></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.search).get('key')||'';
-const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
+const lang=document.documentElement.lang,t=k=>T[k][__LANGS__.indexOf(lang)]||T[k][1];
 let S=null,sig='',dragging=null;document.addEventListener('pointerup',()=>{dragging=null});document.addEventListener('touchend',()=>{dragging=null});
 function cmd(p){return fetch('/mixer/cmd?'+new URLSearchParams(Object.assign({key:K},p)).toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s)}).catch(()=>{})}
 const tq={};function cmdT(p){const k=p.a+(p.id||p.b),run=!(k in tq);tq[k]=p;if(run)setTimeout(()=>{const v=tq[k];delete tq[k];cmd(v)},50)}   // one per fader: two fingers

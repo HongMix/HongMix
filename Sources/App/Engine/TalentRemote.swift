@@ -76,7 +76,7 @@ input[type=text],input[type=number]{font:inherit;background:#232327;color:#fff;b
 <div id="list"></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.search).get('key')||'';
-const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
+const lang=document.documentElement.lang,t=k=>T[k][__LANGS__.indexOf(lang)]||T[k][1];
 let S=null,sig='';
 function cmd(a,extra){const p=new URLSearchParams(Object.assign({key:K,a:a},extra||{}));
  return fetch('/talent/cmd?'+p.toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s);return !!s}).catch(()=>false)}

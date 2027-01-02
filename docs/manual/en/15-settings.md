@@ -35,7 +35,7 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 
 | Group | Setting | Description | Default |
 |---|---|---|---|
-| | **Language** (shown as "언어 / Language") | Korean / English. It changes immediately and streaming and recording continue | Mac setting |
+| | **Language** (shown as "언어 / Language") | Korean / English / Dutch / French / Spanish. A text that is not translated yet is shown in English. It changes immediately and streaming and recording continue | Mac setting |
 | **Extra features** | **Remote Guests (VDO.Ninja)** | The remote-guest button and input type ([Chapter 3](03-inputs.md#remote-guest-vdoninja-remote-guests)) | Off |
 | | **Blackmagic Videohub** | Videohub window and API ([Chapter 14](14-hyperdeck-videohub.md#videohub)) | Off |
 | | **Blackmagic HyperDeck** | HyperDeck window, tile and API ([Chapter 14](14-hyperdeck-videohub.md#hyperdeck)) | Off |

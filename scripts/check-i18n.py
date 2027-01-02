@@ -5,6 +5,8 @@ Korean texts of the C core (status messages, Sources/Core) are looked up like th
 Localization.swift): the exact text, or a "%@" template that matches it.
 2.9.5, the other way: every Korean key in en.json must still be used — each Korean piece of it (split at %@ / %s /
 %d … placeholders) must appear somewhere in Sources/ or Resources/ — so the file doesn't grow back with dead text.
+Resources/nl.json, fr.json and es.json have the keys of en.json. A text they lack is shown in English, so that is only
+counted here; wrong placeholders and keys en.json no longer has are errors (--tidy removes those keys).
 Run by build-cli.sh; exit 1 = missing translations, cached L() or stale keys (listed)."""
 import json, os, re, sys
 
@@ -62,7 +64,7 @@ for base in ("Sources", "Resources"):
     for d, _, files in os.walk(os.path.join(root, base)):
         for f in files:
             p = os.path.join(d, f)
-            if os.path.abspath(p) == os.path.abspath(os.path.join(root, "Resources/en.json")):
+            if base == "Resources" and re.fullmatch(r"[a-z]{2}\.json", f):
                 continue
             if not re.search(r"\.(swift|c|h|m|mm|cpp|metal|js|html|css|json|txt|strings|plist)$", f):
                 continue
@@ -79,8 +81,23 @@ for k in en:
     if pieces and not all(c in text or c in text_un for c in pieces):
         stale.append(f"Resources/en.json: {k!r} — no longer used (remove it)")
 
-for title, items in (("Missing in en.json", missing), ("Cached translations", cached), ("Stale keys", stale)):
+# the other languages
+used = lambda t: [p for p in placeholder.findall(t) if " " not in p]      # not "50% for"
+wrong = []
+for code in ("nl", "fr", "es"):
+    path = os.path.join(root, f"Resources/{code}.json")
+    other = json.load(open(path, encoding="utf-8"))
+    gone = [k for k in other if k not in en]
+    if gone and "--tidy" in sys.argv:
+        other = {k: v for k, v in other.items() if k in en}; gone = []
+        open(path, "w", encoding="utf-8").write(json.dumps(other, ensure_ascii=False, indent=2) + "\n")
+    wrong += [f"{code}.json: {k!r} — not in en.json (run with --tidy)" for k in gone]
+    wrong += [f"{code}.json: {k!r} — placeholders {used(other[k])}, English {used(en[k])}" for k in en if k in other and used(other[k]) != used(en[k])]
+    lacking = sum(k not in other for k in en)
+    if lacking: print(f"{code}.json: {lacking} texts not translated yet (shown in English)")
+
+for title, items in (("Missing in en.json", missing), ("Cached translations", cached), ("Stale keys", stale), ("Other languages", wrong)):
     if items:
         print(f"== {title} ({len(items)})")
         print("\n".join(items))
-sys.exit(1 if missing or cached or stale else 0)
+sys.exit(1 if missing or cached or stale or wrong else 0)

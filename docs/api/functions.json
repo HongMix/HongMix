@@ -12947,7 +12947,7 @@
  {
   "name": "SetLanguage",
   "section": "Test hooks",
-  "params": "Value=ko|en",
+  "params": "Value=ko|en|nl|fr|es",
   "en": "Switches the HongMix language like Settings › General.",
   "ko": "설정 › 일반처럼 HongMix 언어를 바꿉니다.",
   "aliases": [],
@@ -12960,7 +12960,10 @@
     "optional": false,
     "values": [
      "ko",
-     "en"
+     "en",
+     "nl",
+     "fr",
+     "es"
     ]
    }
   ],
