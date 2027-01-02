@@ -4,6 +4,7 @@
 import Foundation
 
 // Localisation stubs (the app's L/Lf live in Localization.swift).
+enum AppLanguage: CaseIterable { case ko, en; func text(_ k: String) -> String { self == .en && k == "프리셋 %@" ? "Preset %@" : k } }
 func L(_ s: String) -> String { s }
 func Lf(_ t: String, _ args: String...) -> String {
     var out = t

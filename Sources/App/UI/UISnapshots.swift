@@ -437,8 +437,8 @@ enum UISnapshots {
             CCUSnapshot.forceShown = name.hasSuffix(":on")
             for w in NSApp.windows { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: w) }
             return nil
-        case "lang-en", "lang-ko":          // switch the UI language (same as Settings › General)
-            let l: AppLanguage = name.lowercased() == "lang-en" ? .en : .ko
+        case let s where AppLanguage(rawValue: String(s.dropFirst(5))) != nil && s.hasPrefix("lang-"):   // lang-en, lang-ko …: switch the UI language (same as Settings › General)
+            let l = AppLanguage(rawValue: String(name.lowercased().dropFirst(5))) ?? .en
             AppLanguage.set(l)
             UserDefaults.standard.set(l.rawValue, forKey: AppLanguage.defaultsKey)
             return nil

@@ -198,7 +198,7 @@ input[type=text]{width:100%;font:inherit;padding:10px;border-radius:8px;border:1
 <div id="donebox" style="display:none"><h2><span id="hdone"></span><button id="clr"></button></h2><div id="done"></div></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),K=Q.get('key')||'',P=Q.get('p')||'1';
-const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
+const lang=document.documentElement.lang,t=k=>T[k][__LANGS__.indexOf(lang)]||T[k][1];
 $('h').textContent=t('title')+(P!='1'?' · Video Cue '+P:'');$('lyou').textContent=t('you');$('drop').textContent=t('drop');
 $('name').value=localStorage.getItem('hmInboxName')||'';$('name').oninput=()=>localStorage.setItem('hmInboxName',$('name').value);
 let queue=Promise.resolve(),pending=[],active=0;onbeforeunload=e=>{if(active){e.preventDefault();e.returnValue=''}};

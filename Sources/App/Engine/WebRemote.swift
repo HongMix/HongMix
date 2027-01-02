@@ -137,15 +137,20 @@ enum WebRemote {
 
     // MARK: Pages
 
-    /// Korean text and its English (Resources/en.json). The page switches language itself (한 / EN), so it
-    /// gets both; checked by scripts/check-i18n.py like L().
-    static func WL(_ ko: String) -> [String] { [ko, AppLanguage.english[ko] ?? ko] }
+    /// Korean text and its translations, in the order of AppLanguage. The page switches language itself, so it
+    /// gets all; checked by scripts/check-i18n.py like L().
+    static func WL(_ ko: String) -> [String] { AppLanguage.allCases.map { $0.text(ko) } }
 
-    static var appLang: String { AppLanguage.current == .en ? "en" : "ko" }
+    static var appLang: String { AppLanguage.current.rawValue }
+    /// The page's language menu, each language by its own name.
+    private static var langOptions: String {
+        AppLanguage.allCases.map { "<option value=\"\($0.rawValue)\">\($0 == .ko ? "한국어" : $0.label)</option>" }.joined()
+    }
 
     static func fill(_ page: String, _ strings: [String: [String]]) -> String {
         let t = json(strings).replacingOccurrences(of: "</", with: "<\\/")
-        return page.replacingOccurrences(of: "__LANG__", with: appLang).replacingOccurrences(of: "__T__", with: t)
+        return page.replacingOccurrences(of: "__LANG__", with: appLang).replacingOccurrences(of: "__LANGOPTS__", with: langOptions)
+            .replacingOccurrences(of: "__LANGS__", with: json(AppLanguage.allCases.map(\.rawValue))).replacingOccurrences(of: "__T__", with: t)
             .replacingOccurrences(of: "/*__PUSHJS__*/", with: pushJS.replacingOccurrences(of: "__PUSHON__", with: WebEvents.enabled ? "true" : "false"))
             .replacingOccurrences(of: "<!--__WAKE__-->", with: wakeJS)
     }
@@ -211,15 +216,15 @@ html,body{margin:0;height:100%;background:#111;color:#fff;font:600 18px -apple-s
 .pgm.fx{animation:fxr .6s steps(1) 1}.pvw.fx{animation:fxg .35s ease-out 1}
 @keyframes fxr{0%,34%,68%{background:#ff4a4a}17%,51%,85%{background:#3a0000}}@keyframes fxg{0%{background:#7dff9a}100%{background:#14a83a}}
 </style></head><body>
-<div id="pick"><h1><span id="h"></span><button id="lg"></button></h1><div id="list"></div></div>
+<div id="pick"><h1><span id="h"></span><select id="lg" aria-label="language">__LANGOPTS__</select></h1><div id="list"></div></div>
 <div id="light"><div id="state"></div><div id="num"></div><div id="name"></div><div id="tap"></div><button id="back"></button><button id="fxb"></button></div>
 <script>
 const T=__T__;
 const $=id=>document.getElementById(id);
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 let lang=ls('hmLang')||document.documentElement.lang;
-const t=k=>T[k][lang=='en'?1:0];
-function texts(){document.documentElement.lang=lang;$('h').textContent=t('pick');$('back').textContent=t('change');$('fxb').textContent=t('fx');$('fxb').className=fxOn?'':'no';$('tap').textContent=t('tap');$('lg').textContent=lang=='en'?'한국어':'English';if(!sig)$('list').textContent=t('loading')}
+const t=k=>T[k][__LANGS__.indexOf(lang)]||T[k][1];
+function texts(){document.documentElement.lang=lang;$('h').textContent=t('pick');$('back').textContent=t('change');$('fxb').textContent=t('fx');$('fxb').className=fxOn?'':'no';$('tap').textContent=t('tap');$('lg').value=lang;if(!sig)$('list').textContent=t('loading')}
 let sel=+(new URLSearchParams(location.search).get('input')||ls('bmTally')||0),lock=null,vid=null,sig='';
 // 2.8.10: flash + vibrate when this camera goes to Program / Preview (only on a change), switch on the light screen
 let fxOn=ls('hmTallyFx')!=='0',prevK=-1;
@@ -227,7 +232,7 @@ $('fxb').onclick=e=>{e.stopPropagation();fxOn=!fxOn;ls('hmTallyFx',fxOn?'1':'0')
 function fx(k){if(!fxOn||(k!=1&&k!=2))return;const l=$('light');l.classList.remove('fx');void l.offsetWidth;l.classList.add('fx');
  if(navigator.vibrate)try{navigator.vibrate(k==1?[200,100,200]:80)}catch(e){}}
 $('light').addEventListener('animationend',()=>$('light').classList.remove('fx'));
-$('lg').onclick=()=>{lang=lang=='en'?'ko':'en';ls('hmLang',lang);texts();sig='';tick()};
+$('lg').onchange=()=>{lang=$('lg').value;ls('hmLang',lang);texts();sig='';tick()};
 function fallback(){if(!vid){vid=document.createElement('video');vid.setAttribute('playsinline','');vid.setAttribute('muted','');vid.muted=true;vid.loop=true;
  vid.src='data:video/mp4;base64,__NOSLEEP__';vid.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:.01;pointer-events:none';
  vid.addEventListener('timeupdate',()=>{if(vid.currentTime>0.5)vid.currentTime=Math.random()*0.5});document.body.appendChild(vid)}

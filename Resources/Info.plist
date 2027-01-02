@@ -18,6 +18,11 @@
 	<array>
 		<string>en</string>
 		<string>ko</string>
+		<string>nl</string>
+		<string>fr</string>
+		<string>es</string>
+		<string>pl</string>
+		<string>hi</string>
 	</array>
 	<key>CFBundleName</key>
 	<string>HongMix</string>

@@ -35,7 +35,7 @@
 
 | 묶음 | 설정 | 설명 | 기본 |
 |---|---|---|---|
-| | **언어 / Language** | 한국어 / English. 바로 바뀌고 송출·녹화는 계속됩니다 | 맥 설정 |
+| | **언어 / Language** | 한국어 / English / Nederlands / Français / Español / Polski / हिन्दी. 아직 번역되지 않은 텍스트는 영어로 보입니다. 바로 바뀌고 송출·녹화는 계속됩니다 | 맥 설정 |
 | **추가 기능** | **Remote Guests (VDO.Ninja)** | 원격 게스트 버튼·입력 종류 ([3장](03-inputs.md#remote-guest-vdoninja-원격-게스트)) | 꺼짐 |
 | | **Blackmagic Videohub** | Videohub 창·API ([14장](14-hyperdeck-videohub.md#videohub)) | 꺼짐 |
 | | **Blackmagic HyperDeck** | HyperDeck 창·타일·API ([14장](14-hyperdeck-videohub.md#hyperdeck)) | 꺼짐 |

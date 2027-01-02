@@ -138,7 +138,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:16px 10p
 <div id="list"></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.search).get('key')||'',P=new URLSearchParams(location.search).get('p')||'1';
-const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
+const lang=document.documentElement.lang,t=k=>T[k][__LANGS__.indexOf(lang)]||T[k][1];
 let S=null,sig='';
 function cmd(a,extra){const p=new URLSearchParams(Object.assign({key:K,p:P,a:a},extra||{}));
  return fetch('/videocue/cmd?'+p.toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s)}).catch(()=>{})}

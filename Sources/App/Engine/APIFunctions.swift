@@ -1901,8 +1901,8 @@ enum APIProcessor {
             guard p.count == 3 else { return "Value=outfile|csv|text" }
             let out = CaptionGlossary.apply(p[2], CaptionGlossary.corrections(path: p[1]))
             try? out.write(toFile: (p[0] as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
-        case "setlanguage":          // HongMix test hook: Value=ko|en — the HongMix language, like Settings › General
-            guard let l = AppLanguage(rawValue: value.lowercased()) else { return "Value=ko|en" }
+        case "setlanguage":          // HongMix test hook: Value=ko|en|nl|fr|es|pl|hi — the HongMix language, like Settings › General
+            guard let l = AppLanguage(rawValue: value.lowercased()) else { return "Value=" + AppLanguage.allCases.map(\.rawValue).joined(separator: "|") }
             AppLanguage.set(l)
         case "snapshotmultiview":    // HongMix test hook: Value=on|off (render Output 2 without an output) or a PNG path
             switch value.lowercased() {

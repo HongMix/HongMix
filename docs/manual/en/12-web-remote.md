@@ -70,7 +70,7 @@ Address: the **Copy** button on **Web remote**, or `http://<Mac IP>:8088/`.
 - Input tiles: ⏮, ▶/❚❚, **Cut**, **Loop**, speaker, **1–8**.
 - On the right, the **Audio Mixer / Title** panel, and below, **REC**, **STREAM** and **EXTERNAL** (always a confirmation when starting or stopping).
 - Status at the top: **FPS**, **Render**, **Max**, **Drop**, and RTT and loss for each SRT input.
-- **KO / EN** language switch, **?** help.
+- **Language** menu, **?** help.
 - **Quality** menu (remembered per device): **Smooth** (15 images per second, about 1–5 Mbps per picture), **Medium** (default, 8 images per second, about 0.6–1.5 Mbps), **Data saver** (2 images per second, about 0.2 Mbps). When the picture isn't visible, video sending stops, and even with several devices watching, HongMix encodes it only once.
 
 **Title panel**: while you edit text, it does not go on air. It goes out only when you press **Apply**, and **Revert** cancels the changes. There is also preset stepping and IN / OUT.

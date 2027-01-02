@@ -6,12 +6,15 @@ import AppKit
 // live, the delay value, Hold / −10 s / +10 s / LIVE / Lock and Mark In / Out. The Monitor tab shows both channels.
 // The incoming picture is the source's current frame (the same one the source boxes show): no extra decode.
 
-/// KO / EN text for labels whose Korean already means something else in the string table (시간 = "Time").
-private func koEn(_ ko: String, _ en: String) -> String { AppLanguage.current == .en ? en : ko }
+/// "−10 s": the Korean has no space.
+private func koEn(_ ko: String, _ en: String) -> String { AppLanguage.current == .ko ? ko : en }
 
 enum ReplayDelayUnits {
     static let seconds: [Double] = [1, 60, 3600]
-    static var names: [String] { [koEn("초", "Seconds"), koEn("분", "Minutes"), koEn("시간", "Hours")] }
+    static var names: [String] { [
+        AppLanguage.pick(ko: "초", en: "Seconds", [.nl: "Seconden", .fr: "Secondes", .es: "Segundos", .pl: "Sekundy", .hi: "सेकंड"]),
+        AppLanguage.pick(ko: "분", en: "Minutes", [.nl: "Minuten", .es: "Minutos", .pl: "Minuty", .hi: "मिनट"]),
+        AppLanguage.pick(ko: "시간", en: "Hours", [.nl: "Uren", .fr: "Heures", .es: "Horas", .pl: "Godziny", .hi: "घंटे"])] }
 
     /// The value as typed in that unit (no trailing ".0"; at most two decimals).
     static func text(_ seconds: Double, unit: Int) -> String {

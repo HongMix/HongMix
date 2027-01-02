@@ -94,7 +94,7 @@ svg{width:14px;height:14px;fill:currentColor;vertical-align:-2px}
 .g{color:#5c5}.y{color:#ec4}.bad{color:#f55;font-weight:600}
 .sp{flex:1}
 .seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}.seg button{border:0;border-radius:0;min-height:26px;background:transparent;color:var(--mute);padding:0 9px}.seg .on{background:var(--btnh);color:var(--tx)}
-#qual{min-height:28px;font-size:12px;color:var(--tx)}
+#qual,#lang{min-height:28px;font-size:12px;color:var(--tx)}
 .ic{min-width:28px;padding:0;border-radius:50%;min-height:28px;height:28px}
 #lost{display:none;background:#5a1a1a;padding:8px;text-align:center}
 #main{display:grid;gap:8px;padding:8px}
@@ -224,7 +224,7 @@ body.R-camera #cam.pgm{background:#d01818}body.R-camera #cam.pvw{background:#14a
 #camBar button{background:rgba(0,0,0,.35);border:0;color:#fff;min-height:36px;padding:0 14px;font-size:14px}
 </style></head><body class="v-sw">
 <div id="top"><span class="brand">HongMix</span><span class="fmt" id="fmt"></span><span id="stats"></span><span id="net"></span><span class="sp"></span>
-<select id="qual" aria-label="quality"></select><div class="seg" id="lang"><button data-l="ko">한</button><button data-l="en">EN</button></div><button class="ic" id="helpB" aria-label="?">?</button></div>
+<select id="qual" aria-label="quality"></select><select id="lang" aria-label="language">__LANGOPTS__</select><button class="ic" id="helpB" aria-label="?">?</button></div>
 <div id="lost"></div>
 <div id="main">
 <section class="mon" id="pvw"><div class="mh"><b>&#9679; PREVIEW</b><span id="pvwN"></span></div><div class="scr"><img id="pvwI" alt=""><div class="none" id="pvwX"></div></div></section>
@@ -249,14 +249,14 @@ body.R-camera #cam.pgm{background:#d01818}body.R-camera #cam.pvw{background:#14a
 <div class="fl" id="roleL"></div><div class="seg" id="roles"><button data-r="director"></button><button data-r="camera"></button><button data-r="audio"></button></div><p class="fl" id="roleH"></p>
 <div class="row"><button id="hpC"></button></div></div></div>
 <div id="cam"><div id="camSt"></div><div id="camNum"></div><div id="camName"></div><div id="camPick"><h1 id="camH"></h1><div id="camList"></div></div>
-<div id="camBar"><button id="camChange"></button><button id="camLang"></button><button id="camMenu"></button></div></div>
+<div id="camBar"><button id="camChange"></button><select id="camLang" aria-label="language">__LANGOPTS__</select><button id="camMenu"></button></div></div>
 <div id="toast"></div>
 <script>
 const T=__T__;
 const $=id=>document.getElementById(id);
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 let lang=ls('hmLang')||document.documentElement.lang;
-const t=k=>T[k]?T[k][lang=='en'?1:0]:k;
+const t=k=>T[k]?T[k][__LANGS__.indexOf(lang)]||T[k][1]:k;
 // 2.8.10: this device's random token (no address): lets HongMix count the other remotes for the status badge
 const SID=(()=>{let s=ls('hmSid');if(!s||!/^[A-Za-z0-9_-]{8,64}$/.test(s)){s='';for(let i=0;i<24;i++)s+='abcdefghijklmnopqrstuvwxyz0123456789'.charAt(Math.floor(Math.random()*36));ls('hmSid',s)}return s})();
 let HOLD=__HOLD__;
@@ -311,7 +311,7 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>setView(b.data
 document.querySelectorAll('#sideSeg button').forEach(b=>b.onclick=()=>setSide(b.dataset.p));
 addEventListener('resize',()=>{layout();streams();if(S)render()});
 // ---- texts
-function texts(){document.documentElement.lang=lang;document.querySelectorAll('#lang button').forEach(b=>b.classList.toggle('on',b.dataset.l==lang));
+function texts(){document.documentElement.lang=lang;$('lang').value=$('camLang').value=lang;
  document.querySelectorAll('#nav button').forEach(b=>b.textContent=t({sw:'switcher',au:'audio',ti:'titles',more:'more'}[b.dataset.v]));
  $('segTi').textContent=t('titles');$('inT').textContent=t('input');$('tileHint').textContent=t('tileHint');$('tip').textContent='Tally: /tally';
  $('cdL').textContent=t('cd');$('cdStart').textContent=t('start');$('cdPause').textContent=t('pause');$('cdStop').textContent=t('stop');
@@ -321,11 +321,11 @@ function texts(){document.documentElement.lang=lang;document.querySelectorAll('#
  const qs=$('qual');qs.innerHTML='';[['smooth','qSmooth',15],['normal','qNormal',8],['saver','qSaver',2]].forEach(([v,k,f])=>qs.add(new Option(t('qual')+': '+t(k)+' · '+f+' fps',v)));qs.value=qual;
  $('hpT').textContent=t('help');$('hpC').textContent=t('close');const ul=$('hpL');ul.innerHTML='';helpList();
  $('roleL').textContent=t('roleL');$('roleH').textContent=t('roleH');document.querySelectorAll('#roles button').forEach(b=>b.textContent=t({director:'rDir',camera:'rCam',audio:'rAud'}[b.dataset.r]));
- $('camH').textContent=t('camPick');$('camChange').textContent=t('change');$('camMenu').textContent=t('roleB');$('camLang').textContent=lang=='en'?'한국어':'English';$('net').title=t('netT');camSig='';netShow();
+ $('camH').textContent=t('camPick');$('camChange').textContent=t('change');$('camMenu').textContent=t('roleB');$('net').title=t('netT');camSig='';netShow();
  gridSig='';chSig='';fieldSig='';if(S)render()}
 function helpList(){const ul=$('hpL');ul.innerHTML='';for(let i=1;i<=12;i++)ul.appendChild(el('li','',t(i==7&&HOLD?'h7b':'h'+i)))}
 $('qual').onchange=e=>{qual=e.target.value;ls('hmQual',qual);thumbAt=0;streams()};
-document.querySelectorAll('#lang button').forEach(b=>b.onclick=()=>{lang=b.dataset.l;ls('hmLang',lang);texts()});
+['lang','camLang'].forEach(i=>$(i).onchange=e=>{lang=e.target.value;ls('hmLang',lang);texts()});
 $('helpB').onclick=()=>$('hp').classList.add('show');$('hpC').onclick=()=>$('hp').classList.remove('show');
 // ---- render
 function render(){if(role=='camera'){renderCam();return}top_();if(role=='audio'){renderAu();return}renderOuts();
@@ -479,7 +479,6 @@ function renderCam(){const c=$('cam'),pick=!camSel;$('camPick').style.display=pi
  const me=inp(camSel),k=me?me.tally:0;c.className=k==1?'pgm':k==2?'pvw':'';$('camSt').textContent=k==1?'ON AIR':k==2?'PREVIEW':'';
  $('camNum').textContent=String(camSel);$('camName').textContent=me?me.title:t('none')}
 $('camChange').onclick=()=>{camSel=0;ls('hmCam','0');camSig='';if(S)render()};$('camMenu').onclick=()=>$('hp').classList.add('show');
-$('camLang').onclick=()=>{lang=lang=='en'?'ko':'en';ls('hmLang',lang);texts()};
 function setRole(r){if(ROLES.indexOf(r)<0)return;role=r;ls('hmRole',r);
  try{const u=new URL(location.href);if(r=='director')u.searchParams.delete('role');else u.searchParams.set('role',r);history.replaceState(null,'',u.pathname+u.search+u.hash)}catch(e){}
  $('hp').classList.remove('show');applyRole()}

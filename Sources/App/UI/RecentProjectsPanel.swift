@@ -458,7 +458,7 @@ struct RecentProjectsPanel: View {
     /// in the app's language (not the Mac's): a KO screen shows Korean dates, an EN screen English ones
     static var time: DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: AppLanguage.current == .en ? "en_US" : "ko_KR")
+        f.locale = AppLanguage.current.locale
         f.dateStyle = .medium; f.timeStyle = .short
         return f
     }

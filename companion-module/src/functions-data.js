@@ -9167,7 +9167,12 @@ export default [
 				"optional": false,
 				"values": [
 					"ko",
-					"en"
+					"en",
+					"nl",
+					"fr",
+					"es",
+					"pl",
+					"hi"
 				]
 			}
 		]

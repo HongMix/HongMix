@@ -8,7 +8,7 @@
 
 <p align="center">
   <b>A free live production switcher for the Mac. One MacBook (Apple Silicon) is the whole control room.</b><br>
-  Pro switcher layout · HTTP / TCP control API · SRT · RTMP · NDI® · DeckLink · English / 한국어
+  Pro switcher layout · HTTP / TCP control API · SRT · RTMP · NDI® · DeckLink · English / 한국어 / Nederlands / Français / Español / Polski / हिन्दी
 </p>
 
 <p align="center">
@@ -462,7 +462,7 @@ Since December 21 we have logged **more than 200 test runs, about 30 hours in to
 | **Camera control** | **CCU** panel like an RCP (Blackmagic, VISCA incl. Sony FR7 / BRC paint, Panasonic AW, Canon PTZ), camera wall, HongMix Correction; **Virtual PTZ**: several inputs cut out of one camera, person follow A–D |
 | **Ops tools** | Pre‑show and Pre‑flight checks, **Encoding Test**, **Frames lost** and **REC STOPPED** notices, USB speed warning, SRT dashboard, incident black box, redacted app log, three session backups, **freeze detection and automatic show recovery** (Backstage), Mac Cleanup and system-health banner, storage and recording cleanup, live captions/translation, Replay with **Delay** per channel, data sources, Video Cue, Talent Cue, teleprompter, **Test Signal with TEST SIGNAL warnings** |
 | **Control** | HTTP 8088 / TCP 8099 API, HongMix Companion module (Companion 5.1 or later) and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password, opt-in `X-HongMix-Key` for web pages on this Mac), MIDI, Videohub and HyperDeck (several of each), Remote Studio |
-| **Language** | English / 한국어, switchable live |
+| **Language** | English / 한국어 / Nederlands / Français / Español / Polski / हिन्दी, switchable live |
 
 <details>
 <summary><b>Feature guide</b>: what each part does, where to find it and where its limits are</summary>

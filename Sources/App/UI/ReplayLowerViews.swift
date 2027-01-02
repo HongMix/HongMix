@@ -180,7 +180,7 @@ struct ReplaySourceCard<W: ObservableObject>: View {
 
     private var sourceMenu: some View {
         Menu { ReplaySourceItems(slot: slot) } label: {
-            face(AppLanguage.current == .en ? "Picture" : "화면", input.title, .white, warn: false)
+            face(AppLanguage.pick(ko: "화면", en: "Picture", [.nl: "Beeld", .fr: "Image", .es: "Imagen", .pl: "Obraz", .hi: "तस्वीर"]), input.title, .white, warn: false)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .help(input.title)

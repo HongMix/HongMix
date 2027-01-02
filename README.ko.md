@@ -8,7 +8,7 @@
 
 <p align="center">
   <b>맥용 무료 라이브 프로덕션 스위처. 맥북(Apple Silicon) 한 대가 부조정실이 됩니다.</b><br>
-  방송 스위처 화면 · HTTP / TCP 제어 API · SRT · RTMP · NDI® · DeckLink · 한국어 / English
+  방송 스위처 화면 · HTTP / TCP 제어 API · SRT · RTMP · NDI® · DeckLink · 한국어 / English / Nederlands / Français / Español / Polski / हिन्दी
 </p>
 
 <p align="center">
@@ -462,7 +462,7 @@ HongMix는 한국에서 혼자 만들고 있습니다. DeckLink 코드는 있습
 | **카메라 컨트롤** | RCP 같은 **CCU** 패널(Blackmagic, VISCA·소니 FR7 / BRC 페인트, 파나소닉 AW, 캐논 PTZ), 카메라 월, HongMix 보정. **가상 PTZ**: 카메라 한 대 화면에서 입력 여러 개, 사람 A–D 따라가기 |
 | **운영 도구** | 시작 전·송출 전 점검, **인코딩 테스트**, **프레임 빠짐**·**REC 멈춤** 알림, USB 속도 경고, SRT 상황판, 사고 블랙박스, 비밀값을 가리는 앱 로그, 세션 백업 3개, **먹통 감지·방송 자동 복구**(Backstage), 맥 정리·시스템 건강 배너, 저장 공간·녹화 파일 정리, 실시간 자막·번역, 채널별 **딜레이**가 있는 Replay, 데이터 소스, Video Cue, Talent Cue, 텔레프롬프터, **TEST SIGNAL 경고가 붙는 테스트 신호** |
 | **제어** | HTTP 8088 / TCP 8099 API, HongMix Companion 모듈(Companion 5.1 이상)·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **한 화면 웹 서버 제어·자체 점검**, 웹페이지별 스위치, 사회자 전체 화면, **37개 자막 언어**, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호, 이 맥의 웹페이지용 `X-HongMix-Key`는 선택), MIDI, Videohub·HyperDeck(여러 대), Remote Studio |
-| **언어** | 한국어 / English (설정에서 바로 전환) |
+| **언어** | 한국어 / English / Nederlands / Français / Español / Polski / हिन्दी (설정에서 바로 전환) |
 
 <details>
 <summary><b>기능 안내</b>: 기능마다 무엇을 하는지, 어디에 있는지, 한계는 무엇인지</summary>
