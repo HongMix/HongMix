@@ -316,6 +316,8 @@ struct MixerState: Codable, Sendable {
     var muteOnly = false, au = false
     var fps = 0.0
     var auInfo: [String: AUInfo] = [:]
+    /// Changes with the list of plugins. nil = a main Mac on 3.0.8: no plugin settings and no plugin manager from a sub Mac.
+    var lib: Int?
 }
 
 /// Twenty times a second: 8 buses × 2 bars, then per input 2 bars and "reaches Master"; the EQ window's spectrum when it is open.

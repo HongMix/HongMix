@@ -90,13 +90,18 @@ struct RemoteCueScreen: View {
         ZStack {
             Color.black
             if let slot {
-                MonitorView(fps: 30) { slot.latest() }.id(ObjectIdentifier(slot))
+                MonitorView(fps: 30) { slot.latest() }.id(ObjectIdentifier(slot)).opacity(picture.frozen ? 0.7 : 1)
             } else if let c, let img = other.image(cue.number, c.id) {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
             }
         }
         .overlay(alignment: .bottomLeading) {
-            Text(slot != nil ? L("메인 맥") : L("메인 맥 · 정지 그림")).font(.system(size: 10)).padding(4).background(Color.black.opacity(0.6))
+            if slot != nil, picture.frozen {
+                Label(L("메인 맥 · 그림 멈춤"), systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10, weight: .bold)).foregroundColor(.black).padding(4).background(Color.orange)
+            } else {
+                Text(slot != nil ? L("메인 맥") : L("메인 맥 · 정지 그림")).font(.system(size: 10)).padding(4).background(Color.black.opacity(0.6))
+            }
         }
         .background(WindowVisibility { v in seen = v; if here || !v { picture.watch(cue.number, v) } })
         .onAppear { here = true; if seen { picture.watch(cue.number, true) } }

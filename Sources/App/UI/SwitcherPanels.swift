@@ -1923,8 +1923,12 @@ struct PluginRow: View {
                         if auError(slot.id) != nil {
                             Button(L("다시 불러오기")) { if let mirror { mirror.reloadPlugin(slot.id) } else { AUHost.shared.reload(slot.id) } }
                         }
-                        Button(mirror == nil ? L("플러그인 창 열기") : L("플러그인 창은 메인 맥에서 엽니다")) { AUEditorWindows.open(slot.id, title: slot.name) }
-                            .disabled(mirror != nil || host.unit(slot.id) == nil)
+                        if let mirror {         // a main Mac on 3.0.8 has no settings for a sub Mac
+                            Button(mirror.lib == nil ? L("플러그인 창은 메인 맥에서 엽니다") : L("플러그인 설정 열기…")) { MainMacWindows.plugin(slot.id) }
+                                .disabled(mirror.lib == nil || !auOn || auError(slot.id) != nil)
+                        } else {
+                            Button(L("플러그인 창 열기")) { AUEditorWindows.open(slot.id, title: slot.name) }.disabled(host.unit(slot.id) == nil)
+                        }
                         Toggle(L("바이패스"), isOn: Binding(get: { slot.bypass }, set: { v in
                             if let i = fx.au.firstIndex(where: { $0.id == slot.id }) { fx.au[i].bypass = v }
                         }))
@@ -1948,7 +1952,8 @@ struct PluginRow: View {
                         }
                     }
                     Divider()
-                    Button(mirror == nil ? L("플러그인 관리…") : L("플러그인 관리는 메인 맥에서 합니다")) { AUPluginManagerWindow.show() }.disabled(mirror != nil)
+                    let old = mirror != nil && mirror?.lib == nil
+                    Button(old ? L("플러그인 관리는 메인 맥에서 합니다") : L("플러그인 관리…")) { if mirror == nil { AUPluginManagerWindow.show() } else { MainMacWindows.manager() } }.disabled(old)
                 }
                 .onAppear { if mirror == nil, library.items.isEmpty { library.refresh() } } }
             } label: {
@@ -2279,6 +2284,8 @@ struct BusManagerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     var floating = false
+    /// The main Mac's floating matrix (MainMacWindows): not the window the Tools menu opens.
+    var main = false
     @ViewState private var rowsHeight: CGFloat = 0
 
     var body: some View {
@@ -2287,8 +2294,7 @@ struct BusManagerSheet: View {
                 Text(L("오디오 매트릭스")).font(.headline)
                 Spacer()
                 if !floating {
-                    Button(L("창으로 띄우기")) { openWindow(id: "audiomatrix"); dismiss() }
-                        .disabled(mirror != nil).help(mirror == nil ? "" : L("따로 뜨는 창은 이 맥의 것만 됩니다"))
+                    Button(L("창으로 띄우기")) { if mirror == nil { openWindow(id: "audiomatrix") } else { MainMacWindows.matrix() }; dismiss() }
                 }
             }
             Text(L("칸 클릭 = 켜기/끄기 · 위아래로 끌기 = 보내는 음량 · ⌥클릭 = Pre/Post. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
@@ -2376,8 +2382,8 @@ struct BusManagerSheet: View {
         .padding()
         .frame(minWidth: 820, minHeight: floating ? nil : 460)     // floating: as tall as its content (2.9.5)
         .frame(width: floating ? nil : 900, height: floating ? nil : 600)
-        .modifier(ToolWindowMark(id: floating ? "audiomatrix" : nil))
-        .modifier(FitIfFloating(floating: floating))
+        .modifier(ToolWindowMark(id: floating && !main ? "audiomatrix" : nil))
+        .modifier(FitIfFloating(floating: floating && !main))
     }
 
     private func legend(_ c: Color, _ t: String, _ d: String) -> some View {

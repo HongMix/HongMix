@@ -107,6 +107,7 @@ final class RecoveryWriter {
         }
         s.ftb = e.ftbOn
         s.program = e.programID
+        s.below = e.belowProgram
         s.me2Program = e.me2?.programID
         if let m = e.me2 {
             for c in 0..<MEPanel.overlayCount where m.overlayOn[c] { if let id = m.overlayIDs[c] { s.me2Overlays[c + 1] = id } }
@@ -191,7 +192,7 @@ final class RecoveryModel: ObservableObject {
     private func apply(_ s: LiveState, _ e: SwitcherEngine) {
         var parts: [String] = []
         var failed: [String] = []
-        e.restoreProgram(me1: s.program, me2: s.me2Program)
+        e.restoreProgram(me1: s.program, me2: s.me2Program, below: s.below)
         for (id, m) in s.media {
             guard let i = e.input(withID: id) else { continue }
             if m.position > 0.5 { i.seek(seconds: m.position) }

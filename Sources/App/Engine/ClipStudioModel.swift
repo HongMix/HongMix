@@ -104,6 +104,8 @@ struct ClipItemFile: Codable, Equatable {
     var item: String
     var startOnAir: Bool
     var clips: [Clip]
+    /// Mac link: asked about by this when its answer was lost.
+    var id: String? = nil
 
     static let ext = "hongmixitem", failedExt = "failed"
 

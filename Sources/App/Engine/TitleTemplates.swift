@@ -366,6 +366,19 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// What a title does when it is CUT to Program as the whole picture. (Transitions, stingers and overlays always play its In.)
+enum TitleCutIn: String, Codable, CaseIterable, Identifiable {
+    case over, complete, play
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .play: return L("In 움직임 재생")
+        case .complete: return L("바로 완성된 그림")
+        case .over: return L("이전 화면 위에서 등장")
+        }
+    }
+}
+
 struct TitleDocument: Codable, Equatable {
     var template: TitleTemplate
     var fields: [TitleField]
@@ -382,6 +395,8 @@ struct TitleDocument: Codable, Equatable {
     var inOutEffect: TitleAnimation = .fade
     /// The title plays its own Out when its overlay goes out. New titles: on; titles of projects before it: off (no key).
     var outWithOverlay = true
+    /// Also for titles of projects before 3.0.9 (no key): a CUT never shows black.
+    var cutIn = TitleCutIn.over
     var name: String = ""                   // user template name ("" = built-in)
 
     init(template: TitleTemplate) {
@@ -406,6 +421,7 @@ struct TitleDocument: Codable, Equatable {
         animateSeconds = c.value(.animateSeconds, d.animateSeconds)
         inOutEffect = c.value(.inOutEffect, TitleAnimation.fade)
         outWithOverlay = c.value(.outWithOverlay, false)
+        cutIn = c.value(.cutIn, .over)
         name = c.value(.name, "")
     }
 

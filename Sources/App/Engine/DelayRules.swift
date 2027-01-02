@@ -169,12 +169,13 @@ extension MEState {
         var ids = (overlays + master.overlays).filter { $0.alpha > 0 }.compactMap(\.id)
         if transitionActive, let p = previewID { ids.append(p) }
         if let s = stinger { ids.append(s.id) }
+        if let u = under, u.stays { ids.append(u.id) }        // drawn below, but just as visible
         return ids
     }
 
     /// The same for ME 1, in its parts.
     func drawnParts(master: MasterState) -> DelayProgram {
-        DelayProgram(under: [programID, transitionActive ? previewID : nil].compactMap { $0 },
+        DelayProgram(under: [programID, transitionActive ? previewID : nil, under.flatMap { $0.stays ? $0.id : nil }].compactMap { $0 },
                      overlays: overlays.map { $0.alpha > 0 ? $0.id : nil }, stinger: stinger?.id,
                      master: master.overlays.filter { $0.alpha > 0 }.compactMap(\.id))
     }

@@ -180,6 +180,14 @@ static float3 zoomed(texture2d<float> tex, texture2d<float> texC, sampler smp, f
     return layerRGB(tex, texC, smp, 0.5 + (uv - 0.5) / scale, L, dw, dh);
 }
 
+/// Program with the picture that stays below it while a title comes in (LU.has == 0: none).
+static float3 programRGB(texture2d<float> tex, texture2d<float> texC, texture2d<float> texU, texture2d<float> cU, sampler smp, float2 uv,
+                         constant LayerParams &L, constant LayerParams &LU, float dw, float dh) {
+    if (LU.has == 0) return layerRGB(tex, texC, smp, uv, L, dw, dh);
+    float4 top = sampleLayer(tex, texC, smp, uv, L, dw, dh);
+    return top.rgb * top.a + layerRGB(texU, cU, smp, uv, LU, dw, dh) * (1.0 - top.a);
+}
+
 /// Premultiplied "over" that also accumulates alpha (alpha output buses).
 static float4 overlayOver4(float4 acc, texture2d<float> tex, texture2d<float> texC, sampler smp, float2 uv, constant LayerParams &L,
                            float dw, float dh) {
@@ -189,7 +197,7 @@ static float4 overlayOver4(float4 acc, texture2d<float> tex, texture2d<float> te
     return float4(o.rgb * a + acc.rgb * (1.0 - a), a + acc.a * (1.0 - a));
 }
 
-// layers: 0 = A, 1 = B, 2..9 = overlays 1..8, 10 = stinger, 11..12 = Master Overlays 1..2
+// layers: 0 = A, 1 = B, 2..9 = overlays 1..8, 10 = stinger, 11..12 = Master Overlays 1..2, 13 = under A (a title coming in over the last picture)
 kernel void mixKernel(texture2d<float> texA [[texture(0)]],
                       texture2d<float> texB [[texture(1)]],
                       texture2d<float> texO1 [[texture(2)]],
@@ -217,6 +225,8 @@ kernel void mixKernel(texture2d<float> texA [[texture(0)]],
                       texture2d<float> cS [[texture(24)]],
                       texture2d<float> cM1 [[texture(25)]],
                       texture2d<float> cM2 [[texture(26)]],
+                      texture2d<float> texU [[texture(27)]],
+                      texture2d<float> cU [[texture(28)]],
                       constant MixParams &p [[buffer(0)]],
                       constant LayerParams *layers [[buffer(1)]],
                       uint2 gid [[thread_position_in_grid]]) {
@@ -227,7 +237,8 @@ kernel void mixKernel(texture2d<float> texA [[texture(0)]],
     constant LayerParams &LA = layers[0];
     constant LayerParams &LB = layers[1];
 
-    float3 a = layerRGB(texA, cA, smp, uv, LA, W, H);
+    constant LayerParams &LU = layers[13];
+    float3 a = programRGB(texA, cA, texU, cU, smp, uv, LA, LU, W, H);
     float3 c = a;
 
     if (p.transition != 0) {
@@ -245,7 +256,7 @@ kernel void mixKernel(texture2d<float> texA [[texture(0)]],
         }
         case 3:
             if (uv.x < 1.0 - t) {
-                c = layerRGB(texA, cA, smp, float2(uv.x + t, uv.y), LA, W, H);
+                c = programRGB(texA, cA, texU, cU, smp, float2(uv.x + t, uv.y), LA, LU, W, H);
             } else {
                 c = layerRGB(texB, cB, smp, float2(uv.x - (1.0 - t), uv.y), LB, W, H);
             }
@@ -255,7 +266,7 @@ kernel void mixKernel(texture2d<float> texA [[texture(0)]],
             break;
         case 5: {
             float s = smoothstep(0.0, 1.0, t);
-            c = mix(zoomed(texA, cA, smp, uv, 1.0 + 0.15 * s, LA, W, H), zoomed(texB, cB, smp, uv, 0.87 + 0.13 * s, LB, W, H), s);
+            c = mix(programRGB(texA, cA, texU, cU, smp, 0.5 + (uv - 0.5) / (1.0 + 0.15 * s), LA, LU, W, H), zoomed(texB, cB, smp, uv, 0.87 + 0.13 * s, LB, W, H), s);
             break;
         }
         case 6: {
@@ -267,7 +278,7 @@ kernel void mixKernel(texture2d<float> texA [[texture(0)]],
         }
         case 7: {
             float u = 1.0 - t;
-            float3 za = zoomed(texA, cA, smp, uv, 1.0 + 3.0 * t * t, LA, W, H);
+            float3 za = programRGB(texA, cA, texU, cU, smp, 0.5 + (uv - 0.5) / (1.0 + 3.0 * t * t), LA, LU, W, H);
             float3 zb = zoomed(texB, cB, smp, uv, 1.0 + 3.0 * u * u, LB, W, H);
             c = mix(za, zb, smoothstep(0.35, 0.65, t));
             break;

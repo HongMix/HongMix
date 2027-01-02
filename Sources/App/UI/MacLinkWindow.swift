@@ -8,6 +8,7 @@ extension MacTool {
         case .prompter: return "Teleprompter"
         case .talent: return "Talent Cue"
         case .videoCue: return "Video Cue"
+        case .clips: return "Clip Studio"
         case .media: return "Media"
         }
     }
@@ -18,6 +19,7 @@ extension MacTool {
         case .prompter: return L("대본, 속도, 글자, 출력 프로필까지 전부")
         case .talent: return L("출연자 화면 메시지")
         case .videoCue: return L("영상 재생 목록")
+        case .clips: return L("녹화 중인 파일 열기, 항목을 Video Cue로 보내기")
         case .media: return ""
         }
     }

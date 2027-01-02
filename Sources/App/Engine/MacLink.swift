@@ -325,7 +325,7 @@ private final class LinkFileFace: @unchecked Sendable {
     private func command(_ t: MacTool, _ name: String, _ body: any Encodable & Sendable, _ done: @escaping (Data?, String?) -> Void) {
         let answer: (Data?, String?, LinkRefusal?) -> Void = { d, e, why in
             DispatchQueue.main.async { MainActor.assumeIsolated {
-                done(d, why.map { $0 == .garbage ? L("메인 맥으로 보낼 수 없는 값입니다") : Self.text($0) } ?? e)
+                done(d, why.map { $0 == .garbage ? L("메인 맥으로 보낼 수 없는 값입니다") : Self.text($0) } ?? e.map(AppLanguage.fromOtherMac))
             } }
         }
         onClient { c in
@@ -469,14 +469,16 @@ private final class LinkFileFace: @unchecked Sendable {
                          done: { [weak self] in self?.testAnswer = $0 ?? "sent" })
         case "play": return MacMedia.shared.host.testPlay(arg)       // play:1,A : the first clip that arrived
         case "cut": onClient { $0.cutForTest() }
+        case "cuewatch": MacCueLive.shared.watch(Int(arg) ?? 1, arg != "off")      // as the Video Cue window in sight does: cuewatch:1, cuewatch:off
         case "stall": onClient { $0.stallForTest() }
         case "state":
             var s: [String: Any] = ["role": role.rawValue, "connected": connected, "main": mainName, "remote": remote.map(\.rawValue).sorted(), "port": Int(host.port ?? 0),
                                     "pin": host.pin.pin ?? "", "subs": host.subs.map { ["name": $0.name, "online": host.online[$0.id] != nil, "denied": $0.denied, "tools": (host.online[$0.id]?.tools ?? []).sorted()] as [String: Any] },
                                     "denied": client.denied, "large": client.large, "found": client.found.count, "up": told.map(\.rawValue).sorted(), "notes": notes.values.sorted()]
+            s["cue"] = MacCueLive.shared.live == nil ? "still" : MacCueLive.shared.frozen ? "frozen" : "moving"; s["cueFroze"] = MacCueLive.shared.froze
             s["refusal"] = client.refusal?.rawValue; s["clockOffset"] = clockOffset
             return (try? JSONSerialization.data(withJSONObject: s, options: .sortedKeys)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        default: return "Value=state|role:off, main, sub|port:N|pin:482913|pair:host:port,PIN|unpair|remote:replay=on|allow:replay=off|remove|cut|stall|send:tool,command,{json}|testanswer|take:folder|file:path"
+        default: return "Value=state|role:off, main, sub|port:N|pin:482913|pair:host:port,PIN|unpair|remote:replay=on|allow:replay=off|remove|cut|stall|cuewatch:1|send:tool,command,{json}|testanswer|take:folder|file:path"
         }
         return "ok"
     }

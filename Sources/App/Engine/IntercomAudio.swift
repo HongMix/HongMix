@@ -1,10 +1,16 @@
 import AVFoundation
 import os
 
-/// The director's microphone and earphones. Separate from the mixer in both directions: the microphone has its own
-/// subscription and goes only to the phones, the phones' sound goes only to the chosen output device.
+/// The director's microphone and earphones. Nothing goes into the mixer: the microphone has its own subscription (or is a
+/// copy of a bus) and goes only to the phones, the phones' sound goes only to the chosen output device.
 final class IntercomAudio {
-    static let inputKey = "intercomInput", outputKey = "intercomOutput"        // device UID, "" = the Mac's default
+    static let inputKey = "intercomInput", outputKey = "intercomOutput"        // device UID, "" = the Mac's default; input also "bus:0" (Master) … "bus:7"
+    static let inputChannelsKey = "intercomInputChannels", outputChannelsKey = "intercomOutputChannels"    // AudioChannelPick.label, "" = 1 and 1/2
+    static let programBusKey = "intercomProgramBus"                            // what phones hear as program sound, 0 = Master
+    static func bus(_ input: String) -> Int? {
+        input.hasPrefix("bus:") ? Int(input.dropFirst(4)).flatMap { (0..<AudioMixer.busCount).contains($0) ? $0 : nil } : nil
+    }
+    static var programBus: Int { max(0, min(AudioMixer.busCount - 1, UserDefaults.standard.integer(forKey: programBusKey))) }
     static let micVolumeKey = "intercomMicVolume", outVolumeKey = "intercomOutVolume"     // 0…100, IntercomRoom.unity = unchanged
 
     private struct Shared {
@@ -21,9 +27,12 @@ final class IntercomAudio {
     func setProgram(_ on: Bool, mixer: AudioMixer?) {
         guard shared.withLockUnchecked({ ($0.program != nil) != on }), let mixer else { return }
         let ring = on ? mixer.intercomRing : nil
-        mixer.setIntercomAudio(on)
+        mixer.setIntercomAudio(bus: on ? Self.programBus : -1)
         shared.withLockUnchecked { $0.program = ring }
     }
+    /// Another bus was chosen for the phones.
+    func programBusChanged() { if shared.withLockUnchecked({ $0.program != nil }) { mixer?.setIntercomAudio(bus: Self.programBus) } }
+    weak var mixer: AudioMixer?                  // main
     /// Loudest microphone sample since the last call (0…1), for the meter.
     func takePeak() -> Float { shared.withLockUnchecked { s in defer { s.peak = 0 }; return s.peak } }
 
@@ -60,13 +69,7 @@ final class IntercomAudio {
         running = true
         self.server = server
         volumesChanged()
-        // tests on a Mac nobody sits at: no question on the screen, no director's microphone
-        if ProcessInfo.processInfo.environment["HONGMIX_NO_MIC"] == nil { AVCaptureDevice.requestAccess(for: .audio) { ok in
-            DispatchQueue.main.async {
-                guard self.running else { return }
-                if ok { self.openMic() } else { self.micProblem = L("마이크 권한이 거부됨 (시스템 설정 → 개인정보 보호)") }
-            }
-        } }
+        askMic()
         openOut()
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: 0.01, leeway: .milliseconds(1))
@@ -88,49 +91,94 @@ final class IntercomAudio {
     /// Once a second: devices that went away or came back.
     func check() {
         guard running else { return }
-        if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-            let want = UserDefaults.standard.string(forKey: Self.inputKey) ?? ""
+        let want = UserDefaults.standard.string(forKey: Self.inputKey) ?? ""
+        if Self.bus(want) != nil { if openedMic != want { openMic() } } else if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
             let uid = want.isEmpty ? AudioDeviceHub.defaultInputUID() ?? "" : want
-            if sub == nil || micFailed || uid != openedMic { openMic() }
+            if sub == nil || micFailed || uid != openedMic || openedPick.map({ missing($0, uid) }) == true { openMic() }
         }
         if out?.isRunning != true { openOut() }
     }
 
     /// Another device was chosen.
-    func devicesChanged() { if running { openMic(); openOut() } }
+    func devicesChanged() { if running { askMic(); openOut() } }
+
+    private var wantsBus: Bool { Self.bus(UserDefaults.standard.string(forKey: Self.inputKey) ?? "") != nil }
+    /// Opens the microphone, after permission. A bus needs none.
+    private func askMic() {
+        if wantsBus || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { openMic(); return }
+        closeMic()
+        // tests on a Mac nobody sits at: no question on the screen, no director's microphone
+        guard ProcessInfo.processInfo.environment["HONGMIX_NO_MIC"] == nil else { return }
+        AVCaptureDevice.requestAccess(for: .audio) { ok in
+            DispatchQueue.main.async {
+                guard self.running, !self.wantsBus else { return }       // a bus was chosen meanwhile
+                if ok { self.openMic() } else { self.micProblem = L("마이크 권한이 거부됨 (시스템 설정 → 개인정보 보호)") }
+            }
+        }
+    }
 
     private func openMic() {
         closeMic()
         let want = UserDefaults.standard.string(forKey: Self.inputKey) ?? ""
+        if let b = Self.bus(want) {
+            guard let mixer else { return }
+            mixer.setIntercomTalk(bus: b)
+            shared.withLockUnchecked { $0.mic = mixer.intercomTalkRing }
+            openedMic = want; micFailed = false; micProblem = nil
+            return
+        }
         let uid = want.isEmpty ? AudioDeviceHub.defaultInputUID() ?? "" : want
         guard !uid.isEmpty else { micProblem = L("마이크가 없습니다"); return }
         let ring = RealtimeAudioRing(seconds: 1), id = UUID()
-        // channel 1 only: a headset microphone is mono, and on an interface it is the first input
-        micProblem = AudioDeviceHub.shared.subscribe(id: id, uid: uid, pick: AudioChannelPick(first: 0, mono: true), failed: { [weak self] in
+        // channel 1 unless another was chosen: a headset microphone is mono, and on an interface it is the first input
+        let chosen = want.isEmpty ? nil : AudioChannelPick(label: UserDefaults.standard.string(forKey: Self.inputChannelsKey) ?? "")
+        if let chosen, missing(chosen, uid) { micProblem = Lf("이 장치에 입력 %@번이 없습니다. 채널을 다시 고르세요.", chosen.label); return }
+        micProblem = AudioDeviceHub.shared.subscribe(id: id, uid: uid, pick: chosen ?? AudioChannelPick(first: 0, mono: true), failed: { [weak self] in
             DispatchQueue.main.async { if self?.sub == id { self?.micFailed = true } }
         }, write: { p, n in ring.write(p, frames: n) })
         guard micProblem == nil else { return }
-        sub = id; openedMic = uid; micFailed = false
+        sub = id; openedMic = uid; micFailed = false; openedPick = chosen
         shared.withLockUnchecked { $0.mic = ring }
     }
+    /// The device has fewer inputs than were chosen (0 = not known): phones must not hear another one.
+    private func missing(_ p: AudioChannelPick, _ uid: String) -> Bool {
+        let n = AudioDeviceHub.inputChannels(uid: uid)
+        return n > 0 && p.first + (p.mono ? 1 : 2) > n
+    }
+    private var openedPick: AudioChannelPick?
     private func closeMic() {
+        openedPick = nil
         if let s = sub { AudioDeviceHub.shared.unsubscribe(id: s) }
+        if Self.bus(openedMic) != nil {          // what is left of the bus must not be sent as the microphone
+            mixer?.setIntercomTalk(bus: -1)
+            shared.withLockUnchecked { $0.mic = RealtimeAudioRing(seconds: 1) }
+        }
         sub = nil; openedMic = ""
     }
 
     private func openOut() {
         closeOut()
         let uid = UserDefaults.standard.string(forKey: Self.outputKey) ?? ""
+        let dev = uid.isEmpty ? nil : CoreAudioOutputs.devices().first { $0.uid == uid }
+        let pick = uid.isEmpty ? nil : AudioChannelPick(label: UserDefaults.standard.string(forKey: Self.outputChannelsKey) ?? "")
+        // no sound rather than voices on other outputs, which may be loudspeakers
+        func refuse(_ p: AudioChannelPick) { outProblem = Lf("이 장치에서 출력 %@번을 쓸 수 없어 소리를 내지 않습니다. 채널을 다시 고르세요.", p.label) }
+        if let dev, let pick, pick.outputMap(channels: dev.channels) == nil { return refuse(pick) }
         let e = AVAudioEngine()
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else { return }
         if !uid.isEmpty {
-            guard let dev = CoreAudioOutputs.devices().first(where: { $0.uid == uid }), let unit = e.outputNode.audioUnit else {
+            guard let dev, let unit = e.outputNode.audioUnit else {
                 outProblem = L("선택한 오디오 출력 장치를 찾을 수 없습니다."); return
             }
             var id = dev.id
             guard AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id,
                                        UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else {
                 outProblem = L("선택한 오디오 출력 장치를 찾을 수 없습니다."); return
+            }
+            if let pick {
+                guard let map = pick.outputMap(channels: dev.channels), map.withUnsafeBytes({
+                    AudioUnitSetProperty(unit, kAudioOutputUnitProperty_ChannelMap, kAudioUnitScope_Global, 0, $0.baseAddress, UInt32($0.count))
+                }) == noErr else { return refuse(pick) }
             }
         }
         let ring = outRing
@@ -188,7 +236,7 @@ final class IntercomAudio {
         if n > 0 {
             if gain != 1 { for i in 0..<n * 2 { scratch[i] *= gain } }
             var peak: Float = 0
-            for i in 0..<n { peak = max(peak, abs(scratch[i * 2])) }
+            for i in 0..<n * 2 { peak = max(peak, abs(scratch[i])) }
             shared.withLockUnchecked { $0.peak = max($0.peak, peak) }
             if talking { server?.sendBinary(pcm(1, frames: n)) }
         }

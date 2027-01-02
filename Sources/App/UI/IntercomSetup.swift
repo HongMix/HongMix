@@ -746,6 +746,9 @@ private struct IntercomSoundPage: View {
     @ObservedObject var com: IntercomEngine
     @AppStorage(IntercomAudio.inputKey) private var mic = ""
     @AppStorage(IntercomAudio.outputKey) private var out = ""
+    @AppStorage(IntercomAudio.inputChannelsKey) private var micCh = ""
+    @AppStorage(IntercomAudio.outputChannelsKey) private var outCh = ""
+    @AppStorage(IntercomAudio.programBusKey) private var programBus = 0
     @AppStorage(IntercomAudio.micVolumeKey) private var micVol = IntercomRoom.unity
     @AppStorage(IntercomAudio.outVolumeKey) private var outVol = IntercomRoom.unity
     @AppStorage(IntercomEngine.pictureSizeKey) private var height = 0
@@ -753,15 +756,22 @@ private struct IntercomSoundPage: View {
     @AppStorage(IntercomEngine.pictureOffKey) private var pictureOff = false
     @AppStorage(IntercomEngine.pictureDirectorsKey) private var directorsOnly = false
     @ViewState private var mics: [(uid: String, name: String)] = []
-    @ViewState private var outs: [(uid: String, name: String)] = []
+    @ViewState private var outs: [AudioOutputDevice] = []
+    @ViewState private var micChannels = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L("마이크")).font(.system(size: 13, weight: .bold))
-                    Picker("", selection: $mic) { choices(mics, mic, L("맥의 기본 입력")) }.labelsHidden().accessibilityLabel(L("마이크"))
-                        .onChange(of: mic) { _, _ in com.audio.devicesChanged() }
+                    Picker("", selection: $mic) {
+                        choices(mics, mic, L("맥의 기본 입력"))
+                        Section("Audio Mixer") { ForEach(0..<AudioMixer.busCount, id: \.self) { b in Text(com.busName(b)).tag("bus:\(b)") } }
+                    }
+                    .labelsHidden().accessibilityLabel(L("마이크"))
+                    .onChange(of: mic) { _, _ in micCh = ""; countChannels(); com.audio.devicesChanged() }
+                    if micChannels > 1 { channels($micCh, micChannels, standard: AudioChannelPick(first: 0, mono: true)) }
+                    if IntercomAudio.bus(mic) != nil { IntercomNote(text: L("말하기 버튼을 누르는 동안 이 버스의 소리가 폰으로 갑니다.")) }
                     IntercomNote(text: com.audio.micProblem ?? L("말해 보세요. 초록색 레벨이 움직이면 정상입니다."), warn: com.audio.micProblem != nil)
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
@@ -775,8 +785,9 @@ private struct IntercomSoundPage: View {
                 .card()
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L("스피커 / 이어폰")).font(.system(size: 13, weight: .bold))
-                    Picker("", selection: $out) { choices(outs, out, L("맥의 기본 출력")) }.labelsHidden().accessibilityLabel(L("스피커 / 이어폰"))
-                        .onChange(of: out) { _, _ in com.audio.devicesChanged() }
+                    Picker("", selection: $out) { choices(outs.map { ($0.uid, $0.name) }, out, L("맥의 기본 출력")) }.labelsHidden().accessibilityLabel(L("스피커 / 이어폰"))
+                        .onChange(of: out) { _, _ in outCh = ""; com.audio.devicesChanged() }
+                    if let n = outs.first(where: { $0.uid == out })?.channels, n > 1 { channels($outCh, n, standard: AudioChannelPick(first: 0, mono: false)) }
                     Button { com.audio.tone(.test) } label: { Text(L("테스트 소리 재생")).frame(maxWidth: .infinity) }.buttonStyle(IntercomKey(height: 36)).disabled(com.demo)
                     if let p = com.audio.outProblem { IntercomNote(text: p, warn: true) }
                     volume(L("출력 볼륨"), $outVol)
@@ -788,16 +799,42 @@ private struct IntercomSoundPage: View {
                 Text(L("인터컴 소리는 방송과 녹화에는 안 들어갑니다.")).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
             }
             .card()
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L("폰에서 듣는 방송 소리")).font(.system(size: 13, weight: .bold))
+                Picker("", selection: $programBus) { ForEach(0..<AudioMixer.busCount, id: \.self) { b in Text(com.busName(b)).tag(b) } }
+                    .labelsHidden().fixedSize().accessibilityLabel(L("폰에서 듣는 방송 소리"))
+                    .onChange(of: programBus) { _, _ in com.programBusChanged() }
+                IntercomNote(text: L("폰마다 켜고 볼륨을 정합니다. 처음에는 꺼져 있고, 누가 말하면 저절로 작아집니다."))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).card()
             if IntercomEngine.pictureFeature { video.card() }
         }
         .onChange(of: micVol) { _, _ in com.audio.volumesChanged() }
         .onChange(of: outVol) { _, _ in com.audio.volumesChanged() }
         .onAppear {
             mics = CameraInput.audioDevices().map { ($0.uniqueID, $0.localizedName) }
-            outs = CoreAudioOutputs.devices().map { ($0.uid, $0.name) }
+            outs = CoreAudioOutputs.devices()
+            countChannels()
             com.soundPage(true)
         }
         .onDisappear { com.soundPage(false) }
+    }
+
+    private func countChannels() { micChannels = mic.isEmpty || IntercomAudio.bus(mic) != nil ? 0 : AudioDeviceHub.inputChannels(uid: mic) }
+
+    /// Which channels of the chosen device: one, or a pair.
+    private func channels(_ now: Binding<String>, _ count: Int, standard: AudioChannelPick) -> some View {
+        let c = AudioChannelPick.choices(channels: count), n = now.wrappedValue
+        return HStack(spacing: 10) {
+            Text(L("채널")).font(.system(size: 12, weight: .semibold)).fixedSize()
+            Picker("", selection: Binding(get: { n.isEmpty ? standard.label : n }, set: { now.wrappedValue = $0; com.audio.devicesChanged() })) {
+                ForEach(c.mono, id: \.self) { Text($0.label).tag($0.label) }
+                Divider()
+                ForEach(c.stereo, id: \.self) { Text($0.label).tag($0.label) }
+                if !n.isEmpty, !(c.mono + c.stereo).contains(where: { $0.label == n }) { Text(n).tag(n) }
+            }
+            .labelsHidden().fixedSize().accessibilityLabel(L("채널"))
+        }
     }
 
     private func volume(_ t: String, _ v: Binding<Double>) -> some View {
@@ -837,6 +874,6 @@ private struct IntercomSoundPage: View {
     @ViewBuilder private func choices(_ l: [(uid: String, name: String)], _ now: String, _ standard: String) -> some View {
         Text(standard).tag("")
         ForEach(l, id: \.uid) { d in Text(d.name).tag(d.uid) }
-        if !now.isEmpty, !l.contains(where: { $0.uid == now }) { Text(L("연결되지 않은 장치")).tag(now) }
+        if !now.isEmpty, IntercomAudio.bus(now) == nil, !l.contains(where: { $0.uid == now }) { Text(L("연결되지 않은 장치")).tag(now) }
     }
 }

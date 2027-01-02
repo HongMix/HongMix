@@ -169,6 +169,9 @@ struct StingerState {
 /// ME 1 is the main switcher; a second ME renders the same inputs with its own state.
 struct MEState {
     var programID: UUID?
+    /// The picture before a CUT, kept below a title that plays its In over it (`TitleCutIn.over`). Program is the title already.
+    /// Whoever changes `programID` ends it.
+    var under: Under?
     var previewID: UUID?
     var transition: TransitionType = .fade
     var transitionActive = false
@@ -183,6 +186,16 @@ struct MEState {
 }
 
 extension MEState {
+    /// `end`: the title covers it now (or is fully in); then it fades for a partly transparent title, which would show a jump to black.
+    /// `.infinity`: a title that leaves most of the picture free (a lower third): it stays, with its sound, while that title is on Program.
+    struct Under: Equatable {
+        var id: UUID, end: CFTimeInterval
+        var stays: Bool { end == .infinity }
+        static let fade = 0.25
+        func alpha(_ now: CFTimeInterval) -> Float { Float(max(0, min(1, 1 - (now - end) / Self.fade))) }
+        var gone: CFTimeInterval { end + Self.fade }
+    }
+
     /// Moves this ME on by one frame: the running transition (swapping Program and Preview at its end), the
     /// stinger's cut point, overlay fades and fade to black. Returns the transition position for this frame
     /// and whether the transition finished in it.
@@ -195,6 +208,7 @@ extension MEState {
     mutating func advance(now: CFTimeInterval, frameDuration: Double, stingerCut: inout Bool) -> (t: Float, completed: Bool) {
         var completed = false
         var t: Float = 0
+        if let u = under, now >= u.gone { under = nil }
         if transitionActive, manualT == nil, previewID == nil {      // the incoming input is gone: Program stays
             transitionActive = false
             completed = true
@@ -206,6 +220,7 @@ extension MEState {
                 t = Float((now - transitionStart) / transitionDuration)
                 if t >= 1 {
                     swap(&programID, &previewID)
+                    under = nil
                     transitionActive = false
                     completed = true
                     t = 0
@@ -213,7 +228,7 @@ extension MEState {
             }
         }
         if var sg = stinger, !sg.cutDone, (now - sg.start) * 1000 >= Double(sg.cutMs) {
-            if previewID != nil { swap(&programID, &previewID) }     // the incoming input was removed: Program stays
+            if previewID != nil { swap(&programID, &previewID); under = nil }     // the incoming input was removed: Program stays
             sg.cutDone = true
             stinger = sg
             stingerCut = true
@@ -225,22 +240,34 @@ extension MEState {
 
     // Switching (the engine calls these under its state lock and mirrors the result on the main thread)
 
-    /// CUT: Preview goes to Program and the old Program to Preview, at once.
-    mutating func cut() {
+    /// CUT: Preview goes to Program and the old Program to Preview, at once. `over`: until then the old one stays below it.
+    mutating func cut(over: CFTimeInterval? = nil) {
         transitionActive = false
         manualT = nil
         stinger?.cutDone = true          // a playing stinger must not swap this cut back at its own cut point
         let old = programID
         programID = previewID
         previewID = old
+        keepUnder(old, over)
+    }
+    private mutating func keepUnder(_ old: UUID?, _ end: CFTimeInterval?) {
+        let was = under.flatMap { $0.stays ? $0.id : nil }
+        under = nil
+        if old == programID {       // the same title again
+            if let was { under = Under(id: was, end: .infinity) }
+        } else if let end, programID != nil, let id = was ?? old, id != programID {     // from title to title the same picture stays below
+            under = Under(id: id, end: end)
+        }
     }
 
     /// Puts `id` straight on Program; Preview stays.
-    mutating func cutDirect(_ id: UUID?) {
+    mutating func cutDirect(_ id: UUID?, over: CFTimeInterval? = nil) {
         transitionActive = false
         manualT = nil
         stinger?.cutDone = true          // a playing stinger must not swap this cut back at its own cut point
+        let old = programID
         programID = id
+        keepUnder(old, over)
     }
 
     /// Starts an AUTO transition to Preview. False when one is already running, a stinger plays or Preview is empty.
@@ -272,7 +299,8 @@ extension MEState {
 
     /// Clears every reference to a removed input.
     mutating func forget(_ id: UUID) {
-        if programID == id { programID = nil }
+        if programID == id { programID = nil; under = nil }
+        if under?.id == id { under = nil }
         if previewID == id {
             previewID = nil
             transitionActive = false         // it was coming in: the mix ends and Program stays (it ended black)
@@ -288,7 +316,7 @@ extension MEState {
     /// What stays in this ME's picture: while something comes in, that and not Program; overlays that are on. A title that is in the
     /// picture but not here is on its way out (its text waits). Pulling the T-bar back makes Program stay again.
     var staying: [UUID?] {
-        [mixing && previewID != nil ? previewID : programID] + overlays.map { $0.target > 0 ? $0.id : nil }
+        [mixing && previewID != nil ? previewID : programID, under.flatMap { $0.stays && !mixing ? $0.id : nil }] + overlays.map { $0.target > 0 ? $0.id : nil }
     }
 
     /// The T-bar lies at one of its ends (a worn fader jitters by a few steps there).
@@ -301,7 +329,7 @@ extension MEState {
 
     /// True when `id` is in this ME's picture: Program, Preview during a transition, a visible overlay, the stinger.
     func isOnAir(_ id: UUID) -> Bool {
-        id == programID || (transitionActive && id == previewID)
+        id == programID || (transitionActive && id == previewID) || id == under?.id
             || overlays.contains { $0.id == id && $0.alpha > 0 } || stinger?.id == id
     }
 
@@ -310,6 +338,7 @@ extension MEState {
         var ids: Set<UUID> = []
         if let p = programID { ids.insert(p) }
         if let p = previewID { ids.insert(p) }
+        if let u = under { ids.insert(u.id) }
         for o in overlays where o.alpha > 0 || o.target > 0 { if let id = o.id { ids.insert(id) } }
         if let s = stinger { ids.insert(s.id) }
         return ids
@@ -319,6 +348,7 @@ extension MEState {
     func airWeights(t: Float) -> [UUID: Float] {
         var weights: [UUID: Float] = [:]
         if let a = programID { weights[a] = transitionActive ? (1 - t) : 1 }
+        if let u = under, u.stays { weights[u.id] = transitionActive && previewID != u.id ? (1 - t) : 1 }       // (a mix back to it: it was there all the time)
         if transitionActive, let b = previewID { weights[b] = max(weights[b] ?? 0, t) }
         for o in overlays where o.alpha > 0 {
             if let id = o.id { weights[id] = max(weights[id] ?? 0, o.alpha) }

@@ -694,14 +694,15 @@ final class MetalMixer {
         var ftb: Float = 0
         var masterFtb: Float = 0
         var alphaOut: Int32 = 0
+        var under: LayerInput? = nil        // below A: see MEState.under
     }
 
     /// Program mix. `layers` must have `layerCount` entries. Blocks until the GPU is done (unless deferred).
     /// The one-ME path (ME 2 off) builds no job array: the same command stream as before ME 2.
-    func render(layers: [LayerInput], t: Float, transition: Int32, ftb: Float, masterFtb: Float = 0, alphaOut: Int32 = 0) -> CVPixelBuffer? {
+    func render(layers: [LayerInput], t: Float, transition: Int32, ftb: Float, masterFtb: Float = 0, alphaOut: Int32 = 0, under: LayerInput? = nil) -> CVPixelBuffer? {
         guard let cmd = orderedCommand() else { return nil }
         var keep: [CVMetalTexture] = []
-        let out = encodeMix(MixJob(layers: layers, t: t, transition: transition, ftb: ftb, masterFtb: masterFtb, alphaOut: alphaOut),
+        let out = encodeMix(MixJob(layers: layers, t: t, transition: transition, ftb: ftb, masterFtb: masterFtb, alphaOut: alphaOut, under: under),
                             cmd, &keep)
         submit(cmd, keep: keep)
         return out
@@ -743,6 +744,18 @@ final class MetalMixer {
             params[i] = lp
         }
         enc.setTexture(outTex, index: MetalMixer.layerCount)
+        let n = MetalMixer.layerCount, below = job.under.flatMap { u in u.buffer.flatMap { inputTexture($0) } }
+        if let below, var lp = job.under?.params {
+            keep.append(contentsOf: below.keep)
+            lp.has = 1; lp.yuv = below.yuv
+            lp.srcW = Float(below.width); lp.srcH = Float(below.height)
+            params.append(lp)
+        } else {
+            params.append(LayerParams())
+            params[n].has = 0
+        }
+        enc.setTexture(below?.luma ?? dummy, index: 2 * n + 1)
+        enc.setTexture(below?.chroma ?? dummy, index: 2 * n + 2)
         var mp = MixParams(t: job.t, transition: job.transition, ftb: job.ftb,
                            outW: Float(format.width), outH: Float(format.height), alphaOut: job.alphaOut, masterFtb: job.masterFtb)
         enc.setBytes(&mp, length: MemoryLayout<MixParams>.stride, index: 0)

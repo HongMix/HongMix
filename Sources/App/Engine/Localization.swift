@@ -49,6 +49,47 @@ extension AppLanguage {
         if s.contains("\n") { return s.split(separator: "\n").map { L(String($0)) }.joined(separator: "\n") }   // 2.9.5: message + raw
         return L(s)
     }
+    /// A text another Mac's HongMix made in its own language, in this one's: ours word for word, or one with parts filled in.
+    /// Anything else (macOS, a plugin) stays as it came.
+    static func fromOtherMac(_ s: String) -> String {
+        let korean = s.unicodeScalars.contains { (0xAC00...0xD7A3).contains($0.value) }
+        if current == .en { return korean ? localizedStatus(s) : s }
+        guard !s.isEmpty, s.utf8.count < 2000 else { return s }       // (a Korean name may be filled into an English text)
+        if s.contains("\n") { return s.components(separatedBy: "\n").map(fromOtherMac).joined(separator: "\n") }
+        return FromEnglish.match(s) ?? s
+    }
+    private enum FromEnglish {
+        static let exact = Dictionary(english.map { ($0.value, $0.key) }, uniquingKeysWith: { min($0, $1) })
+        /// English templates with enough text of their own to be told apart, the longest first.
+        static let filled: [(parts: [String], ko: String)] = english.compactMap { k, v in
+            let p = v.components(separatedBy: "%@")
+            guard p.count > 1, p.count == k.components(separatedBy: "%@").count, p.reduce(0, { $0 + $1.count }) >= 12 else { return nil }
+            return (p, k)
+        }.sorted { a, b in
+            let x = a.parts.reduce(0) { $0 + $1.count }, y = b.parts.reduce(0) { $0 + $1.count }
+            return x != y ? x > y : a.ko < b.ko
+        }
+        static func match(_ s: String) -> String? {
+            if let k = exact[s] { return k }
+            for t in filled { if let a = args(s, t.parts) { return fill(t.ko, a.map { x in      // a whole sentence inside it; one or two words are a name
+                x.reduce(0, { $1 == " " ? $0 + 1 : $0 }) >= 2 ? exact[x] ?? x : x })  } }
+            return nil
+        }
+        static func args(_ s: String, _ p: [String]) -> [String]? {
+            guard s.hasPrefix(p[0]), s.hasSuffix(p[p.count - 1]), s.count >= p[0].count + p[p.count - 1].count else { return nil }
+            var rest = s.dropFirst(p[0].count).dropLast(p[p.count - 1].count), out: [String] = []
+            for m in p.dropFirst().dropLast() {
+                guard !m.isEmpty, let r = rest.range(of: m) else { return nil }
+                out.append(String(rest[..<r.lowerBound])); rest = rest[r.upperBound...]
+            }
+            return out + [String(rest)]
+        }
+        static func fill(_ t: String, _ a: [String]) -> String {
+            let p = t.components(separatedBy: "%@")
+            return p.enumerated().reduce("") { $0 + $1.element + ($1.offset < a.count ? a[$1.offset] : "") }.replacingOccurrences(of: "%%", with: "%")
+        }
+    }
+
     /// Default names HongMix gives an input of this kind, in Korean (key = the en.json key). A name still equal to
     /// one of them — in Korean or English, optionally with a short " 2" number — was left as HongMix named it, so it
     /// follows the HongMix language (3.0.1: "기본 하단 자막" stayed after switching to English). Only the kind's own

@@ -188,7 +188,8 @@ final class AUPluginLibrary: ObservableObject {
                                 isV3: c.audioComponentDescription.componentFlags & AudioComponentFlags.isV3AudioUnit.rawValue != 0))
             }
         }
-        items = out.sorted { ($0.manufacturer, $0.name) < ($1.manufacturer, $1.name) }
+        out.sort { ($0.manufacturer, $0.name) < ($1.manufacturer, $1.name) }
+        if items != out { items = out }      // a sub Mac asks again after every change
     }
 
     func item(_ id: String) -> Item? { items.first { $0.id == id } }
@@ -200,8 +201,10 @@ final class AUPluginLibrary: ObservableObject {
 /// worker reads / writes without locks (a torn read only shifts one block).
 /// Made off the main thread: every call into the plugin's process (state, parameters, window) is, so a stalled
 /// hosting process never blocks switching.
-final class AUHostedUnit {
+final class AUHostedUnit: AURemoteUnit {
     let slotID: UUID
+    /// This loaded copy (a reload makes another one): MixerLinkPlugins.
+    let run = UUID().uuidString
     let component: String
     let unit: AUAudioUnit
     let render: AURenderBlock

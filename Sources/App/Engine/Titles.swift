@@ -314,6 +314,19 @@ final class TitleInput: InputSource {
     private let storeLock = NSLock()
     private var shownTake = 0                       // storeLock: the In the shown picture belongs to
     private var blank: CVPixelBuffer?               // an empty picture, made once
+    private var room = false                        // storeLock: as the last whole picture was
+    /// A good part of the frame is free (a lower third): cut to Program, the picture before stays below it.
+    var leavesRoom: Bool { storeLock.lock(); defer { storeLock.unlock() }; return room }
+    /// BGRA: at least a tenth of the frame is more than half transparent.
+    static func hasRoom(_ base: UnsafeMutableRawPointer, width: Int, height: Int, row: Int) -> Bool {
+        let nx = 32, ny = 18
+        var free = 0
+        for y in 0..<ny {
+            let line = base + (2 * y + 1) * height / (2 * ny) * row
+            for x in 0..<nx where line.load(fromByteOffset: (2 * x + 1) * width / (2 * nx) * 4 + 3, as: UInt8.self) < 128 { free += 1 }
+        }
+        return free * 10 >= nx * ny
+    }
     private let media = TitleMediaCache(background: true)   // 3.0.1: files open off the render thread
     // 3.0.1 "when the data changes" animation (stateLock): last text seen per field, running changes
     private var seenText: [String: String] = [:]
@@ -644,11 +657,13 @@ final class TitleInput: InputSource {
 
     /// In from the beginning. The complete (or the last) title must not be seen first, so its first frame replaces the picture before
     /// this returns: empty for nearly every title, else drawn now (40 ms at most, then empty).
-    private func take(until deadline: DispatchTime = .now() + 0.04) {
+    /// `complete`: everything is in at once. Not drawn in time: the picture it had at rest (complete as well) stays until it is.
+    private func take(until deadline: DispatchTime = .now() + 0.04, complete: Bool = false) {
         stateLock.lock()
         fading = false
         picture.release()
-        life.take(programGrid(CACurrentMediaTime()))
+        let at = programGrid(CACurrentMediaTime())
+        if complete { life.takeComplete(at, settled: TitleTimeline.settled(docSnapshot)) } else { life.take(at) }
         changeAt = [:]
         seenText = Dictionary(docSnapshot.fields.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
         takeCount += 1
@@ -656,14 +671,14 @@ final class TitleInput: InputSource {
         let n = takeCount, doc = docSnapshot
         stateLock.unlock()
         guard timer != nil, !renderPaused, doc.template != .liveCaptions else { wake(atOnce: true); return }
-        if TitleTimeline.startsEmpty(doc) {
+        if !complete, TitleTimeline.startsEmpty(doc) {
             storeBlank(n)
             wake(atOnce: true)
             return
         }
         let drawn = DispatchSemaphore(value: 0)
         renderQueue.async { [weak self] in self?.tick(); drawn.signal() }
-        if drawn.wait(timeout: deadline) == .timedOut { storeBlank(n) }
+        if drawn.wait(timeout: deadline) == .timedOut, !complete { storeBlank(n) }
     }
 
     private func storeBlank(_ n: Int) {
@@ -758,8 +773,8 @@ final class TitleInput: InputSource {
     }
 
     /// `deadline`: for its first picture (one for all titles of a switch).
-    func goLive(until deadline: DispatchTime) {
-        take(until: deadline)
+    func goLive(until deadline: DispatchTime, complete: Bool = false) {
+        take(until: deadline, complete: complete)
         // countdown title: start counting as soon as it is on air (vMix-style); a finished one starts over
         if document.autoStartCountdown, document.fields.contains(where: { $0.visible && $0.mode == .countdown }) {
             startCountdown()
@@ -862,6 +877,7 @@ final class TitleInput: InputSource {
         let grid = programGrid(now)
         let clock = timelineClock(grid), take = takeCount
         let anim = life.amount(grid, seconds: doc.animateSeconds)
+        let whole = anim >= 1 && !life.leaving && (!life.taken || grid - life.takeAt >= TitleTimeline.settled(doc))
         if life.arrived(grid, seconds: doc.animateSeconds) { life.stand() }
         tickers.onAir(onAir, takes: take)
         stateLock.unlock()
@@ -884,6 +900,7 @@ final class TitleInput: InputSource {
         // a picture begun before the last In belongs to the time before it
         storeLock.lock()
         if take >= shownTake { shownTake = take; video.store(pb) }
+        if whole { room = Self.hasRoom(base, width: width, height: height, row: CVPixelBufferGetBytesPerRow(pb)) }
         storeLock.unlock()
     }
 

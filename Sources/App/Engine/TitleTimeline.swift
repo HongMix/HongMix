@@ -14,6 +14,8 @@ struct TitleClock: Equatable {
     var mediaT: Double? = nil
     /// 3.0.1: fields whose text just changed (data / SetText) → seconds since, and the text before.
     var changes: [String: TitleChange] = [:]
+    /// Seconds of the In that were left out (a title cut in complete): a movie without an In part still starts at its beginning.
+    var skipped = 0.0
 
     static let resting = TitleClock()
 }
@@ -111,14 +113,14 @@ enum TitleTimeline {
     /// 0 = not shown … 1 = fully in, and the effect that moves it (nil = cut).
     static func presence(_ f: TitleField, _ doc: TitleDocument, _ c: TitleClock) -> (amount: Double, effect: TitleAnimation?) {
         if c.rest { return (1, nil) }
-        let shown = held(f, doc, c.t)
+        let shown = held(f, doc, c.t, c.skipped)
         guard let o = c.outT else { return shown }
         if c.t - o < f.inDelay - 1e-9 { return (0, nil) }           // not in yet when Out began: it stays out
-        let os = o - outWait(f, doc, press: c.t - o)
+        let os = o - outWait(f, doc, press: c.t - o, c.skipped)
         if os < 0 { return shown }
         guard let eff = outEffect(f, doc) else { return (0, nil) }
         // from what it showed when its own Out began (half in, half gone already): never back to full
-        let at = held(f, doc, c.t - os)
+        let at = held(f, doc, c.t - os, c.skipped)
         let a = at.amount * (1 - min(1, os / outDuration(f, doc)))
         if shown.amount <= a { return shown }                       // its own auto-out is ahead
         return (a, at.amount < 1 ? (at.effect ?? eff) : eff)
@@ -126,22 +128,24 @@ enum TitleTimeline {
 
     /// Seconds from Out (pressed `press` seconds after the take) until this field starts to leave: its Out delay, but one that
     /// is still coming in turns back at once. It must not go on growing after OUT.
-    private static func outWait(_ f: TitleField, _ doc: TitleDocument, press: Double) -> Double {
-        held(f, doc, press).amount < 1 - 1e-6 ? 0 : f.outDelay
+    private static func outWait(_ f: TitleField, _ doc: TitleDocument, press: Double, _ skipped: Double) -> Double {
+        held(f, doc, press, skipped).amount < 1 - 1e-6 ? 0 : f.outDelay
     }
 
     /// The same without an Out pressed: the field's In, and its auto-out (`showUntil`).
-    static func held(_ f: TitleField, _ doc: TitleDocument, _ t: Double) -> (amount: Double, effect: TitleAnimation?) {
+    /// `skipped`: a complete start began that far into the In; the auto-out still counts from the take.
+    static func held(_ f: TitleField, _ doc: TitleDocument, _ t: Double, _ skipped: Double = 0) -> (amount: Double, effect: TitleAnimation?) {
+        let until = f.showUntil + skipped
         func rising(_ t: Double) -> (amount: Double, effect: TitleAnimation?) {
             let local = t - f.inDelay
             if local < 0 { return (0, nil) }
             guard let eff = inEffect(f, doc) else { return (1, nil) }
             return (min(1, local / inDuration(f, doc)), eff)
         }
-        guard f.showUntil > 0, t >= f.showUntil else { return rising(t) }
+        guard f.showUntil > 0, t >= until else { return rising(t) }
         guard let eff = outEffect(f, doc) else { return (0, nil) }
-        let before = rising(f.showUntil)
-        return (before.amount * (1 - min(1, (t - f.showUntil) / outDuration(f, doc))), before.amount < 1 ? before.effect : eff)
+        let before = rising(until)
+        return (before.amount * (1 - min(1, (t - until) / outDuration(f, doc))), before.amount < 1 ? before.effect : eff)
     }
 
     /// A media layer moves itself; only an explicit field effect moves (and hides) its box.
@@ -163,6 +167,20 @@ enum TitleTimeline {
         doc.fields.filter(\.visible).reduce(0) { max($0, $1.inDelay + max(inDuration($1, doc), $1.mediaInEnd)) }
     }
 
+    /// Seconds after the take until the title hides what is below it: a full-frame shape without any transparency is in. Without one
+    /// (a movie, a Lottie or an image may be transparent): until all is in.
+    static func covers(_ doc: TitleDocument) -> Double {
+        let all = settled(doc)
+        guard isTimed(doc) else { return all }
+        return doc.fields.filter(opaque).reduce(all) { min($0, $1.inDelay + (inEffect($1, doc) == nil ? 0 : inDuration($1, doc))) }
+    }
+    private static func opaque(_ f: TitleField) -> Bool {
+        func solid(_ c: String) -> Bool { let h = c.hasPrefix("#") ? c.dropFirst() : c[...]; return h.count == 6 || (h.count == 8 && h.suffix(2).uppercased() == "FF") }
+        return f.visible && f.kind == .shape && !f.ellipse && f.cornerRadius <= 0 && f.opacity >= 1 && f.rotation == 0 && f.showUntil <= 0
+            && f.x <= 0.0005 && f.y <= 0.0005 && f.x + f.w >= 0.9995 && f.y + f.h >= 0.9995
+            && (f.gradient.count >= 2 ? f.gradient.allSatisfy { solid($0.color) } : solid(f.color) && (f.color2.isEmpty || solid(f.color2)))
+    }
+
     /// When the Out part of a media layer starts, in seconds after Out: its In part plays to its end first.
     private static func mediaOutDelay(_ f: TitleField, press: Double) -> Double {
         f.mediaInEnd > 0 ? max(f.outDelay, f.inDelay + f.mediaInEnd - press) : f.outDelay
@@ -170,12 +188,12 @@ enum TitleTimeline {
 
     /// One field after Out (pressed `press` seconds after the take): seconds until it stands still, and whether it is gone
     /// then. nil = it was not showing. `d`: length of its media.
-    private static func outEnd(_ f: TitleField, _ doc: TitleDocument, press: Double, duration d: Double) -> (end: Double, gone: Bool)? {
+    private static func outEnd(_ f: TitleField, _ doc: TitleDocument, press: Double, duration d: Double, _ skipped: Double) -> (end: Double, gone: Bool)? {
         guard f.visible, !f.isLottieText, press >= f.inDelay - 1e-9 else { return nil }
-        if f.showUntil > 0, press >= f.showUntil, held(f, doc, press).amount <= 0 { return nil }
+        if f.showUntil > 0, press >= f.showUntil + skipped, held(f, doc, press, skipped).amount <= 0 { return nil }
         let media = f.kind == .video || f.kind == .lottie
         if media && d <= 0 { return nil }
-        let box: Double? = hasBoxEffect(f) ? outWait(f, doc, press: press) + (outEffect(f, doc) == nil ? 0 : outDuration(f, doc)) : nil
+        let box: Double? = hasBoxEffect(f) ? outWait(f, doc, press: press, skipped) + (outEffect(f, doc) == nil ? 0 : outDuration(f, doc)) : nil
         let part: Double? = media && f.mediaOutStart > 0 ? mediaOutDelay(f, press: press) + max(0, d - f.mediaOutStart) : nil
         guard let end = [box, part].compactMap({ $0 }).min() else { return (0, false) }
         return (end, true)
@@ -185,7 +203,7 @@ enum TitleTimeline {
     static func showsNothing(_ doc: TitleDocument, _ c: TitleClock, durations: (TitleField) -> Double) -> Bool {
         guard let o = c.outT else { return false }
         return doc.fields.allSatisfy {
-            outEnd($0, doc, press: c.t - o, duration: $0.kind == .video || $0.kind == .lottie ? durations($0) : 0) == nil
+            outEnd($0, doc, press: c.t - o, duration: $0.kind == .video || $0.kind == .lottie ? durations($0) : 0, c.skipped) == nil
         }
     }
 
@@ -195,7 +213,7 @@ enum TitleTimeline {
         guard let o = c.outT else { return (0, false) }
         var end = 0.0, clears = true
         for f in doc.fields {
-            guard let e = outEnd(f, doc, press: c.t - o, duration: f.kind == .video || f.kind == .lottie ? durations(f) : 0) else { continue }
+            guard let e = outEnd(f, doc, press: c.t - o, duration: f.kind == .video || f.kind == .lottie ? durations(f) : 0, c.skipped) else { continue }
             end = max(end, e.end)
             if !e.gone { clears = false }
         }
@@ -214,13 +232,18 @@ enum TitleTimeline {
         if let o = c.outT, c.t - o < f.inDelay - 1e-9 { return nil }        // not in yet when Out began
         if let o = c.outT, f.mediaOutStart > 0 {
             let ot = o - mediaOutDelay(f, press: c.t - o)
-            if ot < 0 { return hold(f, c.t - f.inDelay, last: last, d: d) }
+            if ot < 0 { return hold(f, c.t - f.inDelay - unplayed(f, c), last: last, d: d) }
             let m = f.mediaOutStart + ot
             return m >= d ? nil : m
         }
-        let lt = (c.mediaT ?? c.t) - f.inDelay
+        let lt = (c.mediaT ?? c.t) - f.inDelay - unplayed(f, c)
         if lt < 0 { return nil }
         return hold(f, lt, last: last, d: d)
+    }
+
+    /// The part of a movie that a complete start must not jump over (an In part is jumped over: that is its animation).
+    private static func unplayed(_ f: TitleField, _ c: TitleClock) -> Double {
+        c.skipped > 0 && f.mediaInEnd <= 0 ? max(0, c.skipped - f.inDelay) : 0
     }
 
     private static func hold(_ f: TitleField, _ lt: Double, last: Double, d: Double) -> Double {
@@ -245,10 +268,10 @@ enum TitleTimeline {
             let media = f.kind == .video || f.kind == .lottie
             let d = media ? durations(f) : 0
             func playing() -> Bool {
-                f.mediaLoop || (c.mediaT ?? c.t) - f.inDelay < (f.mediaInEnd > 0 ? holdEnd(f, d: d) : d) + 0.1
+                f.mediaLoop || (c.mediaT ?? c.t) - f.inDelay - unplayed(f, c) < (f.mediaInEnd > 0 ? holdEnd(f, d: d) : d) + 0.1
             }
             if let o = c.outT {
-                guard let e = outEnd(f, doc, press: c.t - o, duration: d) else { continue }
+                guard let e = outEnd(f, doc, press: c.t - o, duration: d, c.skipped) else { continue }
                 if e.gone ? o < e.end + 0.05 : playing() { return true }
                 continue
             }
@@ -259,7 +282,7 @@ enum TitleTimeline {
                 if playing() { return true }
             }
             if c.t < f.inDelay + (inEffect(f, doc) == nil ? 0 : inDuration(f, doc)) + 0.05 { return true }
-            if f.showUntil > 0 && c.t < f.showUntil + outDuration(f, doc) + 0.05 { return true }
+            if f.showUntil > 0 && c.t < f.showUntil + c.skipped + outDuration(f, doc) + 0.05 { return true }
         }
         return false
     }
@@ -313,12 +336,18 @@ struct TitleLife {
     private var backAt = 0.0, backFrom = 0.0    // IN during Out: when, and how far the Out had come
     private var from = 1.0, to = 1.0            // whole-title animation, 0 = out … 1 = in
     private(set) var start = 0.0                // 0 = standing still
+    private var skipped = 0.0
 
     var taken: Bool { takeAt > 0 }
     /// Going out or gone (an Out that was turned round is not).
     var leaving: Bool { outAt > 0 && backAt == 0 }
 
     func clock(_ now: Double) -> TitleClock {
+        var c = running(now)
+        c.skipped = skipped
+        return c
+    }
+    private func running(_ now: Double) -> TitleClock {
         guard takeAt > 0 else { return .resting }
         let m = max(0, now - mediaAt)
         guard outAt > 0 else { return TitleClock(t: max(0, now - takeAt), outT: nil, rest: false, mediaT: m) }
@@ -346,6 +375,13 @@ struct TitleLife {
         self = TitleLife()
         takeAt = now; mediaAt = now
         from = 0; start = now
+    }
+
+    /// In, as if it had come in `settled` seconds ago.
+    mutating func takeComplete(_ now: Double, settled: Double) {
+        self = TitleLife()
+        takeAt = now - settled; mediaAt = takeAt
+        skipped = settled
     }
 
     /// Out, from whatever it shows now. Nothing when it is going or gone already.

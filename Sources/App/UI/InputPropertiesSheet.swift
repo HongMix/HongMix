@@ -856,6 +856,14 @@ struct TitleEditorSheet: View {
                         Button(L("Out 재생")) { title.beginAnimation(out: true) }
                     }
                     if title.document.template != .liveCaptions {
+                        Picker(L("컷으로 낼 때"), selection: $title.document.cutIn) {
+                            ForEach(TitleCutIn.allCases) { Text($0.label).tag($0) }
+                        }
+                        .help(L("타이틀을 전체 화면으로 컷할 때만 씁니다. Mix, Stinger, 오버레이는 늘 In 움직임을 재생합니다."))
+                        if title.document.cutIn == .play {
+                            Text(L("In 움직임은 검은 바탕에서 시작합니다. 검은 화면이 싫으면 다른 방식을 고르세요."))
+                                .font(.caption).foregroundColor(.secondary)
+                        }
                         Toggle(L("오버레이가 나갈 때 타이틀의 Out 움직임 재생"), isOn: $title.document.outWithOverlay)
                             .help(L("켜면 오버레이를 끌 때 타이틀이 자기 Out 움직임으로 나간 뒤 오버레이가 꺼집니다. 끄면 오버레이 효과(Fade, Cut …)로만 나갑니다."))
                     }
@@ -980,7 +988,7 @@ struct TitleEditorSheet: View {
             Divider().frame(height: 18)
             Button { undo.undo(title) } label: { Label(L("실행 취소"), systemImage: "arrow.uturn.backward") }
                 .keyboardShortcut("z", modifiers: .command).disabled(!undo.canUndo)
-            Button { undo.redo(title) } label: { Label(L("다시 실행"), systemImage: "arrow.uturn.forward") }
+            Button { undo.redo(title) } label: { Label(L("다시 하기"), systemImage: "arrow.uturn.forward") }
                 .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!undo.canRedo)
             Divider().frame(height: 18)
             Menu(L("필드 추가")) {

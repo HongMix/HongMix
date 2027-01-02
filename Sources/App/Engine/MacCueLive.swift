@@ -6,6 +6,11 @@ import Foundation
     static let shared = MacCueLive()
     /// The player whose picture is moving here now; nil = show the still.
     @Published private(set) var live: Int?
+    /// The picture stands: no new one for `frozenAfter`. It stays a moment longer (`live`), marked.
+    @Published private(set) var frozen = false { didSet { if frozen { froze += 1 } } }
+    private(set) var froze = 0          // how often (TestMacLink state)
+    /// The main Mac sends at least 24 pictures a second, also of a paused player; short gaps on a busy network are no news.
+    static let frozenAfter = 0.3, lostAfter = 1.0
     /// The player the window shows.
     private(set) var watched: Int?
     var slot: VideoSlot? { input?.video }
@@ -45,24 +50,27 @@ import Foundation
             let i = InputSource.make(c)
             i.start()
             self.input = i; self.stream = s; self.heard = Self.now
-            let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
+            let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
             RunLoop.main.add(t, forMode: .common)
             self.timer = t
         }
     }
     /// The main Mac sends every picture, also of a paused player: none for a second = lost.
     private func look() {
-        let ok = (input?.video.age ?? .infinity) < 1
+        let age = input?.video.age ?? .infinity, ok = age < Self.lostAfter
         if ok { heard = Self.now }
         if watched == nil { return close() }
         let n = ok ? stream?.cuePlayer : nil
         if live != n { live = n }
+        let f = n != nil && age >= Self.frozenAfter
+        if frozen != f { frozen = f }
     }
     func close() { asked = nil; drop() }
     private func drop() {
         timer?.invalidate(); timer = nil
         stream = nil
         if live != nil { live = nil }
+        if frozen { frozen = false }
         guard let old = input else { return }
         input = nil
         old.willStop()

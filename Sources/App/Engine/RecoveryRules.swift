@@ -25,6 +25,7 @@ struct LiveState: Codable, Equatable {
         masterFTB = try c.decodeIfPresent(Bool.self, forKey: .masterFTB) ?? false
         program = try c.decodeIfPresent(UUID.self, forKey: .program)
         me2Program = try c.decodeIfPresent(UUID.self, forKey: .me2Program)
+        below = try c.decodeIfPresent(UUID.self, forKey: .below)
     }
 
     struct Media: Codable, Equatable {
@@ -57,6 +58,8 @@ struct LiveState: Codable, Equatable {
     /// Program of ME 1 and ME 2 (nil: empty, or a file of 3.0.4 and before: the project's own stays)
     var program: UUID?
     var me2Program: UUID?
+    /// 3.0.9: what stays in the picture below a title on Program (a lower third that was cut in).
+    var below: UUID?
 
     /// Something worth restoring.
     var hasLive: Bool {

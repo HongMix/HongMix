@@ -181,6 +181,8 @@ final class ARFollowEngine: ObservableObject {
     private var trackers: [UUID: ARObjectTracker] = [:]
     private var busWatch: AnyCancellable?
     private var program: UUID?, preview: UUID?, busKnown = false
+    /// The camera that stays in the picture below a title: its tracker runs on (main thread).
+    var below: UUID? { didSet { if below != oldValue, busKnown { busChanged(program: program, preview: preview) } } }
 
     /// Start following `box` (picture 0…1, top-left) in `camera` with `graphic`. False when all slots are taken.
     @discardableResult
@@ -203,7 +205,7 @@ final class ARFollowEngine: ObservableObject {
         let tr = ARObjectTracker(graphic: graphic, camera: camera, box: box, target: target, engine: self)
         trackers[graphic.id] = tr
         follows[graphic.id] = cfg
-        let on = !busKnown || ARBus.tracks(camera: camera.id, program: program, preview: preview)
+        let on = !busKnown || ARBus.tracks(camera: camera.id, program: program, preview: preview) || camera.id == below
         status[graphic.id] = on ? .following : .idle
         tr.setActive(on)
         return true
@@ -245,7 +247,7 @@ final class ARFollowEngine: ObservableObject {
         program = p; preview = v; busKnown = true
         for (g, tr) in trackers {
             guard let cam = follows[g]?.camera else { continue }
-            let on = ARBus.tracks(camera: cam, program: p, preview: v)
+            let on = ARBus.tracks(camera: cam, program: p, preview: v) || cam == below
             tr.setActive(on)
             if !on { status[g] = .idle } else if status[g] == .idle { status[g] = .following }
         }

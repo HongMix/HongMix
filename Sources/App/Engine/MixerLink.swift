@@ -205,8 +205,20 @@ enum MixerValues {
     /// Any input's strip in the sub Mac's EQ window: its spectrum goes along with the meters.
     private var spectrumOn = false, lastFast = 0.0
     private var devices: [MixerDevice] = [], devicesAt = -1e9
+    /// Counts changes of the plugin list; watched from the first question on.
+    private var lib = 1, libWatch: AnyCancellable?
+    private lazy var params = AUParamHost(unit: { AUHost.shared.unit($0) }, trouble: { [weak self] in self?.trouble($0) },
+                                          closed: { AUHost.shared.refreshState($0) })
 
     init(_ e: SwitcherEngine) { self.e = e }
+
+    /// Why this slot's plugin can't be set now.
+    private func trouble(_ id: UUID) -> String? {
+        guard AUChainBox.enabled else { return L("메인 맥에서 Audio Unit이 꺼져 있습니다") }
+        if let x = AUHost.shared.errors[id] { return x }
+        return AUHost.shared.unit(id) == nil && hasSlot(id) ? L("메인 맥이 플러그인을 불러오는 중입니다") : nil
+    }
+    private func hasSlot(_ id: UUID) -> Bool { (e.inputs.map(\.audioFX.au) + e.busSettings.map(\.fx.au)).contains { $0.contains { $0.id == id } } }
 
     private func ordered() -> [InputSource] {
         let list = e.inputs, ids = list.map(\.id)
@@ -233,6 +245,8 @@ enum MixerValues {
         s.buses = e.visibleBuses
         s.muteOnly = MuteOnly.enabled
         s.au = AUChainBox.enabled
+        if libWatch == nil { libWatch = AUPluginLibrary.shared.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in MainActor.assumeIsolated { self?.lib += 1 } } }
+        s.lib = lib
         s.fps = VideoSlot.programFPS
         if s.au {
             let h = AUHost.shared
@@ -271,16 +285,34 @@ enum MixerValues {
             if AUPluginLibrary.shared.items.isEmpty { AUPluginLibrary.shared.refresh() }
             reply(try? JSONEncoder().encode(AUPluginLibrary.shared.shown.map { MixerPlugin(id: $0.id, name: $0.name, manufacturer: $0.manufacturer) }), nil)
         case "reload":
-            guard let a = try? JSONDecoder().decode(MixerAsk.self, from: body), let id = UUID(uuidString: a.strip),
-                  (e.inputs.map(\.audioFX.au) + e.busSettings.map(\.fx.au)).contains(where: { $0.contains { $0.id == id } }) else { return reply(nil, bad) }
+            guard let a = try? JSONDecoder().decode(MixerAsk.self, from: body), let id = UUID(uuidString: a.strip), hasSlot(id) else { return reply(nil, bad) }
             AUHost.shared.reload(id)
             reply(nil, nil)
         case "spectrum":
             guard let a = try? JSONDecoder().decode(MixerAsk.self, from: body) else { return reply(nil, bad) }
             watch(a)
             reply(nil, nil)
-        default: reply(nil, bad)
+        case "library", "library.show", "library.scan": library(name, body, reply)
+        default: if name.hasPrefix("au.") { params.command(name, body, reply: reply) } else { reply(nil, bad) }
         }
+    }
+
+    /// The plugin manager. Answers with the whole list.
+    private func library(_ name: String, _ body: Data, _ reply: (Data?, String?) -> Void) {
+        let all = AUPluginLibrary.shared
+        guard AUChainBox.enabled else { return reply(nil, L("메인 맥에서 Audio Unit이 꺼져 있습니다")) }
+        if name == "library.show" {
+            guard let a = try? JSONDecoder().decode(MixerLibraryAsk.self, from: body), all.item(a.id) != nil else { return reply(nil, L("메인 맥에 없는 플러그인입니다")) }
+            if a.on { if all.hidden.contains(a.id) { all.hidden.remove(a.id) } } else if !all.hidden.contains(a.id) { all.hidden.insert(a.id) }
+        } else if name == "library.scan" {
+            // it reads every installed plugin on the main thread: not while something goes out
+            guard !e.outputs.contains(where: { $0.running }) else { return reply(nil, L("메인 맥이 송출·녹화 중이라 다시 검색하지 않았습니다")) }
+            all.refresh()
+        }
+        reply(try? JSONEncoder().encode(all.items.prefix(3000).map {
+            MixerLibraryItem(id: $0.id, n: String($0.name.prefix(MixerRules.maxName)), m: String($0.manufacturer.prefix(MixerRules.maxName)),
+                             ver: String($0.version.prefix(40)), v3: $0.isV3, on: !all.hidden.contains($0.id))
+        }), nil)
     }
 
     private func set(_ c: MixSet) -> String? {
@@ -410,6 +442,11 @@ final class MixerMirrorInput: InputSource {
     private(set) var auOn = false
     private(set) var auInfo: [String: MixerState.AUInfo] = [:]
     private(set) var plugins: [MixerPlugin] = []
+    /// nil: a main Mac on 3.0.8, which has no plugin settings and no plugin manager for a sub Mac.
+    private(set) var lib: Int?
+    /// The plugin manager's list; asked for while that window is open.
+    private(set) var library: [MixerLibraryItem] = []
+    @ObservationIgnored var managing = false
     private(set) var devices: [MixerDevice] = []
     private(set) var fps = 0.0
     /// The last refusal, shown for a few seconds.
@@ -580,9 +617,12 @@ final class MixerMirrorInput: InputSource {
         if visibleBuses != vis { visibleBuses = vis }
         if faderBus != 0, !vis.contains(faderBus) { faderBus = 0 }
         if muteOnly != s.muteOnly { muteOnly = s.muteOnly }
-        if auInfo != s.auInfo { auInfo = s.auInfo }
+        let info = s.auInfo.mapValues { x in var x = x; x.err = x.err.map(AppLanguage.fromOtherMac); return x }
+        if auInfo != info { auInfo = info }
         if fps != s.fps { fps = s.fps }
-        if auOn != s.au { auOn = s.au; if auOn { loadPlugins() } }
+        let list = lib != s.lib
+        if list { lib = s.lib }
+        if auOn != s.au { auOn = s.au; if auOn { loadPlugins(); loadLibrary() } } else if list, auOn { loadPlugins(); loadLibrary() }
         gen = s.gen
         place = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         applying = false
@@ -596,6 +636,29 @@ final class MixerMirrorInput: InputSource {
 
     func loadDevices() { ask("devices", MixerAsk()) { [weak self] (d: [MixerDevice]) in self?.devices = d } }
     func loadPlugins() { ask("plugins", MixerAsk()) { [weak self] (p: [MixerPlugin]) in self?.plugins = p } }
+    func loadLibrary() { if managing, lib != nil { ask("library", MacNoBody()) { [weak self] (l: [MixerLibraryItem]) in self?.library = l } } }
+    func rescanLibrary() { ask("library.scan", MacNoBody()) { [weak self] (l: [MixerLibraryItem]) in self?.library = l } }
+    /// In the strips' menus on the main Mac or not.
+    func offer(_ id: String, _ on: Bool) {
+        guard up, let i = library.firstIndex(where: { $0.id == id }) else { return }
+        library[i].on = on
+        MainActor.assumeIsolated {
+            MacLink.shared.ask(.mixer, "library.show", MixerLibraryAsk(id: id, on: on)) { [weak self] _, err in
+                if let err { self?.say(err); self?.loadLibrary() }      // done: its new list number brings the list
+            }
+        }
+    }
+    /// A plugin of the main Mac and the strip it is on.
+    func plugin(_ id: UUID) -> (slot: AUPluginSlot, strip: String)? {
+        for i in inputs { if let s = i.audioFX.au.first(where: { $0.id == id }) { return (s, i.name) } }
+        for (b, x) in busSettings.enumerated() { if let s = x.fx.au.first(where: { $0.id == id }) { return (s, Self.busName(x, b)) } }
+        return nil
+    }
+    static func busName(_ x: BusSettings, _ b: Int) -> String { b == 0 ? "Master" : x.title(b) }
+    func bypass(_ id: UUID, _ on: Bool) {
+        for i in inputs { if let k = i.audioFX.au.firstIndex(where: { $0.id == id }) { i.audioFX.au[k].bypass = on; return } }
+        for b in busSettings.indices { if let k = busSettings[b].fx.au.firstIndex(where: { $0.id == id }) { busSettings[b].fx.au[k].bypass = on; return } }
+    }
     func reloadPlugin(_ id: UUID) {
         MainActor.assumeIsolated { MacLink.shared.ask(.mixer, "reload", MixerAsk(strip: id.uuidString)) { [weak self] _, err in if let err { self?.say(err) } } }
     }
@@ -607,7 +670,7 @@ final class MixerMirrorInput: InputSource {
     }
     /// Only if no other strip took its place meanwhile (SwiftUI shows the new one first).
     func unwatchSpectrum(_ strip: String) { if spectrumWanted?.strip == strip { watchSpectrum(nil) } }
-    private func ask<T: Decodable>(_ name: String, _ body: MixerAsk, _ then: @escaping (T) -> Void) {
+    private func ask<T: Decodable>(_ name: String, _ body: any Encodable & Sendable, _ then: @escaping (T) -> Void) {
         MainActor.assumeIsolated {
             MacLink.shared.ask(.mixer, name, body) { [weak self] d, err in
                 if let d, let v = try? JSONDecoder().decode(T.self, from: d) { then(v) } else if let err { self?.say(err) }
@@ -629,7 +692,7 @@ extension MixerMirror: MacToolMirror {
         guard up != on else { return }
         up = on
         if on {
-            if auOn { loadPlugins() }
+            if auOn { loadPlugins(); loadLibrary() }
             if let w = spectrumWanted { watchSpectrum(w.strip, pre: w.pre) }
         } else {
             dirty = []
@@ -652,7 +715,8 @@ extension MixerMirror: MacToolMirror {
         busSettings = [BusSettings](repeating: BusSettings(), count: AudioMixer.busCount)
         headphonesVolume = 1; monitorOn = false; ducking = DuckSettings()
         audioOutputRoutes = [AudioOutputRoute](repeating: AudioOutputRoute(), count: 9)
-        auOn = false; auInfo = [:]; plugins = []; devices = []
+        auOn = false; auInfo = [:]; plugins = []; devices = []; lib = nil; library = []
+        MainActor.assumeIsolated { MainMacWindows.closeAll() }
         listRevision &+= 1
     }
 }

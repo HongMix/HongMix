@@ -257,21 +257,51 @@ final class SwitcherEngine {
         if ks != keyLinkSignature { keyLinkSignature = ks; keyLinkRevision &+= 1 }
         if ls != inputListSignature { inputListSignature = ls; inputListRevision &+= 1 }
     }
-    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; failover.programChanged(to: programID); programIDSubject.send(programID); videoCueOnAir(oldValue); HyperDeckEngine.shared.programChanged(from: [oldValue, me2?.programID], to: [programID, me2?.programID]); refreshTileTallies() } } }
+    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; failover.programChanged(to: programID); programIDSubject.send(programID); videoCueOnAir(oldValue); decksFollow([oldValue, me2?.programID]); refreshTileTallies() } } }
     /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
     private func videoCueOnAir(_ old: UUID?) {
         // per player: a cut from one player's input to another's is one leaving and the other going on air
         let was = (old.flatMap { input(withID: $0) } as? VideoCueInput)?.player
         let now = (programID.flatMap { input(withID: $0) } as? VideoCueInput)?.player
+        if let was, let old, was !== now, isBelow(old) {       // still in the picture, below a title that comes in
+            whenOut(old, { [weak self] in
+                guard let self, self.cuePlayerInPicture !== was else { return }
+                was.programChanged(onAir: false)
+                DispatchQueue.main.async { was.readyItem() }
+            })
+            now?.programChanged(onAir: true)
+            return
+        }
         if was !== now { was?.programChanged(onAir: false); now?.programChanged(onAir: true) }
         // once the switch has settled: the next item waits on its first frame
         if let was, was !== now { DispatchQueue.main.async { was.readyItem() } }
+    }
+    /// The player on Program, or the one mixing in.
+    private var cuePlayerInPicture: VideoCueEngine? {
+        if let p = previewID, mixingIn(p), let v = input(withID: p) as? VideoCueInput { return v.player }
+        return (programID.flatMap { input(withID: $0) } as? VideoCueInput)?.player
+    }
+    /// Linked HyperDecks: one whose input is still below a title stops when it is out of the picture.
+    private func decksFollow(_ old: [UUID?]) {
+        let new = [programID, me2?.programID], stay = Set(old.compactMap { $0 }.filter { isBelow($0) && !new.contains($0) })
+        HyperDeckEngine.shared.programChanged(from: old, to: new + stay.map { $0 })
+        for id in stay {
+            whenOut(id, { [weak self] in
+                guard let self else { return }
+                let now = [self.programID, self.me2?.programID]
+                HyperDeckEngine.shared.programChanged(from: now + [id], to: now)
+            })
+        }
     }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
     private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID); refreshTileTallies(); videoCueOnPreview() } } }
     private func videoCueOnPreview() {
-        guard let p = (previewID.flatMap { input(withID: $0) } as? VideoCueInput)?.player else { return }
+        guard let id = previewID, let p = (input(withID: id) as? VideoCueInput)?.player else { return }
+        if isBelow(id) {
+            whenOut(id, { [weak self] in if let self, self.cuePlayerInPicture !== p { p.readyItem() } })
+            return
+        }
         DispatchQueue.main.async { p.readyItem() }
     }
     /// Combine streams for non-view observers (MIDI tally, PTZ). Like @Published, they send the
@@ -290,7 +320,7 @@ final class SwitcherEngine {
     }
     /// Reads the backing storage so a tile's body never tracks programID / previewID / overlays.
     private func tallyCode(_ id: UUID) -> Int {
-        if _programID == id { return 1 }
+        if _programID == id || below[0] == id { return 1 }
         if _previewID == id { return TransitionUI.shared.transitioning && _stingerActive == nil ? 1 : 2 }
         for ch in 0..<SwitcherEngine.overlayCount where _overlayOn[ch] && _overlayIDs[ch] == id { return 10 + ch + 1 }
         return 0
@@ -303,7 +333,7 @@ final class SwitcherEngine {
     private(set) var me2: MEPanel? {
         didSet {      // a linked HyperDeck plays when its input is on Program of any ME
             if me2?.programID != oldValue?.programID {
-                HyperDeckEngine.shared.programChanged(from: [programID, oldValue?.programID], to: [programID, me2?.programID])
+                decksFollow([programID, oldValue?.programID])
             }
         }
     }
@@ -1391,7 +1421,7 @@ final class SwitcherEngine {
     /// Master overlay, 2 = ME 2 Preview, 0 = neither (and always 0 while ME 2 is off).
     func me2Tally(of id: UUID) -> Int {
         guard let m = me2 else { return 0 }
-        if id == m.programID || (0..<MEPanel.overlayCount).contains(where: { m.overlayOn[$0] && m.overlayIDs[$0] == id && !waits(.me2, $0) })
+        if id == m.programID || id == below[1] || (0..<MEPanel.overlayCount).contains(where: { m.overlayOn[$0] && m.overlayIDs[$0] == id && !waits(.me2, $0) })
             || (0..<MasterState.overlayCount).contains(where: { master.overlayOn[$0] && master.overlayIDs[$0] == id && !waits(.master, $0) })
             || goingOut.contains(where: { $0.key.bank != .me1 && $0.value == id }) { return 1 }
         return id == m.previewID ? (me2Mixing ? 1 : 2) : 0
@@ -1406,17 +1436,17 @@ final class SwitcherEngine {
     }
 
     private func liveOnME1(_ id: UUID) -> Bool {
-        if TallyRule.unified { return Self.live(id, roots: me1Roots + goingOut.filter { $0.key.bank != .me2 }.map(\.value)) { self.layerSources(of: $0) } }
+        if TallyRule.unified { return Self.live(id, roots: me1Roots + goingOut.filter { $0.key.bank != .me2 }.map(\.value) + [below[0]]) { self.layerSources(of: $0) } }
         // 2.6.0 rule (default): Program and overlays that are on, plus the Master Overlays (on every ME)
-        return id == programID || goingOut.contains { $0.key.bank != .me2 && $0.value == id }
+        return id == programID || id == below[0] || goingOut.contains { $0.key.bank != .me2 && $0.value == id }
             || (0..<SwitcherEngine.overlayCount).contains { overlayOn[$0] && overlayIDs[$0] == id && !waits(.me1, $0) }
             || (0..<MasterState.overlayCount).contains { master.overlayOn[$0] && master.overlayIDs[$0] == id && !waits(.master, $0) }
     }
 
     private func liveOnME2(_ id: UUID) -> Bool {
         guard let m = me2 else { return false }
-        if TallyRule.unified { return Self.live(id, roots: me2Roots + goingOut.filter { $0.key.bank == .me2 }.map(\.value)) { self.layerSources(of: $0) } }
-        return id == m.programID || goingOut.contains { $0.key.bank == .me2 && $0.value == id }
+        if TallyRule.unified { return Self.live(id, roots: me2Roots + goingOut.filter { $0.key.bank == .me2 }.map(\.value) + [below[1]]) { self.layerSources(of: $0) } }
+        return id == m.programID || id == below[1] || goingOut.contains { $0.key.bank == .me2 && $0.value == id }
             || (0..<MEPanel.overlayCount).contains { m.overlayOn[$0] && m.overlayIDs[$0] == id && !waits(.me2, $0) }
     }
 
@@ -1493,8 +1523,8 @@ final class SwitcherEngine {
 
     /// Live directly, or visible inside a layer of something that is live. (Internal: Video Cue's click-to-ready asks.)
     func isOnAir(_ id: UUID) -> Bool {
-        if isLive(id) { return true }
-        let roots = airRoots
+        if isLive(id) || isBelow(id) { return true }
+        let roots = airRoots + below.values.map { $0 }       // also what stays in the picture below a title
         return roots.contains { r in layerSources(of: r).contains { $0.id == id } }
     }
 
@@ -1592,7 +1622,7 @@ final class SwitcherEngine {
 
     /// Main thread, every media tick: catches layers switched on or added while their parent is on air.
     private func syncOnAirLayers() {
-        var roots: [UUID?] = airRoots
+        var roots: [UUID?] = airRoots + below.values.map { $0 }
         if transitioning || (tbar > 0.001 && tbar < 0.999) { roots.append(previewID) }
         if me2?.transitioning == true { roots.append(me2?.previewID) }
         var now: Set<UUID> = []
@@ -1622,7 +1652,7 @@ final class SwitcherEngine {
     @ObservationIgnored private var freezeFixes: [UUID: CFTimeInterval] = [:]
 
     private func onAirMedia() -> [InputSource] {
-        let roots = airRoots
+        let roots = airRoots + below.values.map { $0 }
         var seen: Set<UUID> = [], out: [InputSource] = []
         for r in roots {
             guard let i = input(withID: r) else { continue }
@@ -1684,7 +1714,8 @@ final class SwitcherEngine {
 
     // MARK: Auto Play / Auto Pause / Auto Restart
 
-    private func goLive(_ id: UUID?, overlay: Bool = false, triggers: Bool = true) {
+    /// `standing`: it was in the picture below a title until now (a MultiLayout does not animate in again).
+    private func goLive(_ id: UUID?, overlay: Bool = false, triggers: Bool = true, standing: Bool = false) {
         guard let i = input(withID: id) else { return }
         let taken = takenTitles          // a trigger may switch again
         takenTitles = []
@@ -1694,7 +1725,8 @@ final class SwitcherEngine {
         if let t = i as? TitleInput { t.setOffAir(false) }   // full rate before the first on-air frame
         if !overlay, HyperDeckEngine.enabled { HyperDeckEngine.shared.goingLive(i.id) }   // linked deck rolls during the mix
         // [MultiLayout] on Program: animate in from what was there (a transition calls this before the swap)
-        if !overlay, let ml = i as? MultiLayoutInput {
+        if !overlay, let ml = i as? MultiLayoutInput, !isBelow(i.id), !standing {       // (AUTO back to it while it is still below a title: it stands there)
+            if afterBelow.contains(where: { $0.id == i.id }) { ml.restoreLive() }       // it left a moment ago: that was still to come
             let prev = programID == i.id ? programBefore : programID
             ml.enterAir(from: prev, seconds: layoutAutoSeconds, related: layoutRelatives(of: prev))
         }
@@ -1704,15 +1736,26 @@ final class SwitcherEngine {
     }
 
     private func leftLive(_ id: UUID?, overlay: Bool = false) {
-        if !overlay, let ml = input(withID: id) as? MultiLayoutInput, id != programID { ml.restoreLive() }   // off air: the whole scene again
+        let waits = id.map(isBelow) ?? false        // still below a title that comes in
+        // (one that stays there as long as the title does shows its whole scene at once)
+        if !waits || id.map(staysBelow) == true, !overlay, let ml = input(withID: id) as? MultiLayoutInput, id != programID { ml.restoreLive() }   // off air: the whole scene again
         if let id = id, let i = input(withID: id) {
             let stillThere = overlay ? (0..<SwitcherEngine.overlayCount).contains { overlayOn[$0] && overlayIDs[$0] == id }
                                      : id == programID
             if !stillThere { fireTriggers(i, overlay ? .overlayOut : .transitionOut) }
         }
         guard let id = id else { return }
+        guard waits else { return leftPicture(id) }
+        let layers = layerSources(of: id).map(\.id)       // (it may be removed until then)
+        whenOut(id, { [weak self] in
+            guard let self else { return }
+            if !overlay, let ml = self.input(withID: id) as? MultiLayoutInput, id != self.programID { ml.restoreLive() }
+            self.leftPicture(id, layers: self.input(withID: id) == nil ? layers : Array(Set(layers).union(self.layerSources(of: id).map(\.id))))
+        })
+    }
+    private func leftPicture(_ id: UUID, layers: [UUID]? = nil) {
         // Layer media leaves with its parent unless it is still on air elsewhere.
-        for child in layerSources(of: id) where !isOnAir(child.id) {
+        for child in layers?.compactMap({ input(withID: $0) }) ?? layerSources(of: id) where !isOnAir(child.id) {
             onAirLayerIDs.remove(child.id)
             guard child.supportsTransport else { continue }
             if child.autoRestart { child.restart() }
@@ -1891,6 +1934,8 @@ final class SwitcherEngine {
             }
             return
         }
+        // a title the MultiLayout stays visible under (a lower third): its boxes stay as they are
+        if let t = input(withID: incoming) as? TitleInput, t.document.cutIn == .over, t.document.template != .liveCaptions, t.leavesRoom { action(); return }
         guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
               let d = ml.exitAir(to: incoming, related: layoutRelatives(of: incoming)), d > 0 else { action(); return }
         let token = UUID()
@@ -1916,22 +1961,24 @@ final class SwitcherEngine {
     }
 
     private func performCut(to incoming: UUID?, route r: SwitchRoute) {
-        takeTitles(incoming, .cut)
+        let over = takeTitles(incoming, .cut, byCut: 0)
         let before = seenTitles()
         var newPgm: UUID?, newPvw: UUID?
         withState { s in
             s.mes[0].previewID = incoming
-            s.mes[0].cut()
+            s.mes[0].cut(over: over)
             newPgm = s.mes[0].programID
             newPvw = s.mes[0].previewID
         }
+        let standing = newPgm.map(isBelow) ?? false
+        noteBelow()
         cutAway(before)
         if dropOffAirPreview(newPvw) { newPvw = nil }
         if stingerActive != nil { programChangeHandled = true }    // the stinger's cut point must not goLive again
         let old = programID
         programID = newPgm
         previewID = newPvw
-        goLive(newPgm)
+        goLive(newPgm, standing: standing)
         leftLive(old)
         transitioning = false
         tbar = 0
@@ -1949,14 +1996,16 @@ final class SwitcherEngine {
     }
 
     private func performCutDirect(_ id: UUID, route r: SwitchRoute) {
-        takeTitles(id, .cut)
+        let over = takeTitles(id, .cut, byCut: 0)
         let before = seenTitles()
-        withState { $0.mes[0].cutDirect(id) }
+        withState { $0.mes[0].cutDirect(id, over: over) }
+        let standing = isBelow(id)
+        noteBelow()
         cutAway(before)
         if stingerActive != nil { programChangeHandled = true }
         let old = programID
         programID = id
-        goLive(id)
+        goLive(id, standing: standing)
         leftLive(old)
         transitioning = false
         tbar = 0
@@ -2160,6 +2209,7 @@ final class SwitcherEngine {
                     let old = s.mes[0].programID
                     s.mes[0].programID = s.mes[0].previewID
                     s.mes[0].previewID = old
+                    s.mes[0].under = nil
                     completed = true
                 }
                 s.mes[0].manualT = nil
@@ -2215,6 +2265,9 @@ final class SwitcherEngine {
             ok = true
         }
         guard ok else { return }
+        // A CUT that still waits for its sound (up to 0.3 s) gives way, as it does to AUTO: it went off inside the stinger, which then
+        // brought nothing. Its clip runs on.
+        if audioWaitToken != nil { pendingSwitchToken = UUID(); audioWaitToken = nil }
         // A looping stinger never reached its end: it stayed on top of Program for 30 s and kept
         // playing afterwards. Play it once, then stop it (2.3.5).
         stingerRestoreLoop = (sid, s.looping)
@@ -2456,6 +2509,7 @@ final class SwitcherEngine {
         var ids: [UUID] = []
         withState { s in
             for o in s.mes.flatMap(\.overlays) + s.master.overlays where o.alpha > 0 && o.target == 0 { if let id = o.id { ids.append(id) } }
+            for m in s.mes { if let u = m.under { ids.append(u.id) } }
         }
         return ids
     }
@@ -2468,6 +2522,7 @@ final class SwitcherEngine {
             for (k, m) in s.mes.enumerated() {
                 roots.append(m.programID)
                 if m.transitionActive { roots.append(m.previewID) }
+                roots.append(m.under?.id)
                 for (c, o) in m.overlays.enumerated() where (o.alpha > 0 || o.target > 0) && !except.contains(OverlaySlot(bank: k == 0 ? .me1 : .me2, c: c)) {
                     roots.append(o.id)
                 }
@@ -2492,11 +2547,14 @@ final class SwitcherEngine {
     /// Before a switch puts `id` into the picture: its title (and those in its layers) starts its In now, so the complete or the last title
     /// is never seen first. A title that is in the picture already stays as it is; one that is leaving comes back from where it is.
     /// A title with the overlay setting off does as in 3.0.4: every new IN plays its In again (`how`: ME 2 never did on one that is on air).
-    fileprivate func takeTitles(_ id: UUID?, _ how: TitleTake = .overlay, alone: Set<UUID> = []) {
+    /// `byCut`: CUT on that ME, so the title's own "when cut" setting counts. Returns until when the picture before stays below it.
+    @discardableResult
+    fileprivate func takeTitles(_ id: UUID?, _ how: TitleTake = .overlay, alone: Set<UUID> = [], byCut me: Int? = nil) -> CFTimeInterval? {
         takenTitles = []
-        guard let i = input(withID: id) else { return }
+        guard let i = input(withID: id) else { return nil }
         let titles = ([i] + layerSources(of: i.id)).compactMap { $0 as? TitleInput }
-        guard !titles.isEmpty else { return }
+        guard !titles.isEmpty else { return nil }
+        var over: CFTimeInterval?
         let seen = seenIDs(), deadline = DispatchTime.now() + 0.04
         let stay = onAirLayerIDs.union((how == .cut ? Array(airRoots.dropFirst()) : airRoots).compactMap { $0 })
         let mixing = transitioning && stingerActive == nil ? withLayers([previewID]) : []       // ME 2 along with ME 1's AUTO
@@ -2510,11 +2568,89 @@ final class SwitcherEngine {
             else if t.document.outWithOverlay { fresh = !t.comeBack() }
             else if how == .me2 { fresh = !live }
             else { fresh = t === i ? !me2Air.contains(t.id) : !stay.contains(t.id) }
-            if fresh { t.goLive(until: deadline) } else { t.stays() }
+            if fresh {
+                var cutIn = TitleCutIn.play
+                if let me, t === i, t.document.template != .liveCaptions { cutIn = t.document.cutIn }
+                if cutIn == .over, !canStayUnder(me ?? 0, t.id) {        // nothing (or only half a picture) to come in over
+                    cutIn = .complete
+                    if t.leavesRoom { over = .infinity }        // a full-screen title that is still coming in goes on below it
+                }
+                t.goLive(until: deadline, complete: cutIn == .complete)
+                // (a few frames more: the title's last step is drawn after its time)
+                if cutIn == .over { over = t.leavesRoom ? .infinity : CACurrentMediaTime() + min(60, TitleTimeline.covers(t.document)) + 3 * format.frameDuration }
+            } else {
+                t.stays()
+                // it comes in on the other ME already (CUT on both): this one's picture stays as long
+                if let me, t === i, t.document.cutIn == .over, canStayUnder(me, t.id) {
+                    withState { s in for (k, m) in s.mes.enumerated() where k != me && m.programID == t.id { if let u = m.under { over = u.end } } }
+                    if t.leavesRoom { over = .infinity }        // also one that was an overlay a moment ago
+                }
+            }
             t.setOnAir(true)
             cutTitles[t.id] = nil
             takenTitles.insert(t.id)
         }
+        return over
+    }
+    private func canStayUnder(_ me: Int, _ title: UUID) -> Bool {
+        var ok = false
+        withState { s in if s.mes.indices.contains(me) { ok = s.mes[me].under.map(\.stays) ?? true && s.mes[me].programID != nil && s.mes[me].programID != title } }
+        return ok
+    }
+
+    /// The main thread's copy of MEState.under (ME → input): left Program, but still in the picture below a title that comes in over it.
+    @ObservationIgnored private var below: [Int: UUID] = [:]
+    /// What waits until that input is out of the picture: its pause or restart, its Video Cue, its HyperDeck.
+    @ObservationIgnored private var afterBelow: [(id: UUID, ids: Set<UUID>, action: () -> Void)] = []
+    private func whenOut(_ id: UUID, _ action: @escaping () -> Void) { afterBelow.append((id, withLayers([id]), action)) }
+    @ObservationIgnored private var belowLook = 0
+    private func isBelow(_ id: UUID) -> Bool { below.values.contains(id) }
+    private func staysBelow(_ id: UUID) -> Bool { var r = false; withState { s in r = s.mes.contains { $0.under?.id == id && $0.under?.stays == true } }; return r }
+    /// On the way back into a picture, with layers: mixing in, waiting for its sound, or cut in by a stinger (on the render
+    /// thread) before this thread's Program follows. What waits for them is decided when that is over.
+    private func comingIn() -> Set<UUID> {
+        var p1: UUID?, p2: UUID?
+        withState { s in p1 = s.mes[0].programID; if s.mes.count > 1 { p2 = s.mes[1].programID } }
+        return withLayers([transitioning && stingerActive == nil ? previewID : nil, me2Mixing ? me2?.previewID : nil,
+                           audioWaitToken != nil ? audioWaitInput : nil, p1 != programID ? p1 : nil,
+                           me2 != nil && p2 != me2?.programID ? p2 : nil])
+    }
+    /// After a CUT in the state, before the main thread's Program changes. Nothing to do without such a title.
+    private func noteBelow() {
+        if readBelow() != nil || !afterBelow.isEmpty { DispatchQueue.main.async { [weak self] in self?.endBelow() } }
+    }
+    /// Seconds until the next one is out of the picture; nil = there is none.
+    private func readBelow() -> Double? {
+        var now: [Int: UUID] = [:], next: Double?
+        let t = CACurrentMediaTime()
+        withState { s in
+            for (k, m) in s.mes.enumerated() { if let u = m.under, u.gone > t { now[k] = u.id; next = min(next ?? .infinity, u.gone - t) } }
+        }
+        if now != below {
+            below = now
+            if let b = belowBackup, now[0] != b.now { belowBackup = nil }        // switched away from it: nothing goes back by itself
+            refreshTileTallies()
+            ARFollowEngine.shared.below = now[0]
+        }
+        return next
+    }
+    private func endBelow() {
+        let before = below, next = readBelow()
+        if before != below { switchEvents.send() }
+        guard next != nil || !afterBelow.isEmpty else { return }
+        let coming = comingIn()
+        var ready: [() -> Void] = []
+        afterBelow.removeAll { w in
+            guard !isBelow(w.id), w.ids.isDisjoint(with: coming) else { return false }
+            ready.append(w.action)
+            return true
+        }
+        for action in ready { action() }
+        // (looked at every 0.2 s: a transition, a stinger or a removed title can end it sooner)
+        guard next != nil || !afterBelow.isEmpty else { return }
+        belowLook += 1
+        let look = belowLook        // one timer, however many CUTs
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(0.2, (next ?? 0.1) + 2 * format.frameDuration)) { [weak self] in if let self, self.belowLook == look { self.endBelow() } }
     }
     enum TitleTake { case cut, overlay, me2 }
 
@@ -2717,12 +2853,27 @@ final class SwitcherEngine {
 
     /// Recovery: Program (and ME 2's) as it was, at once: the project file can be seconds older than the last switch. Before the
     /// playheads and outputs are restored.
-    func restoreProgram(me1 id: UUID?, me2 id2: UUID?) {
+    /// What stays in ME 1's picture below a title, for the crash recovery.
+    var belowProgram: UUID? { var id: UUID?; withState { id = $0.mes[0].under.flatMap { $0.stays ? $0.id : nil } }; return id }
+    func restoreProgram(me1 id: UUID?, me2 id2: UUID?, below b: UUID? = nil) {
         if let id, id != programID, let i = input(withID: id), !i.neverOnAir {
             pendingSwitchToken = UUID()         // the project's own Program may still wait for its sound
             performCutDirect(id, route: SwitchRoute(me1: true, me2FollowsAfter: me2?.follow ?? false))
         }
+        withState { $0.mes[0].under = nil }        // what the project file had on Program is no picture to keep below a title
+        if let b, let id, b != id, id == programID, input(withID: id) is TitleInput, let u = input(withID: b), !u.neverOnAir {
+            withState { if $0.mes[0].programID == id { $0.mes[0].under = MEState.Under(id: b, end: .infinity) } }
+            goLive(b, overlay: true, triggers: false)
+            whenOut(b, { [weak self] in self?.leftPicture(b) })
+            noteBelow()
+        }
         if let id2, me2 != nil, id2 != me2?.programID, let i = input(withID: id2), !i.neverOnAir { applyME2CutDirect(id2) }
+        withState { s in
+            guard s.mes.count > 1 else { return }
+            let u = s.mes[0].under
+            s.mes[1].under = s.mes[1].programID == s.mes[0].programID && u.map { self.me2Shows($0.id) } == true ? u : nil
+        }
+        noteBelow()
         autoPlayExpect.removeAll()          // playing or paused comes from the saved state
     }
 
@@ -3364,7 +3515,8 @@ final class SwitcherEngine {
     }
 
     private func signalLost(_ i: InputSource) {
-        let live = programID == i.id
+        let under = programID != i.id && below[0] == i.id        // in the picture, below a title
+        let live = programID == i.id || under
         if live || overlayIDs.contains(i.id) {
             // SRT input: the link's state at this moment says why (HongMix / line / sender)
             if let l = srtMonitor.links.first(where: { $0.id == "in:\(i.id)" }) {
@@ -3380,7 +3532,10 @@ final class SwitcherEngine {
             lastMessage = Lf("⚠︎ 신호 끊김: %@. %@", "\(number(of: i))", "\(i.name)") + (live ? L(" (온에어!)") : "")
         }
         // failover: the live input lost its signal and has a backup → cut to the backup
-        if live, let b = i.backupInputID, let backup = input(withID: b), !backup.signalLost {
+        if under, let b = i.backupInputID, let backup = input(withID: b), !backup.signalLost, !backup.neverOnAir, swapBelow(i.id, for: b) {       // the title stays
+            belowBackup = (i.id, b)
+            lastMessage = Lf("⚠︎ %@ 신호 끊김 → 백업 %@으로 자동 전환", "\(i.name)", "\(backup.name)")
+        } else if live, !under, let b = i.backupInputID, let backup = input(withID: b), !backup.signalLost {
             failover.failed(i.id, to: b)
             cutDirect(b)
             // refused (never on air, only ME 2): it says so itself, and nothing goes back later
@@ -3394,6 +3549,30 @@ final class SwitcherEngine {
     private func signalBack(_ i: InputSource) {
         if i.lossAlert { lastMessage = Lf("✓ 신호 복구: %@. %@", "\(number(of: i))", "\(i.name)") }
         if i.autoReturn { failover.signal(i.id, good: true) } else { failover.staysAway(i.id) }
+        if let b = belowBackup, b.lost == i.id {
+            belowBackup = nil
+            if i.autoReturn, swapBelow(b.now, for: i.id) { lastMessage = Lf("✓ %@ 신호 복구 → 원래 입력으로 복귀", "\(i.name)") }
+        }
+    }
+    @ObservationIgnored private var belowBackup: (lost: UUID, now: UUID)?
+    /// Another input in the place of the one that stays in the picture below a title on ME 1.
+    private func swapBelow(_ old: UUID, for new: UUID) -> Bool {
+        var done = false
+        withState { s in done = s.mes[0].under.map { $0.id == old && $0.stays } == true && s.mes[0].programID != new }
+        guard done, destination(of: new) != .me2Only else { return false }
+        done = false
+        takeTitles(new)
+        withState { s in
+            guard let u = s.mes[0].under, u.id == old, u.stays, s.mes[0].programID != new else { return }
+            s.mes[0].under?.id = new; done = true
+        }
+        guard done else { takenTitles = []; return false }
+        goLive(new, overlay: true, triggers: false)
+        whenOut(new, { [weak self] in self?.leftPicture(new) })
+        markLeavingTitles()
+        noteBelow()
+        switchEvents.send()
+        return true
     }
 
     private func mediaTick() {
@@ -3991,11 +4170,12 @@ final class SwitcherEngine {
     /// The GPU layers of one ME: [0] Program, [1] Preview while a transition runs, [2…9] overlays, [10] stinger.
     private func meLayers(_ m: MEState, master: MasterState, t: Float, find: (UUID?) -> InputSource?) -> [LayerInput] {
         var layers = [LayerInput](repeating: LayerInput.empty, count: MetalMixer.layerCount)
+        let arProgram = m.under.flatMap { $0.stays ? $0.id : nil } ?? m.programID        // the camera below a title is still the picture
         layers[0] = layer(find(m.programID))
         layers[1] = m.transitionActive ? layer(find(m.previewID)) : LayerInput.empty
         for (i, o) in m.overlays.enumerated() where o.alpha > 0 {
             layers[2 + i] = overlayLayer(find(o.id), alpha: o.alpha, settings: m.overlaySettings[i],
-                                         program: m.programID, preview: m.previewID, mix: m.transitionActive ? t : nil)
+                                         program: arProgram, preview: m.previewID, mix: m.transitionActive && m.previewID != arProgram ? t : nil)
         }
         if let sg = m.stinger { layers[10] = layer(find(sg.id)) }
         for (i, o) in master.overlays.enumerated() where o.alpha > 0 {
@@ -4065,6 +4245,14 @@ final class SwitcherEngine {
         // cannot tell a fresh frame from a repeated stale frame during a presentation hitch.
         pgm?.video.markProgramFrameUse()
         if st.mes[0].transitionActive { pvw?.video.markProgramFrameUse() }
+        // the picture before a CUT, below a title that comes in over it (nil = none: nothing changes)
+        func below(_ m: MEState) -> LayerInput? {
+            guard let u = m.under, let i = find(u.id) else { return nil }
+            var l = layer(i)
+            l.params.alpha *= u.alpha(now)
+            return l
+        }
+        if let u = st.mes[0].under { find(u.id)?.video.markProgramFrameUse() }
         for overlay in st.mes[0].overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
         if let stinger = st.mes[0].stinger { find(stinger.id)?.video.markProgramFrameUse() }
         for overlay in st.master.overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
@@ -4105,6 +4293,7 @@ final class SwitcherEngine {
         var layers = meLayers(st.mes[0], master: st.master, t: t, find: find)
         if avs?.testToPGM == true, let tsig = avs?.test { for i in layers.indices { layers[i] = i == 0 ? layer(tsig) : LayerInput.empty } }
         let code = st.mes[0].transitionActive && avs?.testToPGM != true ? st.mes[0].transition.shaderCode : 0
+        let under = avs?.testToPGM == true ? nil : below(st.mes[0])
         let liveOuts = outs.filter { $0.hasHandle }
         // outputs with a directly chosen source don't need their bus rendered (3.0.0: built once per frame)
         var neededBuses = Set(liveOuts.filter { $0.routing.source == nil }.map { $0.routing.bus })
@@ -4122,7 +4311,7 @@ final class SwitcherEngine {
                 let m = st.mes[1]
                 me2Job = MetalMixer.MixJob(layers: meLayers(m, master: st.master, t: t2, find: find), t: t2,
                                            transition: m.transitionActive ? m.transition.shaderCode : 0,
-                                           ftb: m.ftb, masterFtb: st.master.ftb)
+                                           ftb: m.ftb, masterFtb: st.master.ftb, under: below(m))
             }
         }
         // 2.9.5: one GPU wait for Program, Preview, buses 2–4, fullscreen and displays. The mixer chains its
@@ -4138,11 +4327,11 @@ final class SwitcherEngine {
         func finishGPU() { if gpuDefer { mixer?.endDeferredWaits(); mixer?.beginDeferredWaits() } }
         let program: CVPixelBuffer?, me2Frame: CVPixelBuffer?
         if let me2Job {
-            let programJob = MetalMixer.MixJob(layers: layers, t: t, transition: code, ftb: st.mes[0].ftb, masterFtb: st.master.ftb)
+            let programJob = MetalMixer.MixJob(layers: layers, t: t, transition: code, ftb: st.mes[0].ftb, masterFtb: st.master.ftb, under: under)
             (program, me2Frame) = mixer?.render(programJob, me2Job) ?? (nil, nil)
         } else {
             // ME 2 off (or not shown): exactly the one-ME pass as before
-            program = mixer?.render(layers: layers, t: t, transition: code, ftb: st.mes[0].ftb, masterFtb: st.master.ftb)
+            program = mixer?.render(layers: layers, t: t, transition: code, ftb: st.mes[0].ftb, masterFtb: st.master.ftb, under: under)
             me2Frame = nil
         }
         if let f = me2Frame, st.me2Monitors > 0 {
@@ -4179,7 +4368,7 @@ final class SwitcherEngine {
             case .clean:
                 var clean = layers
                 for i in 2..<MetalMixer.layerCount { clean[i] = LayerInput.empty }
-                f = mixer?.render(layers: clean, t: t, transition: code, ftb: 0)
+                f = mixer?.render(layers: clean, t: t, transition: code, ftb: 0, under: under)
             case .programWithout(let m):
                 // Program with some overlay channels left off (stinger and transition kept)
                 var cl = layers
@@ -4188,7 +4377,7 @@ final class SwitcherEngine {
                     if cl[2 + i].buffer != nil { hides = true }
                     cl[2 + i] = LayerInput.empty
                 }
-                f = (m == 0 || !hides) ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.mes[0].ftb, masterFtb: st.master.ftb)
+                f = (m == 0 || !hides) ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.mes[0].ftb, masterFtb: st.master.ftb, under: under)
             case .overlaysAlpha, .overlaysAlphaStraight:
                 var al = layers
                 al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[10] = LayerInput.empty   // A, B and the stinger (10)
@@ -4201,7 +4390,7 @@ final class SwitcherEngine {
                     let m = st.mes[n - 1]
                     f = mixer?.render(layers: meLayers(m, master: st.master, t: t2, find: find), t: t2,
                                       transition: m.transitionActive ? m.transition.shaderCode : 0,
-                                      ftb: m.ftb, masterFtb: st.master.ftb)
+                                      ftb: m.ftb, masterFtb: st.master.ftb, under: below(m))
                 } else {
                     // that ME is off: black, never the fallback to ME 1's program (a stray ME 2 off from a
                     // Stream Deck must not put the hall picture on the stream)
@@ -4288,7 +4477,7 @@ final class SwitcherEngine {
                 let onPgm: Bool
                 if unifiedTally { onPgm = onAir.contains(i.id) } else {          // 2.6.0 rule
                     let onOverlay = st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 } || st.master.isOnAir(i.id)
-                    onPgm = i.id == st.mes[0].programID || (st.mes[0].transitionActive && i.id == st.mes[0].previewID) || onOverlay
+                    onPgm = i.id == st.mes[0].programID || i.id == st.mes[0].under?.id || (st.mes[0].transitionActive && i.id == st.mes[0].previewID) || onOverlay
                 }
                 i.setTally(program: onPgm || onME2.contains(i.id), preview: st.mes.contains { $0.previewID == i.id })   // NDI has no yellow
             }
@@ -4477,6 +4666,7 @@ final class SwitcherEngine {
         var ids: Set<UUID> = []
         if let p = m.programID { ids.insert(p) }
         if m.transitionActive, let p = m.previewID { ids.insert(p) }
+        if let u = m.under { ids.insert(u.id) }
         for o in m.overlays where o.alpha > 0 { if let id = o.id { ids.insert(id) } }
         return ids
     }
@@ -4495,7 +4685,7 @@ final class SwitcherEngine {
         func tally(_ i: InputSource) -> (Float, Float, Float) {
             guard mv.showTally else { return gray }
             let live = onAir.map { $0.contains(i.id) }        // nil = 2.6.0 rule: Program and visible overlays
-                ?? (i.id == st.mes[0].programID || st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 }
+                ?? (i.id == st.mes[0].programID || i.id == st.mes[0].under?.id || st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 }
                     || st.master.isOnAir(i.id))
             if live { return red }
             if onME2.contains(i.id) { return me2Yellow ? yellow : red }
@@ -4908,7 +5098,7 @@ final class SwitcherEngine {
         layoutExitToken = nil; pendingSwitchToken = UUID(); audioWaitToken = nil; waitingPreview = nil
         stingerRestoreLoop = nil; stingerStoppedAt = nil; me2StingerRestoreLoop = nil; me2StingerStoppedAt = nil
         failover = FailoverTrail(); me2Air = []
-        takenTitles = []; stingerTaken = [:]; overlayWaits = [:]; stingerAlone = [:]; titlesOnAir = []; goingOut = [:]; cutTitles = [:]
+        takenTitles = []; stingerTaken = [:]; overlayWaits = [:]; stingerAlone = [:]; titlesOnAir = []; goingOut = [:]; cutTitles = [:]; below = [:]; afterBelow = []; belowBackup = nil; ARFollowEngine.shared.below = nil
         volumeFades.removeAll()
         lastClosed = nil; undoTitle = nil       // Undo would bring an input of the old project back
         programID = nil
@@ -5081,10 +5271,12 @@ extension SwitcherEngine {
             }
             m.ftbTarget = p.ftbOn ? 1 : 0
             m.ftb = m.ftbTarget
+            if let u = s.mes[0].under, u.stays, m.programID == s.mes[0].programID, me2Shows(u.id) { m.under = u }       // the same title, over the same picture
             s.mes = [s.mes[0], m]
             s.me2AudioBus = p.audioBus
         }
         me2 = p
+        noteBelow()
         refreshME2Air()
     }
 
@@ -5130,6 +5322,7 @@ extension SwitcherEngine {
         switchEvents.send()
     }
 
+    private func me2Shows(_ id: UUID) -> Bool { destination(of: id) != .me1Only }
     func destination(of id: UUID?) -> InputDestination { input(withID: id)?.destination ?? .normal }
 
     /// Where a switch of `id` on `side` lands. Without ME 2 everything stays on ME 1.
@@ -5201,8 +5394,17 @@ extension SwitcherEngine {
         guard let p = me2 else { return }
         me2?.follow = true
         if programID != p.programID, destination(of: programID) != .me1Only, let pgm = programID {
-            applyME2Preview(pgm)
-            applyME2Auto()
+            var under: MEState.Under?
+            withState { under = $0.mes[0].under }
+            if let u = under, u.stays, me2Shows(u.id) {         // a title over the picture that stays below it: both, at once
+                applyME2CutDirect(pgm)
+                withState { $0.me2 { if $0.programID == pgm { $0.under = u } } }
+                noteBelow()
+                refreshME2Air()
+            } else {
+                applyME2Preview(pgm)
+                applyME2Auto()
+            }
         }
         mirrorME2Preview()
         switchEvents.send()
@@ -5363,18 +5565,20 @@ extension SwitcherEngine {
 
     fileprivate func applyME2Cut() {
         guard let p = me2 else { return }
-        takeTitles(p.previewID, .me2)
+        let over = takeTitles(p.previewID, .me2, byCut: 1)
         let before = seenTitles()
-        withState { $0.me2 { $0.cut() } }
+        withState { $0.me2 { $0.cut(over: over) } }
+        noteBelow()
         cutAway(before)
         syncME2()
     }
 
     fileprivate func applyME2CutDirect(_ id: UUID) {
         guard me2 != nil else { return }
-        takeTitles(id, .me2)
+        let over = takeTitles(id, .me2, byCut: 1)
         let before = seenTitles()
-        withState { $0.me2 { $0.cutDirect(id) } }
+        withState { $0.me2 { $0.cutDirect(id, over: over) } }
+        noteBelow()
         cutAway(before)
         syncME2()
     }
@@ -5413,10 +5617,13 @@ extension SwitcherEngine {
         }
         let gone = me2Air.subtracting(now)
         me2Air = now
-        for id in gone where !isOnAir(id) {
-            guard let i = input(withID: id), i.supportsTransport else { continue }
-            if i.autoRestart { i.restart() }
-            if i.autoPause { i.playing = false }
+        for id in gone where isBelow(id) || !isOnAir(id) {
+            let left = { [weak self] in
+                guard let self, !self.isOnAir(id), let i = self.input(withID: id), i.supportsTransport else { return }
+                if i.autoRestart { i.restart() }
+                if i.autoPause { i.playing = false }
+            }
+            if isBelow(id) { whenOut(id, left) } else { left() }
         }
     }
 
